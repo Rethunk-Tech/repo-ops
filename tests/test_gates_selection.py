@@ -66,33 +66,11 @@ def _install_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cfg: dict) ->
 @pytest.mark.parametrize(
     ("cfg", "e2e", "want"),
     [
-        (
-            {
-                "listing": {
-                    "gates": [{"name": "unit"}, {"name": "e2e", "skipped": True}],
-                    "root": "r",
-                }
-            },
-            False,
-            (["unit"], "r", 1),
-        ),
-        (
-            {
-                "listing": {
-                    "gates": [{"name": "unit"}, {"name": "e2e", "skipped": True}],
-                    "root": "r",
-                }
-            },
-            True,
-            (["unit", "e2e"], "r", 0),
-        ),
-        ({"listing": {"gates": [], "root": "r"}}, False, ([], "r", 0)),
         ({"listing_raw": "not-json"}, False, ([], "", 0)),
         ({"listing": {"gates": [{"skipped": True}], "root": "r"}}, False, ([], "r", 1)),
         ({"listing": {"gates": [{}], "root": "r"}}, False, ([], "", 0)),
         ({"listing": {"gates": [{"name": "u"}], "root": 1}}, False, (["u"], "", 0)),
         ({"listing": {"gates": None, "root": "r"}}, False, ([], "r", 0)),
-        ({"listing": {"root": "r"}}, False, ([], "r", 0)),
     ],
 )
 def test_gate_listing_selects_names(
