@@ -12,6 +12,7 @@ import pytest
 
 from repo_ops_gates.gates import (
     GateResult,
+    _failures_from_record,
     _matching_record,
     _print_report,
     _report_document,
@@ -213,6 +214,45 @@ def test_a_record_from_another_run_names_no_gate(
     assert stale.failed == []
     assert stale.logs == []
     assert stale.status == "fail"
+
+
+def test_failures_from_record_reads_only_a_well_formed_record_of_this_run(
+    tmp_path: Path, monkeypatch, make_proc
+) -> None:
+    state: dict[str, object] = {}
+    _serve(monkeypatch, make_proc, state)
+    root = str(tmp_path)
+    started = datetime.now().astimezone()
+    later = started + timedelta(hours=1)
+    gates: list[dict[str, object]] = [
+        {"status": "fail", "display": "from-display", "log": "/tmp/a.log"},
+        {"status": "timeout", "name": "from-name", "log": "/tmp/b.log"},
+        {"status": "error", "argv": ["go", "test"], "log": 123},
+        {"status": "interrupted"},
+        {"status": "fail", "argv": ["go", 1]},
+        {"status": "ok", "name": "passed"},
+        "not-a-dict",
+    ]
+
+    def view(**overrides: object) -> dict[str, object]:
+        body = _record_view("h", later, gates, exit_code=1)
+        return {**body, **overrides}
+
+    state["view"] = view()
+    assert _failures_from_record(root, started) == (
+        ["from-display", "from-name", "go test"],
+        ["/tmp/a.log", "/tmp/b.log", ""],
+    )
+
+    for bad in (
+        {"finished": later.replace(tzinfo=None).isoformat()},
+        {"finished": 1},
+        {"finished": "not-a-date"},
+        {"finished": (started - timedelta(hours=1)).isoformat()},
+        {"gates": "nope"},
+    ):
+        state["view"] = view(**bad)
+        assert _failures_from_record(root, started) is None, bad
 
 
 def test_a_passing_process_stays_passing_when_a_record_names_a_timeout(
