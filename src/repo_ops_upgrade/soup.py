@@ -82,6 +82,40 @@ def _resolved_versions(lock_dirs: list[Path]) -> dict[str, set[str]]:
     return {}
 
 
+def _realign_version_column(lines: list[str], changed: set[int]) -> list[str]:
+    """Pad the Version column of each padded table holding a rewritten row to its widest cell.
+
+    A version that grows or shrinks by a digit would otherwise leave the table unformatted,
+    and a repo whose formatter checks Markdown fails its lint on the bump.
+    """
+    out = list(lines)
+    i = 0
+    while i < len(out):
+        if not out[i].startswith("|"):
+            i += 1
+            continue
+        end = i
+        while end < len(out) and out[end].startswith("|"):
+            end += 1
+        block = range(i, end)
+        parts = [out[j].split("|", 3) for j in block]
+        # Only a table that was padded before (every untouched Version cell one width) is re-padded.
+        widths = {
+            len(p[2]) for j, p in zip(block, parts, strict=True) if j not in changed and len(p) == 4
+        }
+        if changed.intersection(block) and all(len(p) == 4 for p in parts) and len(widths) == 1:
+            cells = [p[2].strip() for p in parts]
+            is_rule = [re.fullmatch(r":?-+:?", c) is not None for c in cells]
+            width = max(len(c) for c, rule in zip(cells, is_rule, strict=True) if not rule)
+            for j, p, c, rule in zip(block, parts, cells, is_rule, strict=True):
+                if rule:
+                    left, right = c[0] if c[0] == ":" else "-", c[-1] if c[-1] == ":" else "-"
+                    c = left + "-" * (width - 2) + right
+                out[j] = f"{p[0]}|{p[1]}| {c.ljust(width)} |{p[3]}"
+        i = end
+    return out
+
+
 def sync_soup_versions(
     repo_root: Path, changes: list[Change], lock_dirs: list[Path] | None = None
 ) -> bool:
@@ -115,7 +149,10 @@ def sync_soup_versions(
         return f"{m.group(1)}{new}{m.group(4)}{line[m.end() :]}"
 
     text = path.read_text(encoding="utf-8")
-    updated = "".join(rewrite(line) for line in text.splitlines(keepends=True))
+    lines = text.splitlines(keepends=True)
+    out = [rewrite(line) for line in lines]
+    changed = {i for i, (old, new) in enumerate(zip(lines, out, strict=True)) if old != new}
+    updated = "".join(_realign_version_column(out, changed))
     if updated == text:
         return False
     guarded_write(path, updated.encode("utf-8"), repo_root, appender="soup")

@@ -27,6 +27,31 @@ def test_bumped_row_version_cell_is_rewritten(tmp_path: Path) -> None:
     assert (repo / "docs/SOUP.md").read_text() == TABLE.replace("16.3.0", "16.4.0")
 
 
+PADDED = """| Package | Version  | Licence |
+| ------- | -------- | ------- |
+| `next`  | `16.3.0` | `MIT`   |
+| `zod`   | `4.6.5`  | `MIT`   |
+"""
+
+
+def test_padded_table_keeps_its_version_column_aligned(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo / "docs/SOUP.md").write_text(PADDED)
+    (repo / "package-lock.json").write_text(
+        '{"packages":{"node_modules/next":{"version":"16.10.0"},'
+        '"node_modules/zod":{"version":"4.6.10"}}}',
+        encoding="utf-8",
+    )
+    changes = [Change("next", "^16.3.0", "^16.10.0"), Change("zod", "^4.6.5", "^4.6.10")]
+    assert sync_soup_versions(repo, changes)
+    assert (repo / "docs/SOUP.md").read_text() == (
+        "| Package | Version   | Licence |\n"
+        "| ------- | --------- | ------- |\n"
+        "| `next`  | `16.10.0` | `MIT`   |\n"
+        "| `zod`   | `4.6.10`  | `MIT`   |\n"
+    )
+
+
 def test_package_absent_from_table_changes_nothing(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     assert not sync_soup_versions(repo, [Change("left-pad", "1.0.0", "1.1.0")])
