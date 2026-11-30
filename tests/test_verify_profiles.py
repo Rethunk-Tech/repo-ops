@@ -319,22 +319,13 @@ def test_verify_timeout_names_repo_ops_toml_source(
     assert "increase [verify] timeout in .repo-ops.toml" in err
 
 
-def test_verify_timeout_names_default_source(tmp_path: Path) -> None:
-    from repo_ops_upgrade.verify import _timed_run
+def test_timeout_failure_names_the_source_and_how_to_raise_it() -> None:
+    from repo_ops_upgrade.verify import _timeout_failure
 
-    proc = _timed_run(["sleep", "30"], tmp_path, timeout=1, source="default")
-    assert proc.returncode == 1
-    assert proc.stderr.strip() == (
+    assert _timeout_failure(1, "default") == (
         "timed out after 1s (default; set [verify] timeout in .repo-ops.toml)"
     )
-
-
-def test_verify_timeout_names_gate_toml_source(tmp_path: Path) -> None:
-    from repo_ops_upgrade.verify import _timed_run
-
-    proc = _timed_run(["sleep", "30"], tmp_path, timeout=1, source=".gate.toml")
-    assert proc.returncode == 1
-    assert proc.stderr.strip() == (
+    assert _timeout_failure(1, ".gate.toml") == (
         "timed out after 1s (.gate.toml; increase timeout in .gate.toml)"
     )
 
