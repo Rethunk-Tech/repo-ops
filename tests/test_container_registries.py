@@ -633,15 +633,17 @@ def test_digest_refresh_check_query_failure_report_only(
     """Digest query failure → report-only."""
     (tmp_path / "Dockerfile").write_text(f"FROM nginx:1.25@{_OLD_DIGEST}\n")
 
-    with patch(
-        "repo_ops_container.container._fetch_manifest_digest",
-        return_value=None,
+    with (
+        patch("repo_ops_container.container._fetch_tags", return_value=["1.25"]),
+        patch(
+            "repo_ops_container.container._fetch_manifest_digest",
+            return_value=None,
+        ),
     ):
         changes = check_container(_make_ws(tmp_path))
 
     assert len(changes) == 1
-    assert "[report-only]" in changes[0].to
-    assert "digest query failed" in changes[0].to
+    assert changes[0].to == "[report-only] digest query failed"
 
 
 # ---------------------------------------------------------------------------
@@ -694,9 +696,12 @@ def test_digest_refresh_apply_crlf_preserved(
     original_bytes = f"FROM nginx:1.25@{_OLD_DIGEST}\r\nEXPOSE 80\r\n".encode()
     dockerfile.write_bytes(original_bytes)
 
-    with patch(
-        "repo_ops_container.container._fetch_manifest_digest",
-        return_value=_NEW_DIGEST,
+    with (
+        patch("repo_ops_container.container._fetch_tags", return_value=["1.25"]),
+        patch(
+            "repo_ops_container.container._fetch_manifest_digest",
+            return_value=_NEW_DIGEST,
+        ),
     ):
         apply_container(_make_ws(tmp_path))
 
@@ -752,9 +757,12 @@ def test_digest_refresh_apply_multi_stage_stale_occurrence_fixed(
         f"FROM nginx:1.25@{_OLD_DIGEST} AS runtime\n"
     )
 
-    with patch(
-        "repo_ops_container.container._fetch_manifest_digest",
-        return_value=_NEW_DIGEST,
+    with (
+        patch("repo_ops_container.container._fetch_tags", return_value=["1.25"]),
+        patch(
+            "repo_ops_container.container._fetch_manifest_digest",
+            return_value=_NEW_DIGEST,
+        ),
     ):
         apply_container(_make_ws(tmp_path))
 
@@ -775,9 +783,12 @@ def test_digest_refresh_apply_same_stale_digest_on_all_lines(
         f"FROM nginx:1.25@{_OLD_DIGEST} AS build\nFROM nginx:1.25@{_OLD_DIGEST} AS runtime\n"
     )
 
-    with patch(
-        "repo_ops_container.container._fetch_manifest_digest",
-        return_value=_NEW_DIGEST,
+    with (
+        patch("repo_ops_container.container._fetch_tags", return_value=["1.25"]),
+        patch(
+            "repo_ops_container.container._fetch_manifest_digest",
+            return_value=_NEW_DIGEST,
+        ),
     ):
         apply_container(_make_ws(tmp_path))
 
