@@ -9,7 +9,19 @@ from pathlib import Path
 
 from repo_ops_models import RepoBundle, WorkspaceResult
 from repo_ops_upgrade import orchestration
+from repo_ops_upgrade.generate import run_generate
 from repo_ops_upgrade.post_apply_commit import plan_repo_commit
+
+
+def test_generate_failure_detail_carries_exit_status_and_output_tail(
+    tmp_path: Path, init_git_repo
+) -> None:
+    init_git_repo(tmp_path, commit=True, filename="package.json", content="{}\n")
+    (tmp_path / ".repo-ops.toml").write_text("[generate]\nrun = \"sh -c 'echo boom; exit 3'\"\n")
+    detail, _changed = run_generate(tmp_path)
+    assert detail is not None
+    assert "exited 3" in detail
+    assert detail.endswith("boom")
 
 
 def test_generate_runs_after_bump_and_output_lands_in_commit(

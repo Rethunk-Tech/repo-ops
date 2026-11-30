@@ -237,7 +237,9 @@ def test_commit_timeout_is_a_failed_outcome_not_a_crash(
     monkeypatch.setattr(
         post_apply_commit,
         "run_git",
-        lambda repo, *a, **kw: real(repo, *a, **{**kw, "timeout": 1}),
+        lambda repo, *a, **kw: real(
+            repo, *a, **({**kw, "timeout": 0.1} if a[0] == "commit" else kw)
+        ),
     )
     outcome = post_apply_commit.execute_commit_plan(plan)
     assert outcome.status == "failed"

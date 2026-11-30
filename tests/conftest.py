@@ -360,6 +360,12 @@ def _no_registry_ceiling_lookup() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
+def _no_live_tag_prefetch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test never runs the GitHub tag-info graphql prefetch."""
+    monkeypatch.setattr("repo_ops_upgrade.actions.prefetch_tag_info", lambda *a, **k: None)
+
+
+@pytest.fixture(autouse=True)
 def _no_live_fork_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     """A test never asks GitHub whether a fixture origin is a fork."""
     monkeypatch.setattr("repo_ops_core.owned.gh_fork_lookup", lambda slugs: {})

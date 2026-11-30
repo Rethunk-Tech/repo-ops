@@ -1,0 +1,28 @@
+"""The real gh_fork_lookup, which the autouse fixture in conftest replaces."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from repo_ops_core.owned import gh_fork_lookup as _real_gh_fork_lookup
+
+
+def test_gh_fork_lookup_asks_gh_once_then_answers_from_the_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    calls = tmp_path / "calls"
+    gh = bin_dir / "gh"
+    gh.write_text(
+        f'#!/bin/sh\necho x >> "{calls}"\necho \'{{"data":{{"r0":{{"isFork":true}}}}}}\'\n'
+    )
+    gh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+
+    assert _real_gh_fork_lookup({"org/repo"}) == {"org/repo": True}
+    assert _real_gh_fork_lookup({"org/repo"}) == {"org/repo": True}
+    assert len(calls.read_text().splitlines()) == 1
