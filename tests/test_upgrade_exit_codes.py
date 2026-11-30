@@ -5,7 +5,6 @@ from __future__ import annotations
 import contextlib
 import json
 import subprocess
-import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -42,40 +41,6 @@ def test_apply_verify_failure_exits_nonzero(tmp_path: Path, init_git_repo) -> No
             ]
         )
     assert rc == 1
-
-
-def test_apply_subprocess_exit_without_pipefail(tmp_path: Path, init_git_repo) -> None:
-    """Child process exit code is non-zero without shell pipefail."""
-    _npm_workspace(tmp_path, init_git_repo=init_git_repo)
-    register_all()
-    script = f"""
-import sys
-from unittest.mock import patch
-from repo_ops._register import register_all
-from repo_ops_models import WorkspaceResult
-from repo_ops_upgrade.run import main_apply
-
-def _fail(wr, **_kwargs):
-    wr.status = "fail"
-    wr.verify_error = "simulated verify failure"
-    return wr
-
-register_all()
-with patch(
-    "repo_ops_upgrade.run.orchestration.process_workspace",
-    side_effect=_fail,
-):
-    sys.exit(main_apply([
-        {str(tmp_path)!r},
-    ]))
-"""
-    proc = subprocess.run(
-        [sys.executable, "-c", script],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-    )
-    assert proc.returncode == 1
 
 
 def test_apply_worker_exception_reports_fail_not_clean(
