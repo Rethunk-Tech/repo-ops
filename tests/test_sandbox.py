@@ -258,8 +258,8 @@ def test_scrubbed_gitconfig_drops_commit_signing_but_keeps_identity() -> None:
 def test_offline_run_trusts_the_lockfile_an_online_install_wrote(
     tmp_path: Path, network: bool, want: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # repo-ops gating itself runs this inside an offline sandbox, which already sets it.
-    monkeypatch.delenv("PNPM_CONFIG_TRUST_LOCKFILE", raising=False)
+    # As when repo-ops gates itself: the parent offline sandbox already set it.
+    monkeypatch.setenv("PNPM_CONFIG_TRUST_LOCKFILE", "true")
     proc = run(
         ["sh", "-c", 'printf %s "$PNPM_CONFIG_TRUST_LOCKFILE"'], cwd=tmp_path, network=network
     )

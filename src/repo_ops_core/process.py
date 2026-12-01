@@ -620,6 +620,9 @@ def run(
             # pnpm 12 re-checks a lockfile it has not verified against supply-chain policies by
             # fetching registry metadata; the online install that wrote the lockfile already did.
             merged.setdefault("PNPM_CONFIG_TRUST_LOCKFILE", "true")
+        else:
+            # An online run is the one that verifies; trust inherited from an offline parent must not skip that.
+            merged.pop("PNPM_CONFIG_TRUST_LOCKFILE", None)
         sandboxed = _sandboxed_argv(
             cmd, cwd_path, merged.get("PATH", ""), network=network, scrub_auth=scrub_auth
         )
