@@ -214,7 +214,8 @@ def new_run_dir(command: str) -> Path:
     state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
     runs = state / "repo-ops" / "runs"
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
-    run_dir = runs / f"{stamp}-{command}"
+    # pid: concurrent runs can share a microsecond stamp.
+    run_dir = runs / f"{stamp}-{os.getpid()}-{command}"
     run_dir.mkdir(parents=True)
     _prune_runs(runs)
     return run_dir
