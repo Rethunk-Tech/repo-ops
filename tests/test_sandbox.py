@@ -254,6 +254,17 @@ def test_scrubbed_gitconfig_drops_commit_signing_but_keeps_identity() -> None:
     assert "name = A" in out
 
 
+def test_scrubbed_gitconfig_drops_ssh_rewrite_but_keeps_other_rewrites() -> None:
+    text = (
+        '[url "git@github.com:"]\n\tinsteadof = https://github.com/\n'
+        '[url "https://mirror/"]\n\tinsteadof = https://x/\n[user]\n\tname = A\n'
+    )
+    out = process._scrub_credentials("gitconfig", text)
+    assert "git@github.com" not in out
+    assert "https://mirror/" in out
+    assert "name = A" in out
+
+
 @pytest.mark.parametrize(("network", "want"), [(False, "true"), (True, "")])
 def test_offline_run_trusts_the_lockfile_an_online_install_wrote(
     tmp_path: Path, network: bool, want: str, monkeypatch: pytest.MonkeyPatch

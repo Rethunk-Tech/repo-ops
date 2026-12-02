@@ -69,6 +69,8 @@ _URL_CREDENTIAL = re.compile(r"://(?!git@)[^/\s@]+@")
 _GOAUTH = re.compile(r"^\s*GOAUTH\s*=")
 # Signing keys live under the masked ~/.ssh, so a commit the run makes would fail to sign.
 _GIT_SIGNING = re.compile(r"^\s*(signingkey|gpgsign)\s*=", re.I)
+# An https->ssh rewrite sends every fetch through the masked ~/.ssh, which has no known_hosts.
+_GIT_SSH_REWRITE = re.compile(r'^\s*\[url\s+"(git@|ssh://)', re.I)
 
 
 def _scrub_credentials(name: str, text: str) -> str:
@@ -77,7 +79,10 @@ def _scrub_credentials(name: str, text: str) -> str:
     in_credential = False
     for line in text.splitlines(keepends=True):
         if name == "gitconfig" and line.lstrip().startswith("["):
-            in_credential = line.lstrip().lower().startswith("[credential")
+            in_credential = (
+                line.lstrip().lower().startswith("[credential")
+                or _GIT_SSH_REWRITE.match(line) is not None
+            )
         if in_credential:
             continue
         if name == "gitconfig" and _GIT_SIGNING.match(line):
