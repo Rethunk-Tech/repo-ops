@@ -500,8 +500,16 @@ def discover_workspaces_in_root(
     # and lets per-repo workspace-member suppression run in tree order.
     dir_iter: list[tuple[Path, set[str]]] = []
     repos = discover_repos([str(root)])
+    ignored: set[str] = set()
+    # Sorted, so a parent repo is seen before the repos nested in it.
     for repo_s in sorted(set(repos.values())):
-        dir_iter.extend(iter_scanned_dirs(Path(repo_s), prune=_git_ignored_dirs(Path(repo_s))))
+        real = os.path.realpath(repo_s)
+        # A repo inside a directory its parent ignores is scratch (a test clone), not a project.
+        if any(real == d or real.startswith(d + os.sep) for d in ignored):
+            continue
+        prune = _git_ignored_dirs(Path(repo_s))
+        ignored |= prune
+        dir_iter.extend(iter_scanned_dirs(Path(repo_s), prune=prune))
     if not dir_iter:
         dir_iter = list(iter_scanned_dirs(root))
 
