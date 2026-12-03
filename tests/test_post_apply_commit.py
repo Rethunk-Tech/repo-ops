@@ -1309,3 +1309,16 @@ def test_failed_commit_leaves_nothing_staged(tmp_path: Path, init_git_repo) -> N
         ["git", "diff", "--cached", "--name-only"], cwd=tmp_path, capture_output=True, text=True
     ).stdout
     assert staged == ""
+
+
+def test_plan_refuses_forbidden_owned_path(tmp_path: Path, init_git_repo) -> None:
+    bundle = _bundle(tmp_path, init_git_repo=init_git_repo)
+    (tmp_path / "package-lock.json").write_bytes(b"x")
+    (tmp_path / ".env").write_bytes(b"x")
+    wr = bundle.workspaces[0]
+    wr.changes = [Change("pkg", "1", "2")]
+    wr.owned_edits = _owned("package-lock.json", ".env")
+    plan = post_apply_commit.plan_repo_commit(bundle)
+    assert plan.skipped_reason is not None
+    assert "forbidden paths: .env" in plan.skipped_reason
+    assert not plan.files
