@@ -61,17 +61,25 @@ def semver_precedence(
     timestamp, so SemVer precedence alone orders it by base version, then time.
     """
     core, _, pre = version.strip().lstrip("vV").split("+")[0].partition("-")
-    nums = (*semver_tuple(core), 0, 0, 0)[:3]
+    nums = list(semver_tuple(core))
+    nums += [0] * (3 - len(nums))
+    while len(nums) > 3 and nums[-1] == 0:
+        nums.pop()
     ids = tuple(
         (0, int(part), "") if part.isdigit() else (1, 0, part) for part in pre.split(".") if pre
     )
-    return nums, not pre, ids
+    return tuple(nums), not pre, ids
 
 
 def pep440_precedence(version: str) -> tuple:
     """:func:`semver_precedence` that also reads a PEP 440 ``a``/``b``/``rc``/``dev`` suffix as a prerelease."""
     # shortcut: a/b/rc/dev map to SemVer prerelease ids, so dev orders above a/b/rc
     # of the same release; take a real PEP 440 parser if that ordering ever matters.
+    version = re.sub(
+        r"^([\d.]*\d)\.post(\d+)",
+        lambda m: ".".join([*(m[1].split(".") + ["0", "0"])[: max(3, len(m[1].split(".")))], m[2]]),
+        version,
+    )
     return semver_precedence(re.sub(r"^([\d.]*\d)\.?((?:a|b|rc|dev)\d*)", r"\1-\2", version))
 
 

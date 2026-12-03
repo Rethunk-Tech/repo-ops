@@ -57,3 +57,13 @@ def test_version_parts_orders_prerelease_below_release() -> None:
     assert not (version_parts("1.2.3") <= version_parts("1.2.3-rc.1"))
     assert version_parts("1.2.3-rc.1") < version_parts("1.2.3")
     assert requirement_satisfied("1.2.3", "==1.2.3-rc.1", default_operator="==") is False
+
+
+def test_pep440_precedence_orders_post_extra_component_and_prerelease():
+    from repo_ops_core.version_utils import pep440_precedence as p
+
+    assert p("1.0") < p("1.0.post1") < p("1.0.post2") < p("1.1")
+    assert p("1.2.3.4") < p("1.2.3.5")
+    assert p("1.2.3") < p("1.2.3.1")
+    assert p("1.2.3") == p("1.2.3.0")
+    assert p("1.0.dev1") < p("1.0rc1") < p("1.0")
