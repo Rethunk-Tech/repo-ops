@@ -25,7 +25,7 @@ from repo_ops_core.git import github_owner_repo, github_remote
 from repo_ops_core.holds import HoldRule, resolve_package_hold, target_within_hold
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import semver_tuple, version_satisfies_ceiling
-from repo_ops_core.walk import iter_scanned_dirs
+from repo_ops_core.walk import git_ignored_dirs, iter_scanned_dirs
 from repo_ops_models import ActionBump
 from repo_ops_upgrade.workflow_uses import (
     PinReplacement,
@@ -555,11 +555,19 @@ def discover_action_files(repo: Path) -> list[Path]:
     workflows which only live in ``.github/workflows/``, so this walks the
     whole repo rather than a fixed directory.
 
-    The walk prunes :data:`SKIP_DIRS`: an installed dependency's or a
-    ``vendor/`` tree's ``action.yml`` is not ours to rewrite.
+    The walk prunes :data:`SKIP_DIRS`, the directories the repo ignores and any
+    nested checkout (a submodule or a scratch clone): another repo's
+    ``action.yml``, an installed dependency's or a ``vendor/`` tree's, is not
+    ours to rewrite.
     """
     found: list[Path] = []
-    for directory, filenames in iter_scanned_dirs(repo):
+    for directory, filenames in iter_scanned_dirs(repo, prune=git_ignored_dirs(repo)):
+        if any(
+            (p / ".git").exists()
+            for p in (directory, *directory.parents)
+            if p != repo and repo in p.parents
+        ):
+            continue
         for name in ("action.yml", "action.yaml"):
             if name in filenames:
                 found.append(directory / name)

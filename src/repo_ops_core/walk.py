@@ -6,8 +6,9 @@ import os
 from collections.abc import Iterator
 from pathlib import Path
 
-from repo_ops_core.constants import SKIP_DIRS
+from repo_ops_core.constants import FIND_TIMEOUT, SKIP_DIRS
 from repo_ops_core.filesystem import should_exclude
+from repo_ops_core.process import run
 
 
 def iter_scanned_dirs(
@@ -40,3 +41,21 @@ def iter_scanned_dirs(
                 d for d in dirnames if os.path.realpath(os.path.join(dirpath, d)) not in pruned
             ]
         yield mdir, set(filenames)
+
+
+def git_ignored_dirs(repo: Path) -> frozenset[str]:
+    """Realpaths of the directories *repo* ignores: build output, vendored trees, caches.
+
+    A manifest there is a copy (a release tree's package.json, say), not a project,
+    and would otherwise be swept or reported as unactionable.
+    """
+    proc = run(
+        ["git", "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"],
+        repo,
+        timeout=FIND_TIMEOUT,
+    )
+    if proc.returncode != 0:
+        return frozenset()
+    return frozenset(
+        os.path.realpath(repo / entry) for entry in proc.stdout.split("\0") if entry.endswith("/")
+    )

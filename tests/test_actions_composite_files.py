@@ -98,3 +98,19 @@ def test_composite_action_under_excluded_glob_is_not_scanned(tmp_path: Path) -> 
     assert scanned == 0
     assert bumps == []
     assert action.read_text(encoding="utf-8") == original
+
+
+def test_discover_action_files_skips_ignored_dirs_and_nested_checkouts(
+    tmp_path: Path, init_git_repo
+) -> None:
+    init_git_repo(tmp_path)
+    (tmp_path / ".gitignore").write_text("tmp/\n")
+    real = _write_action(tmp_path / ".github" / "actions" / "x" / "action.yml", _V10_2_0)
+    scratch = tmp_path / "tmp" / "clone"
+    init_git_repo(scratch)
+    _write_action(scratch / ".github" / "actions" / "x" / "action.yml", _V10_2_0)
+    nested = tmp_path / "vendored" / "sub"
+    init_git_repo(nested)
+    _write_action(nested / "action.yml", _V10_2_0)
+
+    assert discover_action_files(tmp_path) == [real]
