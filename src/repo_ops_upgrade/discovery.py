@@ -256,6 +256,24 @@ def _register_workspace(
     )
 
 
+def _unignored_repos(repos: dict[str, str]) -> list[tuple[str, frozenset[str]]]:
+    """Repos worth scanning with the directories each ignores.
+
+    A repo inside a directory its parent ignores is scratch (a test clone), not a project.
+    """
+    kept: list[tuple[str, frozenset[str]]] = []
+    ignored: set[str] = set()
+    # Sorted, so a parent repo is seen before the repos nested in it.
+    for repo_s in sorted(set(repos.values())):
+        real = os.path.realpath(repo_s)
+        if any(real == d or real.startswith(d + os.sep) for d in ignored):
+            continue
+        prune = git_ignored_dirs(Path(repo_s))
+        ignored |= prune
+        kept.append((repo_s, prune))
+    return kept
+
+
 def discover_workspaces_in_root(
     root: Path,
     *,
@@ -480,15 +498,7 @@ def discover_workspaces_in_root(
     # and lets per-repo workspace-member suppression run in tree order.
     dir_iter: list[tuple[Path, set[str]]] = []
     repos = discover_repos([str(root)])
-    ignored: set[str] = set()
-    # Sorted, so a parent repo is seen before the repos nested in it.
-    for repo_s in sorted(set(repos.values())):
-        real = os.path.realpath(repo_s)
-        # A repo inside a directory its parent ignores is scratch (a test clone), not a project.
-        if any(real == d or real.startswith(d + os.sep) for d in ignored):
-            continue
-        prune = git_ignored_dirs(Path(repo_s))
-        ignored |= prune
+    for repo_s, prune in _unignored_repos(repos):
         dir_iter.extend(iter_scanned_dirs(Path(repo_s), prune=prune))
     if not dir_iter:
         dir_iter = list(iter_scanned_dirs(root))
@@ -567,7 +577,7 @@ def merge_action_only_bundles(
     roots: list[str],
 ) -> dict[Path, RepoBundle]:
     """Add git repos that have workflows but no dependency workspaces."""
-    for repo_s in discover_repos(roots).values():
+    for repo_s, _ in _unignored_repos(discover_repos(roots)):
         git_repo = Path(repo_s).resolve()
         if git_repo in bundles:
             continue

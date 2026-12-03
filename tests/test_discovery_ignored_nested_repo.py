@@ -22,3 +22,29 @@ def test_repo_inside_ignored_dir_is_not_scanned(tmp_path: Path, init_git_repo) -
 
     assert repo.resolve() in dirs
     assert scratch.resolve() not in dirs
+
+
+def _workflow(repo: Path) -> None:
+    wf = repo / ".github" / "workflows"
+    wf.mkdir(parents=True)
+    (wf / "ci.yml").write_text(
+        "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v3\n"
+    )
+
+
+def test_action_only_merge_skips_repo_inside_ignored_dir(tmp_path: Path, init_git_repo) -> None:
+    repo = tmp_path / "parent"
+    repo.mkdir()
+    init_git_repo(repo)
+    (repo / ".gitignore").write_text("tmp/\n")
+    (repo / "go.mod").write_text("module example.com/parent\n\ngo 1.22\n")
+    scratch = repo / "tmp" / "clone"
+    scratch.mkdir(parents=True)
+    init_git_repo(scratch)
+    _workflow(scratch)
+    roots = [str(tmp_path)]
+
+    bundles = merge_action_only_bundles(group_by_repo(discover_all(roots), roots), roots)
+
+    assert scratch.resolve() not in bundles
+    assert repo.resolve() in bundles
