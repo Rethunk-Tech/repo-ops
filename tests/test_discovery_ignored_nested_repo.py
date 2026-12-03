@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from repo_ops_upgrade.discovery import discover_all
+from repo_ops_upgrade.discovery import (
+    DiscoveryDiagnostics,
+    discover_all,
+    discover_workspaces_in_root,
+    group_by_repo,
+    merge_action_only_bundles,
+)
 
 
 def test_repo_inside_ignored_dir_is_not_scanned(tmp_path: Path, init_git_repo) -> None:
@@ -48,3 +54,18 @@ def test_action_only_merge_skips_repo_inside_ignored_dir(tmp_path: Path, init_gi
 
     assert scratch.resolve() not in bundles
     assert repo.resolve() in bundles
+
+
+def test_nested_repo_workspace_is_found_once(tmp_path: Path, init_git_repo) -> None:
+    repo = tmp_path / "parent"
+    repo.mkdir()
+    init_git_repo(repo)
+    nested = repo / "sub"
+    nested.mkdir()
+    init_git_repo(nested)
+    (nested / "go.mod").write_text("module example.com/sub\n\ngo 1.22\n")
+
+    found = discover_workspaces_in_root(tmp_path, diagnostics=DiscoveryDiagnostics())
+    paths = [Path(w.path).resolve() for w in found]
+
+    assert paths == [nested.resolve()]
