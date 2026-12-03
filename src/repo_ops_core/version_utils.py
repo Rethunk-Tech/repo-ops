@@ -71,13 +71,17 @@ def semver_precedence(
     return tuple(nums), not pre, ids
 
 
+def _pad3(parts: list[str]) -> list[str]:
+    return parts + ["0"] * (3 - len(parts))
+
+
 def pep440_precedence(version: str) -> tuple:
     """:func:`semver_precedence` that also reads a PEP 440 ``a``/``b``/``rc``/``dev`` suffix as a prerelease."""
     # shortcut: a/b/rc/dev map to SemVer prerelease ids, so dev orders above a/b/rc
     # of the same release; take a real PEP 440 parser if that ordering ever matters.
     version = re.sub(
         r"^([\d.]*\d)\.post(\d+)",
-        lambda m: ".".join([*(m[1].split(".") + ["0", "0"])[: max(3, len(m[1].split(".")))], m[2]]),
+        lambda m: f"{'.'.join(_pad3(m[1].split('.')))}.{m[2]}",
         version,
     )
     return semver_precedence(re.sub(r"^([\d.]*\d)\.?((?:a|b|rc|dev)\d*)", r"\1-\2", version))
