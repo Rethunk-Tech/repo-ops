@@ -1322,3 +1322,20 @@ def test_plan_refuses_forbidden_owned_path(tmp_path: Path, init_git_repo) -> Non
     assert plan.skipped_reason is not None
     assert "forbidden paths: .env" in plan.skipped_reason
     assert not plan.files
+
+
+def test_failed_add_unstages_paths_added_before_it(tmp_path: Path, init_git_repo) -> None:
+    init_git_repo(tmp_path)
+    (tmp_path / ".gitignore").write_text("ignored.txt\n", encoding="utf-8")
+    (tmp_path / "package-lock.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "ignored.txt").write_text("x", encoding="utf-8")
+    plan = post_apply_commit.CommitPlan(
+        tmp_path, "demo", "msg", files=["package-lock.json", "ignored.txt"], hashes={}
+    )
+    outcome = post_apply_commit.execute_commit_plan(plan)
+    assert outcome.status == "failed"
+    assert "ignored.txt" in outcome.detail
+    staged = subprocess.run(
+        ["git", "diff", "--cached", "--name-only"], cwd=tmp_path, capture_output=True, text=True
+    ).stdout
+    assert staged == ""
