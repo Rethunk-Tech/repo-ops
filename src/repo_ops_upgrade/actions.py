@@ -490,13 +490,25 @@ def _save_lint_cache(path: Path, cache: dict[str, dict]) -> None:
         logger.debug("actionlint cache write failed for %s: %s", path, exc)
 
 
-def _lint_cache_key(wf_bytes: bytes, version: str) -> str:
-    """Return a cache key: sha256(workflow bytes + NUL + version string)."""
+def _lint_cache_key(wf_bytes: bytes, version: str, config_bytes: bytes = b"") -> str:
+    """Return a cache key: sha256 of workflow bytes, version and the repo's actionlint config."""
     h = hashlib.sha256()
     h.update(wf_bytes)
     h.update(b"\x00")
     h.update(version.encode())
+    h.update(b"\x00")
+    h.update(config_bytes)
     return h.hexdigest()
+
+
+def _actionlint_config_bytes(repo: Path) -> bytes:
+    """Bytes of the repo's ``.github/actionlint.y[a]ml``, which actionlint reads on its own."""
+    for name in ("actionlint.yaml", "actionlint.yml"):
+        try:
+            return (repo / ".github" / name).read_bytes()
+        except OSError:
+            continue
+    return b""
 
 
 @functools.cache
@@ -1105,15 +1117,14 @@ def _run_actionlint(
 
     if use_cache and wf_bytes is not None:
         version = _get_actionlint_version()
-        cache_key = _lint_cache_key(wf_bytes, version)
+        cache_key = _lint_cache_key(wf_bytes, version, _actionlint_config_bytes(repo))
         entry = lint_cache.get(cache_key) if lint_cache is not None else None
         if entry is not None:
-            # Update touch timestamp and return cached verdict.
+            # Severity is derived anew so a classifier change applies to cached messages.
             entry["ts"] = time.time()
             raw = entry.get("result")
             if isinstance(raw, str) and raw:
-                # Default "error" for old cache entries missing the severity key.
-                return (raw, entry.get("severity") or "error")
+                return (raw, _classify_actionlint_severity(raw))
             return None
 
     # Cache miss (or cache disabled) — run the subprocess.
@@ -1134,7 +1145,6 @@ def _run_actionlint(
     if use_cache and cache_key is not None and lint_cache is not None:
         lint_cache[cache_key] = {
             "result": result_msg,
-            "severity": severity,
             "ts": time.time(),
         }
 

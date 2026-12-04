@@ -186,7 +186,7 @@ def test_cache_miss_runs_subprocess_and_stores(tmp_path: Path) -> None:
     assert len(lint_cache) == 1
     entry = next(iter(lint_cache.values()))
     assert entry["result"] == "lint error text"
-    assert entry["severity"] == "error"
+    assert "severity" not in entry
 
 
 def test_cache_pass_stored_as_none(tmp_path: Path) -> None:
@@ -331,3 +331,35 @@ def test_save_keeps_the_newest_4096_of_4097_entries(tmp_path: Path) -> None:
     assert len(loaded) == 4096
     assert "k4096" not in loaded
     assert "k0" in loaded
+
+
+def test_cached_message_is_reclassified_on_hit(tmp_path: Path) -> None:
+    """A stored finding takes the current classifier's severity, not a stored one."""
+    wf = _wf(tmp_path)
+    too_old = (
+        '.github/workflows/ci.yml:8:15: the runner of "actions/checkout@v2" action is too old '
+        "to run on GitHub Actions. update the action's version to fix this issue [action]\n"
+    )
+    key = _lint_cache_key(wf.read_bytes(), "1.0.0")
+    lint_cache: dict = {key: {"result": too_old, "severity": "error", "ts": time.time()}}
+    with (
+        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/actionlint"),
+        patch("repo_ops_upgrade.actions._get_actionlint_version", return_value="1.0.0"),
+    ):
+        result = _run_actionlint(wf, tmp_path, lint_cache=lint_cache)
+    assert result == (too_old, "warning")
+
+
+def test_repo_actionlint_config_change_is_cache_miss(tmp_path: Path) -> None:
+    """Adding .github/actionlint.yaml must not keep serving the verdict made without it."""
+    wf = _wf(tmp_path)
+    lint_cache: dict = {}
+    with (
+        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/actionlint"),
+        patch("repo_ops_upgrade.actions._get_actionlint_version", return_value="1.0.0"),
+    ):
+        with patch("repo_ops_upgrade.actions.run", side_effect=_actionlint_fail):
+            assert _run_actionlint(wf, tmp_path, lint_cache=lint_cache) is not None
+        (tmp_path / ".github" / "actionlint.yaml").write_text("self-hosted-runner:\n  labels: []\n")
+        with patch("repo_ops_upgrade.actions.run", side_effect=_actionlint_pass):
+            assert _run_actionlint(wf, tmp_path, lint_cache=lint_cache) is None
