@@ -463,7 +463,6 @@ def discover_workspaces_in_root(
             return
         elif pyp.exists():
             d = read_toml_file(pyp) or {}
-            build = (d.get("build-system") or {}).get("build-backend", "")
             if (d.get("tool") or {}).get("pdm") is not None:
                 # pyproject.toml with [tool.pdm] but no pdm.lock yet.
                 record_skip(
@@ -481,7 +480,7 @@ def discover_workspaces_in_root(
                 mdir,
                 "py",
                 "pyproject.toml without a recognized manager "
-                "(uv/poetry/pdm/pip-tools/hatch/pipenv)",
+                "(uv/poetry/pdm/pip-tools/pipenv)",
             )
             return
         _register_workspace(mdir, "py", mgr, record_skip=record_skip, found=found)
