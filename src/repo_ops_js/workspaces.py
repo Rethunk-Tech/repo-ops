@@ -321,7 +321,7 @@ def apply_with_members(
         merge_changes(behind, _in_member(apply_dir(member, ws.path), ws, member))
     if peer_lockstep(ws, [], write=True):
         # bun.lock mirrors member peer ranges and --frozen-lockfile passes a stale copy.
-        proc = run(pm_argv(ws.manager, "install"), ws.path, timeout=TIMEOUT_APPLY)
+        proc = pm_run([ws.manager, "install"], ws.path, timeout=TIMEOUT_APPLY)
         if proc.returncode != 0:
             raise RuntimeError(f"{ws.manager} install after peer lockstep: {_proc_error(proc)}")
     return behind
