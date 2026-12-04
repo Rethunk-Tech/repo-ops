@@ -5,6 +5,10 @@ from __future__ import annotations
 import re
 
 
+def normalize_requirement_name(name: str) -> str:
+    return name.lower().replace("_", "-").replace(".", "-")
+
+
 def parse_requirements_lines(text: str) -> dict[str, str]:
     versions: dict[str, str] = {}
     for line in text.splitlines():
@@ -13,5 +17,5 @@ def parse_requirements_lines(text: str) -> dict[str, str]:
             continue
         m = re.match(r"^([A-Za-z0-9_.-]+)(?:\[[^\]]*\])?\s*==\s*([^;\s]+)", line)
         if m:
-            versions[m.group(1).lower().replace("_", "-").replace(".", "-")] = m.group(2)
+            versions[normalize_requirement_name(m.group(1))] = m.group(2)
     return versions

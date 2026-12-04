@@ -405,3 +405,12 @@ def test_check_pip_tools_never_opens_a_path_named_dash(tmp_path: Path, make_work
         )
 
     assert outside.read_text() == "untouched\n"
+
+
+def test_latest_direct_changes_match_a_mixed_case_name(tmp_path: Path, make_workspace) -> None:
+    (tmp_path / "requirements.in").write_text("Pillow==10.0.0\n", encoding="utf-8")
+    (tmp_path / "requirements.txt").write_text("pillow==10.0.0\n", encoding="utf-8")
+    ws = make_workspace(tmp_path, ecosystem="python", manager="pip-tools", label="demo")
+    with patch("repo_ops_py_pip_tools.pip_tools._pypi_latest", return_value="13.0.0"):
+        changes = _pip_tools_latest_direct_changes(ws)
+    assert [(c.name, c.from_ver, c.to) for c in changes] == [("Pillow", "10.0.0", "13.0.0")]

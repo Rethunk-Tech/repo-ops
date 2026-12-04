@@ -24,7 +24,7 @@ from repo_ops_core.requirement import requirement_satisfied
 from repo_ops_core.version_utils import hold_ceiling_spec, version_parts
 from repo_ops_models import Change, Workspace
 from repo_ops_py.pypi import pypi_latest as _pypi_latest
-from repo_ops_py.requirements import parse_requirements_lines
+from repo_ops_py.requirements import normalize_requirement_name, parse_requirements_lines
 
 # ---------------------------------------------------------------------------
 # Package version-ceiling ("hold") rules
@@ -102,7 +102,7 @@ def _pip_tools_latest_direct_changes(ws: Workspace) -> list[Change]:
     )
     changes: list[Change] = []
     for name, requirement in sorted(_requirements_in_constraints(req_in).items()):
-        locked = current.get(name)
+        locked = current.get(normalize_requirement_name(name))
         latest = _pypi_latest(name)
         if (
             locked is None
@@ -488,7 +488,7 @@ def _apply_pip_tools_targeted_bumps(
             remaining.append(candidate)
             continue
         landed = parse_requirements_lines(out.read_text(encoding="utf-8", errors="replace")).get(
-            candidate.name
+            normalize_requirement_name(candidate.name)
         )
         if landed == candidate.to:
             continue
