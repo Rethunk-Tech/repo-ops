@@ -798,6 +798,10 @@ def _fetch_token_for_registry(host: str, repo: str, basic_auth: str | None) -> s
 # ---------------------------------------------------------------------------
 
 
+_MAX_TAG_PAGES = 50
+_LINK_NEXT_RE = re.compile(r'<([^>]+)>\s*;[^,]*rel="?next"?')
+
+
 def _fetch_tags(image: str) -> list[str] | None:
     """Fetch available tags for *image* from its registry.
 
@@ -820,14 +824,22 @@ def _fetch_tags(image: str) -> list[str] | None:
     elif basic_auth:
         headers["Authorization"] = basic_auth
 
-    url = f"https://{host}/v2/{repo}/tags/list"
+    url: str | None = f"https://{host}/v2/{repo}/tags/list?n=1000"
+    tags: list[str] = []
     try:
-        with open_url(url, headers=headers, timeout=_REGISTRY_TIMEOUT) as resp:
-            data = json.loads(resp.read())
-            tags = data.get("tags")
-            if isinstance(tags, list):
-                return [str(t) for t in tags]
-            return None
+        for _ in range(_MAX_TAG_PAGES):
+            if url is None:
+                break
+            with open_url(
+                url, headers=headers, timeout=_REGISTRY_TIMEOUT, allowed_host=host.split(":")[0]
+            ) as resp:
+                page = json.loads(resp.read()).get("tags")
+                if not isinstance(page, list):
+                    return tags or None
+                tags.extend(str(t) for t in page)
+                m = _LINK_NEXT_RE.search(resp.headers.get("Link") or "")
+                url = urllib.parse.urljoin(url, m.group(1)) if m else None
+        return tags
     except Exception:
         # Bare catch-all is intentional (matches this function's "returns None
         # on any error" contract): URLError/OSError/JSONDecodeError are all

@@ -403,3 +403,28 @@ def test_check_container_ecr_private_image(
 
     assert len(changes) == 1
     assert changes[0].to == "1.2"
+
+
+def test_fetch_tags_follows_link_next(tmp_path: Path) -> None:
+    pages = {
+        "https://reg.io/v2/a/b/tags/list?n=1000": (
+            ["0.1"],
+            '</v2/a/b/tags/list?n=1000&last=0.1>; rel="next"',
+        ),
+        "https://reg.io/v2/a/b/tags/list?n=1000&last=0.1": (["0.2"], None),
+    }
+
+    def fake_open(url: str, **_kw: Any) -> Any:
+        tags, link = pages[url]
+        resp = MagicMock()
+        resp.read.return_value = json.dumps({"tags": tags}).encode()
+        resp.headers = {"Link": link} if link else {}
+        resp.__enter__.return_value = resp
+        return resp
+
+    with (
+        patch("repo_ops_container.container.open_url", side_effect=fake_open),
+        patch("repo_ops_container.container._fetch_token_for_registry", return_value=None),
+        patch("repo_ops_container.container._resolve_auth_for_host", return_value=None),
+    ):
+        assert _fetch_tags("reg.io/a/b") == ["0.1", "0.2"]
