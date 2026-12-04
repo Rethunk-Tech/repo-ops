@@ -386,3 +386,13 @@ def test_inflight_forget_drops_the_path(tmp_path: Path, init_git_repo) -> None:
     inflight.record(tmp_path, {"a": "h", "b": "i"})
     inflight.forget(tmp_path, ["a"])
     assert inflight.load(tmp_path) == {"b": "i"}
+
+
+def test_restore_deletes_a_file_head_never_had_and_resets_one_it_has(repo: Path) -> None:
+    (repo / "new.lock").write_text("created by an earlier run\n")
+    (repo / "package.json").write_text('{"dependencies":{"turbo":"9.0.0"}}\n')
+
+    assert orchestration._restore_paths_to_head(repo, frozenset({"new.lock", "package.json"}))
+
+    assert not (repo / "new.lock").exists()
+    assert (repo / "package.json").read_text() == '{"dependencies":{"turbo":"1.0.0"}}\n'
