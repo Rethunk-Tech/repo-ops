@@ -411,6 +411,8 @@ def _cargo_bumped_requirement(requirement: str, latest: str) -> str:
         return f"^{latest}"
     if stripped.startswith("~"):
         return f"~{latest}"
+    if stripped.startswith("="):
+        return f"={latest}"
     return latest
 
 

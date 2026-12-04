@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from repo_ops_core.holds import HoldRule
 from repo_ops_rust.rust import (
+    _cargo_bumped_requirement,
     _cargo_latest_direct_changes,
     _replace_cargo_requirement,
     apply_rust,
@@ -510,3 +511,7 @@ def test_held_crate_advances_to_the_highest_release_within_the_ceiling(
     ):
         changes = _cargo_latest_direct_changes(ws)
     assert [(c.name, c.to) for c in changes] == [("itoa", "0.4.8")]
+
+
+def test_cargo_bumped_requirement_keeps_exact_pin_exact() -> None:
+    assert _cargo_bumped_requirement("=0.2.130", "0.2.131") == "=0.2.131"
