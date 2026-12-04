@@ -237,6 +237,44 @@ def _drop_foreign(bundles: dict[Path, RepoBundle]) -> list[str]:
     return sorted({str(p) for p in dropped})
 
 
+def _filter_submodule_parents(
+    links: list[submodules.SubmoduleLink],
+    *,
+    bundles: dict[Path, RepoBundle],
+    repo_cfgs: dict[Path, dict],
+    exclude_patterns: list[str],
+    named_roots: set[Path],
+    repo_locks: list[IO[str]],
+    apply: bool,
+) -> list[submodules.SubmoduleLink]:
+    """Keep links whose parent passes the owned, exclude and apply-lock checks bundles pass."""
+    parents = sorted({link.parent for link in links})
+    owned_parents = set(owned.filter_owned(parents))
+    locked = {b.git_repo.resolve() for b in bundles.values()}
+    kept: set[Path] = set()
+    for parent in parents:
+        if parent not in owned_parents:
+            print(f"[skip] {parent}: submodules: not our org", file=sys.stderr)
+            continue
+        patterns = merge_exclude_patterns(
+            exclude_patterns, repo_cfgs.get(parent, {}).get("exclude")
+        )
+        if parent.resolve() not in named_roots and filter_repo_paths([parent], patterns)[1]:
+            print(f"[skip] {parent}: submodules: excluded", file=sys.stderr)
+            continue
+        if apply and parent.resolve() not in locked:
+            try:
+                handle = _try_lock(parent)
+            except BlockingIOError:
+                print(f"[skip] {parent}: another repo-ops apply is working in it", file=sys.stderr)
+                continue
+            if handle is not None:
+                repo_locks.append(handle)
+            locked.add(parent.resolve())
+        kept.add(parent)
+    return [link for link in links if link.parent in kept]
+
+
 def _cli_flag(args: object, name: str) -> bool:
     """Return True only for an explicit True CLI flag.
 
@@ -565,7 +603,15 @@ def _run_upgrade_body(
                 for p in post_apply_commit.porcelain_changed_paths(bundle.git_repo)
             )
 
-    submodule_links = submodules.discover_submodules_under_roots(roots)
+    submodule_links = _filter_submodule_parents(
+        submodules.discover_submodules_under_roots(roots),
+        bundles=bundles,
+        repo_cfgs=_repo_cfgs,
+        exclude_patterns=exclude_patterns,
+        named_roots=named_roots,
+        repo_locks=repo_locks,
+        apply=apply,
+    )
     submodules_json = submodules.submodules_to_json(submodule_links)
 
     bundle_order = list(bundles.keys())

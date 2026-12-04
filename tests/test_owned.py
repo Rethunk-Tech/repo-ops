@@ -171,3 +171,31 @@ def test_owned_cli_json_reports_every_path(tmp_path: Path, monkeypatch, capsys) 
         str(skipme): {"owned": False, "reason": "excluded"},
         str(other): {"owned": False, "reason": "not our org"},
     }
+
+
+def test_submodule_phase_skips_a_foreign_parent_before_any_git_call(tmp_path: Path) -> None:
+    from unittest.mock import patch
+
+    from repo_ops_upgrade import run as run_mod
+    from repo_ops_upgrade.submodules import SubmoduleLink
+
+    ours = _repo(tmp_path / "ours", "git@github.com:Rethunk-Tech/ours.git")
+    theirs = _repo(tmp_path / "theirs", "git@github.com:not-ours-org/parent.git")
+    excluded = _repo(tmp_path / "skipme", "git@github.com:Rethunk-Tech/skipme.git")
+    links = [
+        SubmoduleLink(path="sub", git_repo=p / "sub", parent=p, url="https://x/y.git")
+        for p in (ours, theirs, excluded)
+    ]
+    locks: list = []
+    with patch.object(run_mod, "_try_lock", return_value=None) as lock:
+        kept = run_mod._filter_submodule_parents(
+            links,
+            bundles={},
+            repo_cfgs={},
+            exclude_patterns=["skipme"],
+            named_roots=set(),
+            repo_locks=locks,
+            apply=True,
+        )
+    assert [link.parent for link in kept] == [ours]
+    lock.assert_called_once_with(ours)
