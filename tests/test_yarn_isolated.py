@@ -9,9 +9,7 @@ from pathlib import Path
 from repo_ops_js_yarn.yarn import (
     _command_failure,
     _copy_yarn_workspace_to_temp,
-    _file_protocol_targets,
     _isolated_yarn_ignore,
-    _layout_root,
     _resolved_versions,
     _workspace_declares_resolutions,
     package_json_paths,
@@ -33,73 +31,6 @@ def test_isolated_yarn_ignore_keeps_releases() -> None:
     assert "releases" not in ignored
     assert "cache" in ignored
     assert "unplugged" in ignored
-
-
-def test_file_protocol_targets_resolve_sibling(tmp_path: Path) -> None:
-    mono = tmp_path / "mono"
-    ws = mono / "rechat"
-    sibling = mono / "react-voice-interface"
-    ws.mkdir(parents=True)
-    sibling.mkdir()
-    (sibling / "package.json").write_text("{}", encoding="utf-8")
-    (ws / "package.json").write_text(
-        json.dumps(
-            {"dependencies": {"@rechat/voice-interface": "file:../react-voice-interface#abc"}}
-        ),
-        encoding="utf-8",
-    )
-    targets = _file_protocol_targets(ws)
-    assert targets == [sibling.resolve()]
-
-
-def test_file_protocol_targets_reject_escape_above_workspace_parent(
-    tmp_path: Path,
-) -> None:
-    ws = tmp_path / "mono" / "app"
-    ws.mkdir(parents=True)
-    secret = tmp_path / "secret-dir"
-    secret.mkdir()
-    (secret / "package.json").write_text("{}", encoding="utf-8")
-    (ws / "package.json").write_text(
-        json.dumps({"dependencies": {"evil": "file:../../secret-dir"}}),
-        encoding="utf-8",
-    )
-    assert _file_protocol_targets(ws) == []
-
-
-def test_file_protocol_targets_keeps_nested_workspace_sibling(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    (repo / ".git").mkdir(parents=True)
-    ws = repo / "packages" / "apps" / "web"
-    ws.mkdir(parents=True)
-    sibling = repo / "packages" / "shared"
-    sibling.mkdir()
-    (sibling / "package.json").write_text("{}", encoding="utf-8")
-    (ws / "package.json").write_text(
-        json.dumps({"dependencies": {"shared": "file:../../shared"}}),
-        encoding="utf-8",
-    )
-
-    assert _file_protocol_targets(ws) == [sibling.resolve()]
-
-
-def test_layout_root_common_parent(tmp_path: Path) -> None:
-    mono = tmp_path / "mono"
-    source = mono / "rechat"
-    sibling = mono / "peer"
-    source.mkdir(parents=True)
-    sibling.mkdir()
-    assert _layout_root(source, [sibling]) == mono
-
-
-def test_layout_root_parent_when_trees_already_share_a_root_or_cannot_share_one(
-    tmp_path: Path,
-) -> None:
-    child = tmp_path / "app"
-    child.mkdir()
-    assert _layout_root(tmp_path, []) == tmp_path.parent
-    assert _layout_root(tmp_path, [child]) == tmp_path.parent
-    assert _layout_root(Path("/workspace"), [Path("relative")]) == Path("/")
 
 
 def test_package_json_paths_includes_workspace_packages(tmp_path: Path) -> None:
@@ -151,32 +82,6 @@ def test_workspace_declares_resolutions_true_with_pins(tmp_path: Path) -> None:
     assert _workspace_declares_resolutions(ws) is True
 
 
-def test_file_protocol_targets_skip_unreadable_and_non_path_specs(tmp_path: Path) -> None:
-    ws = tmp_path / "app"
-    sibling = tmp_path / "shared"
-    ws.mkdir()
-    sibling.mkdir()
-    (sibling / "package.json").write_text("{}", encoding="utf-8")
-    (ws / "package.json").write_text(
-        json.dumps(
-            {
-                "workspaces": ["packages/*"],
-                "dependencies": "not-a-map",
-                "devDependencies": {
-                    "count": 1,
-                    "plain": "^1.0.0",
-                    "shared": "file:../shared",
-                },
-            }
-        ),
-        encoding="utf-8",
-    )
-    bad = ws / "packages" / "bad"
-    bad.mkdir(parents=True)
-    (bad / "package.json").write_text("{", encoding="utf-8")
-    assert _file_protocol_targets(ws) == [sibling.resolve()]
-
-
 def test_isolated_copy_keeps_nested_workspace_and_drops_skip_dirs(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
@@ -200,39 +105,6 @@ def test_isolated_copy_keeps_nested_workspace_and_drops_skip_dirs(tmp_path: Path
     assert (copied / "package.json").is_file()
     assert not (copied / "node_modules").exists()
     assert _copy_yarn_workspace_to_temp(ws, dest_root) == copied
-
-
-def test_isolated_copy_lays_out_file_protocol_sibling_outside_declared_git_repo(
-    tmp_path: Path,
-) -> None:
-    declared_git = tmp_path / "elsewhere"
-    declared_git.mkdir()
-    mono = tmp_path / "mono"
-    (mono / ".git").mkdir(parents=True)
-    ws_path = mono / "app"
-    sibling = mono / "shared"
-    ws_path.mkdir()
-    sibling.mkdir()
-    (sibling / "package.json").write_text("{}", encoding="utf-8")
-    (ws_path / "package.json").write_text(
-        json.dumps({"dependencies": {"shared": "file:../shared"}}),
-        encoding="utf-8",
-    )
-    dest_root = tmp_path / "copy"
-    dest_root.mkdir()
-    copied = _copy_yarn_workspace_to_temp(
-        Workspace(
-            path=ws_path,
-            git_repo=declared_git,
-            ecosystem="node",
-            manager="yarn",
-            label="app",
-        ),
-        dest_root,
-    )
-    assert copied == dest_root / "app"
-    assert (copied / "package.json").is_file()
-    assert (dest_root / "shared" / "package.json").is_file()
 
 
 def test_yarn_failure_message_uses_stderr_then_appends_a_distinct_output_tail() -> None:

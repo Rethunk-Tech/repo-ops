@@ -5,7 +5,6 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -15,8 +14,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from repo_ops_core.constants import TIMEOUT_APPLY
-from repo_ops_core.filesystem import guard_tool_writes, is_under_root, read_json_file
-from repo_ops_core.git import git_repo_for
+from repo_ops_core.filesystem import guard_tool_writes, read_json_file
 from repo_ops_core.holds import target_within_hold
 from repo_ops_core.version_utils import semver_precedence
 from repo_ops_js.guards import (
@@ -48,9 +46,6 @@ from repo_ops_models import Change, Workspace, WorkspaceSkip
 from repo_ops_upgrade.constants import YARN_ISOLATED_COPY_SKIP, YARN_ISOLATED_YARN_SKIP
 
 run = pm_run
-
-
-FILE_PROTOCOL_RE = re.compile(r"^file:(\.\./.+?)(?:#.*)?$")
 
 
 _STDERR_TAIL_LINES = 12
@@ -216,58 +211,6 @@ def _isolated_yarn_ignore(src: str, names: list[str]) -> set[str]:
     return ignored
 
 
-def _file_protocol_targets(ws_path: Path) -> list[Path]:
-    targets: list[Path] = []
-    seen: set[Path] = set()
-    # ``file:../sibling`` is how a nested workspace reaches a sibling package in
-    # the same repo, so the bound is the repository root, not the parent dir.
-    bound = git_repo_for(ws_path) or ws_path.parent
-    for pkg_json in package_json_paths(ws_path):
-        try:
-            data = json.loads(pkg_json.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        base = pkg_json.parent
-        for section in (
-            "dependencies",
-            "devDependencies",
-            "peerDependencies",
-            "optionalDependencies",
-        ):
-            deps = data.get(section) or {}
-            if not isinstance(deps, dict):
-                continue
-            for spec in deps.values():
-                if not isinstance(spec, str):
-                    continue
-                m = FILE_PROTOCOL_RE.match(spec.strip())
-                if not m:
-                    continue
-                target = (base / m.group(1)).resolve()
-                if (
-                    target.exists()
-                    and target not in seen
-                    and is_under_root(bound, target)
-                    and target != bound
-                ):
-                    seen.add(target)
-                    targets.append(target)
-    return targets
-
-
-def _layout_root(source_root: Path, extras: list[Path]) -> Path:
-    if not extras:
-        return source_root.parent
-    candidates = [source_root, *extras]
-    try:
-        common = Path(os.path.commonpath([str(p) for p in candidates]))
-    except ValueError:
-        return source_root.parent
-    if common in candidates:
-        return common.parent
-    return common
-
-
 def _copy_tree(src: Path, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(
@@ -286,20 +229,10 @@ def _copy_yarn_workspace_to_temp(ws: Workspace, temp_root: Path) -> Path:
     except ValueError:
         rel_ws = Path(".")
         source_root = ws.path
-    extras = [
-        p
-        for p in _file_protocol_targets(ws.path)
-        if p.is_dir() and p != source_root and not p.is_relative_to(source_root)
-    ]
-    layout_root = _layout_root(source_root, extras)
-    trees = {source_root, *extras}
-    for root in trees:
-        rel = root.relative_to(layout_root)
-        dest = temp_root / rel
-        if dest.exists():
-            continue
-        _copy_tree(root, dest)
-    dest_ws_root = (temp_root / source_root.relative_to(layout_root)).resolve()
+    dest_ws_root = temp_root / source_root.name
+    if not dest_ws_root.exists():
+        _copy_tree(source_root, dest_ws_root)
+    dest_ws_root = dest_ws_root.resolve()
     return (dest_ws_root / rel_ws).resolve()
 
 
