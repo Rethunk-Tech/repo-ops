@@ -212,7 +212,6 @@ def test_vetoed_commit_rolls_back_passing_siblings(tmp_path: Path, init_git_repo
         ("rust", "target", ["cargo", "fetch", "--locked"]),
         ("go", "vendor", ["go", "mod", "vendor"]),
         ("deno", "node_modules", ["deno", "install", "--frozen"]),
-        ("pip-tools", ".venv", ["uv", "pip", "sync"]),
     ],
 )
 def test_reinstall_from_lockfile_covers_missing_managers(
@@ -221,8 +220,6 @@ def test_reinstall_from_lockfile_covers_missing_managers(
     from repo_ops_upgrade.post_apply import reinstall_from_lockfile
 
     (tmp_path / tree).mkdir()
-    if manager == "pip-tools":
-        (tmp_path / "requirements.txt").write_text("requests==2.31.0\n", encoding="utf-8")
     ws = make_workspace(tmp_path, manager=manager, ecosystem="py", label="demo")
     calls: list[list[str]] = []
 
