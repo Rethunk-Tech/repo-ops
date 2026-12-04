@@ -324,3 +324,16 @@ def test_scrubbed_run_cannot_read_this_runs_auth_copy_or_write_usr(
     shutil.rmtree(home)
     assert "secret" not in proc.stdout
     assert "Read-only file system" in proc.stdout
+
+
+@pytest.mark.parametrize(
+    ("name", "line", "keep"),
+    [
+        ("go.env", "GOAUTH=netrc\n", "GOFLAGS=-mod=mod\n"),
+        ("pip.conf", "index-url = https://user:pass@host/simple/\n", "timeout = 5\n"),
+        ("gitconfig", "[credential]\n\thelper = store\n", "[user]\n\tname = A\n"),
+    ],
+)
+def test_scrub_drops_credential_lines_and_keeps_neighbours(name: str, line: str, keep: str) -> None:
+    out = process._scrub_credentials(name, line + keep)
+    assert out == keep
