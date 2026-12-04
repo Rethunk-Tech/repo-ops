@@ -46,7 +46,6 @@ _REINSTALL: dict[str, tuple[list[str], str]] = {
     "rust": (["cargo", "fetch", "--locked"], "target"),
     "go": (["go", "mod", "vendor"], "vendor"),
     "deno": (["deno", "install", "--frozen"], "node_modules"),
-    "pip-tools": (["uv", "pip", "sync", "requirements.txt"], ".venv"),
 }
 
 

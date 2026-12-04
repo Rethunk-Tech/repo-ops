@@ -248,3 +248,13 @@ def test_tree_diff(tmp_path: Path, init_git_repo, mutate: str, expected: list[st
     elif mutate == "add":
         (tmp_path / "extra.txt").write_text("n\n", encoding="utf-8")
     assert tree_diff(tmp_path, before) == expected
+
+
+def test_pip_tools_revert_runs_no_install(tmp_path: Path) -> None:
+    (tmp_path / ".venv").mkdir()
+    ws = Workspace(
+        path=tmp_path, ecosystem="python", manager="pip-tools", git_repo=tmp_path, label="x"
+    )
+    with patch("repo_ops_upgrade.post_apply.run") as fake_run:
+        assert post_apply.reinstall_from_lockfile(ws) is True
+    fake_run.assert_not_called()
