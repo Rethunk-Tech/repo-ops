@@ -372,3 +372,28 @@ def test_apply_bun_moves_stale_private_peer_pin_and_refreshes_lockfile(tmp_path:
     assert _rewritten_manifests(ws, {"pre_apply_snapshot": snap}) == ["packages/auth/package.json"]
     restore_workspace_snapshot(tmp_path, snap, "bun")
     assert json.loads(member.read_text())["peerDependencies"] == {"next": "16.3.1"}
+
+
+def test_apply_bun_audit_skips_held_package_and_reports_it() -> None:
+    from repo_ops_core.holds import HoldRule
+
+    calls: list[list[str]] = []
+
+    def fake_run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(list(cmd))
+        out = '{"lodash": [{}], "node-forge": [{}]}' if cmd[:2] == ["bun", "audit"] else ""
+        return subprocess.CompletedProcess(list(cmd), 1 if out else 0, stdout=out, stderr="")
+
+    def hold(_ws: Workspace, name: str) -> HoldRule | None:
+        return HoldRule(package=name, max_version="4.17.20") if name == "lodash" else None
+
+    with (
+        patch("repo_ops_js_bun.bun.run", fake_run),
+        patch("repo_ops_js_bun.bun.check_bun", return_value=([], [])),
+        patch("repo_ops_js_bun.bun.resolve_package_hold", hold),
+        patch("repo_ops_js_bun.bun.enforce_holds", return_value=[]),
+    ):
+        behind = apply_bun(_ghost_ws())
+
+    assert ["bun", "update", "--ignore-scripts", "--", "node-forge"] in calls
+    assert behind == [Change("lodash", "unknown", "4.17.20")]

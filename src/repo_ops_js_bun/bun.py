@@ -208,8 +208,11 @@ def targeted_bump_behind(
     return applied, still_behind
 
 
-def _update_advised(ws: Workspace) -> None:
+def _update_advised(ws: Workspace) -> list[Change]:
     """``bun update`` every package ``bun audit`` flags, within its declared ranges.
+
+    A held package is left alone (an in-range update could cross its ceiling) and
+    returned as ``Change(name, installed, ceiling)`` so the report shows the hold.
 
     A plain update only moves direct dependencies, so a transitive lockfile entry
     with a fixed release in range survives the apply and fails CI's audit gate.
@@ -218,12 +221,22 @@ def _update_advised(ws: Workspace) -> None:
     try:
         report = json.loads(proc.stdout or "{}")
     except json.JSONDecodeError:
-        return
-    names = (
+        return []
+    advised = (
         sorted(n for n in report if _valid_bun_package_name(n)) if isinstance(report, dict) else []
     )
+    names: list[str] = []
+    held: list[Change] = []
+    for name in advised:
+        rule = resolve_package_hold(ws, name)
+        if rule is None:
+            names.append(name)
+        else:
+            installed = resolved_version_from_node_modules(ws.path, name) or "unknown"
+            held.append(Change(name, installed, rule.max_version))
     if names:
         run(with_ignore_scripts(["bun", "update", "--", *names]), ws.path, timeout=TIMEOUT_APPLY)
+    return held
 
 
 def _finalize_bun_apply(
@@ -254,7 +267,7 @@ def _finalize_bun_apply(
             timeout=TIMEOUT_APPLY,
         ),
     )
-    _update_advised(ws)
+    advised_held = _update_advised(ws)
     # bun records the *requested* spec in bun.lock's workspace mirror rather
     # than the range it wrote to package.json, so a bare ``bun update --latest``
     # leaves the mirror holding "latest" against a caret manifest. A plain
@@ -269,7 +282,7 @@ def _finalize_bun_apply(
             "bun.lock lacks optional dependencies (a release still publishing?): "
             + ", ".join(missing[:5])
         )
-    return fold_held_into_behind(held, behind)
+    return fold_held_into_behind([*held, *advised_held], behind)
 
 
 def apply_bun(ws: Workspace) -> list[Change]:
