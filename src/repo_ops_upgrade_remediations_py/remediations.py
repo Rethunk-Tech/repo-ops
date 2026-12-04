@@ -14,6 +14,7 @@ ruff_fix
 
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -43,6 +44,25 @@ def _has_ruff_config(path: Path) -> bool:
     return False
 
 
+def _ruff_argv(ws: Workspace) -> list[str] | None:
+    """The ruff this project locks (its venv, else ``uv run``), else the one on PATH, else None.
+
+    A bump that moves ruff changes formatting, so the hook must run the version
+    the bump just locked, not whatever the host has.
+    """
+    venv_ruff = ws.path / ".venv" / "bin" / "ruff"
+    if venv_ruff.is_file():
+        return [str(venv_ruff)]
+    lock = ws.path / "uv.lock"
+    if shutil.which("uv") and lock.is_file():
+        try:
+            if re.search(r'^name = "ruff"$', lock.read_text(encoding="utf-8"), re.M):
+                return ["uv", "run", "--frozen", "ruff"]
+        except OSError:
+            pass
+    return ["ruff"] if shutil.which("ruff") else None
+
+
 def detect_ruff(ws: Workspace, ctx: dict[str, Any]) -> bool:
     """Detect when ruff remediation should run.
 
@@ -56,7 +76,7 @@ def detect_ruff(ws: Workspace, ctx: dict[str, Any]) -> bool:
         return False
     if not _has_ruff_config(ws.path):
         return False
-    if shutil.which("ruff") is None:
+    if _ruff_argv(ws) is None:
         return False  # tool not available — skip, do not fail
     # Only trigger when something actually changed (apply) or when in plan mode
     # with at least one change candidate.
@@ -86,10 +106,11 @@ def apply_ruff(ws: Workspace, ctx: dict[str, Any]) -> ApplyResult:
     """Run ``ruff check --fix`` then ``ruff format`` in the workspace root."""
     if not guard_tree_writes(ws.git_repo, "ruff", ws.path):
         return True, "ruff (skipped: a link resolves outside the repo)"
+    ruff = _ruff_argv(ws) or ["ruff"]
     fix_proc = run(
-        ["ruff", "check", "--fix", "."], ws.path, timeout=120, network=False, scrub_auth=True
+        [*ruff, "check", "--fix", "."], ws.path, timeout=120, network=False, scrub_auth=True
     )
-    fmt_proc = run(["ruff", "format", "."], ws.path, timeout=120, network=False, scrub_auth=True)
+    fmt_proc = run([*ruff, "format", "."], ws.path, timeout=120, network=False, scrub_auth=True)
     if fix_proc.returncode == 0 and fmt_proc.returncode == 0:
         return True, "ruff check --fix && ruff format (ok)"
     err_parts: list[str] = []

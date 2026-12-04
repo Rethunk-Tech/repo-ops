@@ -251,3 +251,37 @@ def test_run_remediations_apply_mode(
 
     assert result.remediations[0]["status"] == "applied"
     assert result.status == "ok"
+
+
+def test_apply_ruff_runs_the_ruff_the_project_locks(
+    tmp_path: Path, make_workspace, make_proc
+) -> None:
+    (tmp_path / "ruff.toml").write_text("line-length = 88\n")
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "ruff"\nversion = "0.17.6"\n')
+    ws = make_workspace(tmp_path, ecosystem="py", manager="uv", label="proj")
+
+    with (
+        patch.object(py_rem.shutil, "which", return_value="/usr/bin/x"),
+        patch("repo_ops_upgrade_remediations_py.remediations.run", return_value=make_proc(0)) as r,
+    ):
+        assert py_rem.apply_ruff(ws, {})[0] is True
+
+    assert [c.args[0] for c in r.call_args_list] == [
+        ["uv", "run", "--frozen", "ruff", "check", "--fix", "."],
+        ["uv", "run", "--frozen", "ruff", "format", "."],
+    ]
+
+
+def test_apply_ruff_prefers_the_project_venv_ruff(
+    tmp_path: Path, make_workspace, make_proc
+) -> None:
+    (tmp_path / "ruff.toml").write_text("line-length = 88\n")
+    venv_ruff = tmp_path / ".venv" / "bin" / "ruff"
+    venv_ruff.parent.mkdir(parents=True)
+    venv_ruff.write_text("")
+    ws = make_workspace(tmp_path, ecosystem="py", manager="uv", label="proj")
+
+    with patch("repo_ops_upgrade_remediations_py.remediations.run", return_value=make_proc(0)) as r:
+        py_rem.apply_ruff(ws, {})
+
+    assert r.call_args_list[0].args[0][0] == str(venv_ruff)
