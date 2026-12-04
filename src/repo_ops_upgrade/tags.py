@@ -52,16 +52,17 @@ def _candidate(tag: str, current: str) -> bool:
 
 
 def fetch_tag_refs(url: str, *, timeout: int) -> list[tuple[str, str]] | None:
-    """Return ``(commit_sha, tag)`` pairs for *url* via ``git ls-remote --tags --refs``.
+    """Return ``(commit_sha, tag)`` pairs for *url* via ``git ls-remote --tags``.
 
-    Restricts ``GIT_ALLOW_PROTOCOL`` to https/ssh — *url* comes from
-    repo-owned config (``.gitmodules``) that
+    An annotated tag's own line carries the tag object id, so its peeled
+    ``<tag>^{}`` line supplies the commit. Restricts ``GIT_ALLOW_PROTOCOL`` to
+    https/ssh — *url* comes from repo-owned config (``.gitmodules``) that
     could point anywhere. Returns None on any error so callers degrade to
     report-only rather than raising.
     """
     try:
         proc = subprocess.run(
-            ["git", "ls-remote", "--tags", "--refs", "--", url],
+            ["git", "ls-remote", "--tags", "--", url],
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -72,15 +73,20 @@ def fetch_tag_refs(url: str, *, timeout: int) -> list[tuple[str, str]] | None:
     if proc.returncode != 0:
         return None
 
-    refs: list[tuple[str, str]] = []
+    refs: dict[str, str] = {}
+    peeled: dict[str, str] = {}
     for line in proc.stdout.splitlines():
         parts = line.split("\t", 1)
         if len(parts) == 2 and parts[1].startswith("refs/tags/"):
             sha = parts[0].strip()
             tag = parts[1][len("refs/tags/") :]
-            if sha and tag:
-                refs.append((sha, tag))
-    return refs
+            if not (sha and tag):
+                continue
+            if tag.endswith("^{}"):
+                peeled[tag[:-3]] = sha
+            else:
+                refs[tag] = sha
+    return [(peeled.get(tag, sha), tag) for tag, sha in refs.items()]
 
 
 def resolve_latest_tag(current: str, candidates: list[str]) -> str | None:

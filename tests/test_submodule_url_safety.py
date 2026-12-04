@@ -67,7 +67,7 @@ def test_fetch_remote_tags_isolates_malicious_url(malicious_url: str, make_proc)
     argv = mock_run.call_args[0][0]
     kwargs = mock_run.call_args[1]
 
-    assert argv == ["git", "ls-remote", "--tags", "--refs", "--", malicious_url]
+    assert argv == ["git", "ls-remote", "--tags", "--", malicious_url]
     assert "--" in argv
     assert argv.index("--") == argv.index(malicious_url) - 1
 
