@@ -379,3 +379,10 @@ def test_inflight_write_does_not_use_a_fixed_tmp_name(tmp_path: Path, init_git_r
     path.with_name(path.name + ".tmp").mkdir()
     inflight.record(tmp_path, {"a": "h"})
     assert inflight.load(tmp_path) == {"a": "h"}
+
+
+def test_inflight_forget_drops_the_path(tmp_path: Path, init_git_repo) -> None:
+    init_git_repo(tmp_path, commit=True)
+    inflight.record(tmp_path, {"a": "h", "b": "i"})
+    inflight.forget(tmp_path, ["a"])
+    assert inflight.load(tmp_path) == {"b": "i"}

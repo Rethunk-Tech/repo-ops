@@ -97,3 +97,27 @@ def test_print_archive_report_lists_unchecked_orgs_and_archived(
     assert "3 repo(s) scanned, 1 archived, 2 org(s) unchecked" in out
     assert "Acme, Zed" in out
     assert f"  {repo} (2 unpushed commits)" in out
+
+
+def test_unpushed_commits_counts_local_only_commits(tmp_path: Path) -> None:
+    from repo_ops_core.archived import unpushed_commits
+
+    repo = _clone(tmp_path / "r", "git@github.com:Acme/r.git")
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        ],
+        check=True,
+    )
+    assert unpushed_commits(repo) == 1

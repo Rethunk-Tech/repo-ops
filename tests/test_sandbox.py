@@ -326,6 +326,21 @@ def test_scrubbed_run_cannot_read_this_runs_auth_copy_or_write_usr(
     assert "Read-only file system" in proc.stdout
 
 
+def test_memory_scope_is_empty_for_memory_zero_even_with_a_user_manager(
+    tmp_path: Path, monkeypatch
+) -> None:
+    runtime = Path(tempfile.mkdtemp(dir="/var/tmp"))
+    (runtime / "systemd").mkdir()
+    sock = socket.socket(socket.AF_UNIX)
+    sock.bind(str(runtime / "systemd" / "private"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+    (tmp_path / ".gate.toml").write_text('[limits]\nmemory = "0"\n')
+    scope = _memory_scope(tmp_path)
+    sock.close()
+    shutil.rmtree(runtime)
+    assert scope == []
+
+
 @pytest.mark.parametrize(
     ("name", "line", "keep"),
     [

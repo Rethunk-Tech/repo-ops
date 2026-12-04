@@ -320,3 +320,14 @@ def test_action_too_old_does_not_block_the_bump_that_fixes_it() -> None:
         )
         == "error"
     )
+
+
+def test_save_keeps_the_newest_4096_of_4097_entries(tmp_path: Path) -> None:
+    path = tmp_path / "cache.json"
+    now = time.time()
+    cache = {f"k{i}": {"result": None, "ts": now - i} for i in range(4097)}
+    _save_lint_cache(path, cache)
+    loaded = _load_lint_cache(path)
+    assert len(loaded) == 4096
+    assert "k4096" not in loaded
+    assert "k0" in loaded
