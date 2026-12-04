@@ -550,6 +550,18 @@ _SECRET_DIRS = (
     ".config/claude",
     ".claude",
     ".cursor",
+    ".cache/huggingface",
+    ".config/vivaldi",
+    ".config/microsoft-edge",
+    ".config/stripe",
+    ".config/doctl",
+    ".supabase",
+    ".expo",
+    ".gemini",
+    ".config/configstore",
+    ".config/Cursor",
+    ".config/nomad-hud",
+    ".local/state/bosun",
 )
 _SECRET_FILES = (
     ".netrc",
@@ -558,6 +570,9 @@ _SECRET_FILES = (
     ".pypirc",
     ".cargo/credentials.toml",
     ".config/repo-ops/*secret*",
+    ".bash_history",
+    ".gradle/gradle.properties",
+    ".nuget/NuGet/NuGet.Config",
 )
 
 

@@ -57,6 +57,20 @@ def test_run_hides_credential_stores_but_keeps_gitconfig(tmp_path: Path, monkeyp
     assert proc.stdout.endswith("0\n[user]\n\tname = x\n")
 
 
+def test_secret_masks_cover_every_listed_store(tmp_path: Path) -> None:
+    for rel in process._SECRET_DIRS:
+        (tmp_path / rel).mkdir(parents=True, exist_ok=True)
+    files = [f for f in process._SECRET_FILES if "*" not in f]
+    for rel in files:
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("s")
+    flags = process._secret_masks(str(tmp_path), [])
+    for rel in process._SECRET_DIRS:
+        assert str((tmp_path / rel).resolve()) in flags, rel
+    for rel in files:
+        assert str((tmp_path / rel).resolve()) in flags, rel
+
+
 def test_run_without_network_has_only_loopback(tmp_path: Path) -> None:
     ifaces = "awk -F: 'NR>2{gsub(/ /,\"\",$1);print $1}' /proc/net/dev"
     online = run(["sh", "-c", ifaces], cwd=tmp_path)
