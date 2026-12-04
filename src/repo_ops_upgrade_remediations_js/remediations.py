@@ -17,7 +17,6 @@ from repo_ops_core.http import open_url
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import normalize_version, semver_tuple
 from repo_ops_core.walk import iter_scanned_dirs
-from repo_ops_js.deno import _strip_deno_jsonc_comments
 from repo_ops_js.workspaces import (
     parse_package_manager,
     pm_exec_prefix,
@@ -73,10 +72,49 @@ def _biome_installed_version(mdir: Path) -> str | None:
     return None
 
 
+def _strip_jsonc_comments(text: str) -> str:
+    result: list[str] = []
+    in_string = False
+    escaped = False
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if in_string:
+            result.append(char)
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            index += 1
+            continue
+        if char == '"':
+            in_string = True
+            result.append(char)
+            index += 1
+        elif text.startswith("//", index):
+            newline = text.find("\n", index + 2)
+            if newline == -1:
+                break
+            result.append("\n")
+            index = newline + 1
+        elif text.startswith("/*", index):
+            end = text.find("*/", index + 2)
+            if end == -1:
+                break
+            result.extend("\n" for char in text[index : end + 2] if char == "\n")
+            index = end + 2
+        else:
+            result.append(char)
+            index += 1
+    return re.sub(r",(\s*[}\]])", r"\1", "".join(result))
+
+
 def _schema_version_from_config(p: Path) -> str | None:
     if p.suffix == ".jsonc":
         try:
-            d = json.loads(_strip_deno_jsonc_comments(p.read_text(encoding="utf-8")))
+            d = json.loads(_strip_jsonc_comments(p.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             return None
     else:

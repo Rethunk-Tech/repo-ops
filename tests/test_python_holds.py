@@ -1,6 +1,6 @@
 """Python ecosystem wiring for package version-ceiling ("hold") rules.
 
-Covers uv/hatch (repo_ops_py.uv_lock), pdm, pipenv, poetry, and pip-tools —
+Covers uv/hatch (repo_ops_py.uv_lock) and pip-tools —
 none of these managers has a per-package targeted install, so (except
 pip-tools, which prevents the crossing via an ephemeral pip constraints
 file passed to compile) each apply's clamp-down is the only enforcement
@@ -9,8 +9,6 @@ mechanism, not a safety net.
 
 from __future__ import annotations
 
-import importlib
-import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -149,63 +147,9 @@ def test_apply_uv_lock_raises_when_corrective_install_command_fails(
 # ---------------------------------------------------------------------------
 
 
-def _pdm_ws(tmp_path: Path) -> Workspace:
-    return Workspace(path=tmp_path, ecosystem="py", manager="pdm", git_repo=tmp_path, label="demo")
-
-
 # ---------------------------------------------------------------------------
 # pipenv
 # ---------------------------------------------------------------------------
-
-
-def _pipenv_ws(tmp_path: Path) -> Workspace:
-    return Workspace(
-        path=tmp_path,
-        ecosystem="py",
-        manager="pipenv",
-        git_repo=tmp_path,
-        label="demo",
-    )
-
-
-def test_apply_pipenv_clamps_package_above_ceiling(tmp_path: Path, make_proc) -> None:
-    """pipenv's Pipfile.lock is JSON, unlike pdm/poetry's TOML — kept separate from
-    the shared clamp-down parametrization below."""
-    from repo_ops_py_pipenv import pipenv
-
-    lock_path = tmp_path / "Pipfile.lock"
-
-    def _write_lock(version: str):
-        lock_path.write_text(
-            json.dumps({"default": {"typescript-stub": {"version": f"=={version}"}}}),
-            encoding="utf-8",
-        )
-
-    _write_lock("7.2.0")
-    manifest_path = tmp_path / "Pipfile"
-    manifest_before = b"[packages]\ntypescript-stub = '*'\n"
-    manifest_path.write_bytes(manifest_before)
-
-    def fake_run(cmd, cwd, timeout=None):
-        if cmd[:2] == ["pipenv", "install"]:
-            manifest_path.write_bytes(b"[packages]\ntypescript-stub = 'changed'\n")
-            _write_lock("6.9.0")
-        return make_proc()
-
-    with (
-        patch.object(
-            core_holds,
-            "_global_holds_cached",
-            return_value=(_held_rule("typescript-stub"),),
-        ),
-        patch.object(core_holds, "_repo_holds_cached", return_value=()),
-        patch("repo_ops_py_pipenv.pipenv.shutil.which", return_value="/usr/bin/pipenv"),
-        patch.object(pipenv, "run", side_effect=fake_run),
-    ):
-        pipenv.apply_pipenv(_pipenv_ws(tmp_path))
-
-    assert "6.9.0" in lock_path.read_text(encoding="utf-8")
-    assert manifest_path.read_bytes() == manifest_before
 
 
 # ---------------------------------------------------------------------------
@@ -213,174 +157,10 @@ def test_apply_pipenv_clamps_package_above_ceiling(tmp_path: Path, make_proc) ->
 # ---------------------------------------------------------------------------
 
 
-def _poetry_ws(tmp_path: Path) -> Workspace:
-    return Workspace(
-        path=tmp_path,
-        ecosystem="py",
-        manager="poetry",
-        git_repo=tmp_path,
-        label="demo",
-    )
-
-
 # ---------------------------------------------------------------------------
 # pdm / poetry — identical clamp-down shape (TOML lock, `<mgr> add`, `pyproject.toml`
 # manifest); pdm / pipenv / poetry — identical raise-on-clamp-failure shape.
 # ---------------------------------------------------------------------------
-
-_CLAMP_SUCCESS_CASES = [
-    pytest.param(
-        "repo_ops_py_pdm.pdm",
-        "apply_pdm",
-        _pdm_ws,
-        "pdm.lock",
-        ["pdm", "add"],
-        "repo_ops_py_pdm.pdm.shutil.which",
-        "/usr/bin/pdm",
-        id="pdm",
-    ),
-    pytest.param(
-        "repo_ops_py_poetry.poetry",
-        "apply_poetry",
-        _poetry_ws,
-        "poetry.lock",
-        ["poetry", "add"],
-        "repo_ops_py_poetry.poetry.shutil.which",
-        "/usr/bin/poetry",
-        id="poetry",
-    ),
-]
-
-_CLAMP_FAIL_CASES = [
-    pytest.param(
-        "repo_ops_py_pdm.pdm",
-        "apply_pdm",
-        _pdm_ws,
-        "pdm.lock",
-        '[[package]]\nname = "typescript-stub"\nversion = "7.2.0"\n',
-        "repo_ops_py_pdm.pdm.shutil.which",
-        "/usr/bin/pdm",
-        id="pdm",
-    ),
-    pytest.param(
-        "repo_ops_py_pipenv.pipenv",
-        "apply_pipenv",
-        _pipenv_ws,
-        "Pipfile.lock",
-        json.dumps({"default": {"typescript-stub": {"version": "==7.2.0"}}}),
-        "repo_ops_py_pipenv.pipenv.shutil.which",
-        "/usr/bin/pipenv",
-        id="pipenv",
-    ),
-    pytest.param(
-        "repo_ops_py_poetry.poetry",
-        "apply_poetry",
-        _poetry_ws,
-        "poetry.lock",
-        '[[package]]\nname = "typescript-stub"\nversion = "7.2.0"\n',
-        "repo_ops_py_poetry.poetry.shutil.which",
-        "/usr/bin/poetry",
-        id="poetry",
-    ),
-]
-
-
-@pytest.mark.parametrize(
-    (
-        "module_path",
-        "apply_fn_name",
-        "ws_factory",
-        "lock_filename",
-        "add_cmd_prefix",
-        "which_target",
-        "which_binary",
-    ),
-    _CLAMP_SUCCESS_CASES,
-)
-def test_apply_clamps_package_above_ceiling(
-    tmp_path: Path,
-    make_proc,
-    module_path: str,
-    apply_fn_name: str,
-    ws_factory,
-    lock_filename: str,
-    add_cmd_prefix: list[str],
-    which_target: str,
-    which_binary: str,
-) -> None:
-    module = importlib.import_module(module_path)
-    lock_path = tmp_path / lock_filename
-    lock_path.write_text(
-        '[[package]]\nname = "typescript-stub"\nversion = "7.2.0"\n', encoding="utf-8"
-    )
-    manifest_path = tmp_path / "pyproject.toml"
-    manifest_before = b"[project]\nname = 'demo'\n"
-    manifest_path.write_bytes(manifest_before)
-
-    def fake_run(cmd, cwd, timeout=None):
-        if cmd[: len(add_cmd_prefix)] == add_cmd_prefix:
-            manifest_path.write_bytes(b"[project]\nname = 'changed'\n")
-            lock_path.write_text(
-                '[[package]]\nname = "typescript-stub"\nversion = "6.9.0"\n',
-                encoding="utf-8",
-            )
-        return make_proc()
-
-    with (
-        patch.object(
-            core_holds,
-            "_global_holds_cached",
-            return_value=(_held_rule("typescript-stub"),),
-        ),
-        patch.object(core_holds, "_repo_holds_cached", return_value=()),
-        patch(which_target, return_value=which_binary),
-        patch.object(module, "run", side_effect=fake_run),
-    ):
-        getattr(module, apply_fn_name)(ws_factory(tmp_path))
-
-    assert "6.9.0" in lock_path.read_text(encoding="utf-8")
-    assert manifest_path.read_bytes() == manifest_before
-
-
-@pytest.mark.parametrize(
-    (
-        "module_path",
-        "apply_fn_name",
-        "ws_factory",
-        "lock_filename",
-        "lock_content",
-        "which_target",
-        "which_binary",
-    ),
-    _CLAMP_FAIL_CASES,
-)
-def test_apply_raises_when_clamp_fails(
-    tmp_path: Path,
-    make_proc,
-    module_path: str,
-    apply_fn_name: str,
-    ws_factory,
-    lock_filename: str,
-    lock_content: str,
-    which_target: str,
-    which_binary: str,
-) -> None:
-    module = importlib.import_module(module_path)
-    (tmp_path / lock_filename).write_text(lock_content, encoding="utf-8")
-
-    with (
-        patch.object(
-            core_holds,
-            "_global_holds_cached",
-            return_value=(_held_rule("typescript-stub"),),
-        ),
-        patch.object(core_holds, "_repo_holds_cached", return_value=()),
-        patch(which_target, return_value=which_binary),
-        patch.object(module, "run", return_value=make_proc()),
-        pytest.raises(RuntimeError, match="hold"),
-    ):
-        getattr(module, apply_fn_name)(ws_factory(tmp_path))
-
 
 # ---------------------------------------------------------------------------
 # pip-tools (constraints-file prevention, not a post-hoc clamp)

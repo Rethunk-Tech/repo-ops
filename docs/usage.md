@@ -40,10 +40,7 @@ Every dependency moves to its newest release, across semver ranges and majors. E
 | rust | `cargo update`, plus Cargo.toml requirement bumps (including `[workspace.dependencies]`) |
 | nuget | literal `PackageReference`/`PackageVersion` pins in project, `.props` and `.targets` files and `global.json` `msbuild-sdks`, checked against nuget.org plus the feeds the projects and `NuGet.config` add; each bump is kept only when `dotnet restore` succeeds. `global.json` `sdk.version` moves to the newest SDK in the same feature band and major unless `rollForward` pins it |
 | uv, hatch | `uv lock --upgrade`; a hatch project without `uv.lock` gets one |
-| poetry, pdm | `update`, then `add pkg@^X` when the range blocks the newest release |
-| pipenv | `pipenv update`, then `pipenv install` per gap when a venv exists |
 | pip-tools | recompile `requirements.in`, rewriting its constraint when it blocks the newest release |
-| deno | `deno outdated --update --latest`, then `deno update <pkg>` per gap |
 | pre-commit | hook `rev` to the newest tag; SHA pins advance to the newest release's commit |
 | submodules | pointer to the newest semver tag; SHA-only heads advance within their tagged major |
 | containers | `FROM`, `COPY --from=` and `image:` tags to the newest, any `-suffix` parts (`24-bookworm-slim`) included; digest pins refresh for the same tag |
@@ -70,7 +67,7 @@ Hold one with `[[hold]]` named `go`, `rust`, `python`, `node` or `dotnet`. A fai
 
 ### Remediations
 
-After an update, `apply` runs the fixes the new versions need: Biome schema migration, Playwright browsers, a declared codegen script, the `packageManager` pin (bun: every `package.json` in the repo that pins `bun@…`, plus `bun upgrade` once per sweep when the local bun trails), literal `bun-version:` workflow inputs, and Biome formatting of rewritten manifests for Node; `gofmt` for Go; `ruff check --fix` and `ruff format` for Python; `cargo fmt` for Rust; `deno fmt` for Deno. `plan` lists them.
+After an update, `apply` runs the fixes the new versions need: Biome schema migration, Playwright browsers, a declared codegen script, the `packageManager` pin (bun: every `package.json` in the repo that pins `bun@…`, plus `bun upgrade` once per sweep when the local bun trails), literal `bun-version:` workflow inputs, and Biome formatting of rewritten manifests for Node; `gofmt` for Go; `ruff check --fix` and `ruff format` for Python; `cargo fmt` for Rust. `plan` lists them.
 
 ### Verify
 

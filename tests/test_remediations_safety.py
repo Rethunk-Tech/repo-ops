@@ -21,7 +21,6 @@ from repo_ops_core.filesystem import guard_tree_writes
 from repo_ops_models import WorkspaceResult
 from repo_ops_upgrade_remediations_core import remediations as core
 from repo_ops_upgrade_remediations_core.remediations import run_hooks
-from repo_ops_upgrade_remediations_deno import remediations as deno_rem
 from repo_ops_upgrade_remediations_go import remediations as go_rem
 from repo_ops_upgrade_remediations_js import remediations as js_rem
 from repo_ops_upgrade_remediations_py import remediations as py_rem
@@ -99,24 +98,6 @@ _FMT_CASES = [
         run_patch_target="repo_ops_upgrade_remediations_rust.remediations.run",
         no_op_detail="no changed .rs source files",
         tool_argv0="cargo",
-    ),
-    _FmtCase(
-        ecosystem="deno",
-        manager="deno",
-        manifest_name="deno.json",
-        manifest_before="{}\n",
-        manifest_after='{"tasks": {}}\n',
-        changed_name="main.ts",
-        changed_before="console.log('a');\n",
-        changed_after='console.log("changed");\n',
-        unchanged_name="other.ts",
-        unchanged_content="console.log('b');\n",
-        change_pkg="std",
-        apply_fn=deno_rem.apply_deno_fix,
-        run_patch_target="repo_ops_upgrade_remediations_deno.remediations.run",
-        no_op_detail="no changed source files",
-        tool_argv0="deno",
-        extra_no_op_file=("deno.lock", "{}\n"),
     ),
 ]
 

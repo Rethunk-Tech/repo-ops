@@ -173,7 +173,6 @@ def register(hook: RemediationHook) -> None:
 
 # Ecosystem packages whose import populates the global registry.
 ECOSYSTEM_MODULES = (
-    "repo_ops_upgrade_remediations_deno",
     "repo_ops_upgrade_remediations_go",
     "repo_ops_upgrade_remediations_js",
     "repo_ops_upgrade_remediations_py",

@@ -18,7 +18,7 @@ import pytest
 
 from repo_ops_container import container
 from repo_ops_go import go
-from repo_ops_js import deno, workspaces
+from repo_ops_js import workspaces
 from repo_ops_js_bun import bun
 from repo_ops_js_npm import npm
 from repo_ops_js_pnpm import pnpm
@@ -27,10 +27,7 @@ from repo_ops_models import Change, Workspace
 from repo_ops_nuget import nuget
 from repo_ops_py import uv_lock
 from repo_ops_py_hatch import hatch
-from repo_ops_py_pdm import pdm
 from repo_ops_py_pip_tools import pip_tools
-from repo_ops_py_pipenv import pipenv
-from repo_ops_py_poetry import poetry
 from repo_ops_rust import rust
 from repo_ops_upgrade import precommit, soup, toolchains
 
@@ -45,7 +42,6 @@ def _workspace(root: Path, manager: str = "npm") -> Workspace:
         "rust": "rust",
         "nuget": "nuget",
         "container": "container",
-        "deno": "deno",
         "precommit": "precommit",
     }.get(manager, "python")
     return Workspace(path=root, git_repo=root, ecosystem=ecosystem, manager=manager, label="repo")
@@ -90,14 +86,6 @@ def _apply_container(ws: Workspace) -> None:
         container.apply_container(ws)
 
 
-def _apply_deno(ws: Workspace) -> None:
-    with (
-        patch.object(deno.shutil, "which", return_value="/usr/bin/deno"),
-        patch.object(deno, "run", _no_subprocess),
-    ):
-        deno.apply_deno(ws)
-
-
 def _apply_pip_tools(ws: Workspace) -> None:
     with patch.object(pip_tools, "_compile_requirements") as compile_mock:
         pip_tools.apply_pip_tools(ws)
@@ -112,30 +100,6 @@ def _apply_hatch(ws: Workspace) -> None:
     ):
         hatch.apply_hatch(ws)
     uv_mock.assert_not_called()
-
-
-def _apply_poetry(ws: Workspace) -> None:
-    with (
-        patch.object(poetry.shutil, "which", return_value="/usr/bin/poetry"),
-        patch.object(poetry, "run", _no_subprocess),
-    ):
-        poetry.apply_poetry(ws)
-
-
-def _apply_pdm(ws: Workspace) -> None:
-    with (
-        patch.object(pdm.shutil, "which", return_value="/usr/bin/pdm"),
-        patch.object(pdm, "run", _no_subprocess),
-    ):
-        pdm.apply_pdm(ws)
-
-
-def _apply_pipenv(ws: Workspace) -> None:
-    with (
-        patch.object(pipenv.shutil, "which", return_value="/usr/bin/pipenv"),
-        patch.object(pipenv, "run", _no_subprocess),
-    ):
-        pipenv.apply_pipenv(ws)
 
 
 def _apply_uv(ws: Workspace) -> None:
@@ -193,12 +157,8 @@ _APPLIERS: dict[str, tuple[str, Callable[[Workspace], object]]] = {
     "rust": ("Cargo.toml", _apply_rust),
     "nuget": ("app.csproj", _apply_nuget),
     "container": ("Dockerfile", _apply_container),
-    "deno": ("deno.json", _apply_deno),
     "pip-tools": ("requirements.in", _apply_pip_tools),
     "hatch": ("pyproject.toml", _apply_hatch),
-    "poetry": ("pyproject.toml", _apply_poetry),
-    "pdm": ("pyproject.toml", _apply_pdm),
-    "pipenv": ("Pipfile", _apply_pipenv),
     "uv": ("pyproject.toml", _apply_uv),
     "npm": ("package.json", _apply_npm),
     "bun": ("package.json", _apply_bun),
@@ -225,36 +185,6 @@ def test_applier_leaves_symlinked_manifest_outside_the_repo_alone(
 
     assert outside.read_text(encoding="utf-8") in (_BODY, "| flask | 2.0 |\n")
     assert link.is_symlink()
-
-
-def test_deno_import_map_symlinked_outside_the_repo_is_not_rewritten(tmp_path: Path) -> None:
-    ws = _workspace(tmp_path / "repo", "deno")
-    outside = tmp_path / "outside" / "deno.json"
-    outside.parent.mkdir()
-    body = '{\n  "imports": {\n    "npm:is-odd": "npm:is-odd@0.1.2"\n  }\n}\n'
-    outside.write_text(body, encoding="utf-8")
-    (ws.path / "deno.json").symlink_to(outside)
-
-    assert deno._release_unheld_deno_pin(ws, "npm:is-odd") is False
-    assert outside.read_text(encoding="utf-8") == body
-    assert (ws.path / "deno.json").is_symlink()
-
-
-def test_deno_apply_skips_a_symlinked_config(tmp_path: Path) -> None:
-    ws = _workspace(tmp_path / "repo", "deno")
-    outside = tmp_path / "outside" / "deno.json"
-    outside.parent.mkdir()
-    outside.write_text(_BODY, encoding="utf-8")
-    (ws.path / "deno.json").symlink_to(outside)
-
-    with (
-        patch.object(deno.shutil, "which", return_value="/usr/bin/deno"),
-        patch.object(deno, "run") as run_mock,
-    ):
-        assert deno.apply_deno(ws) == []
-
-    run_mock.assert_not_called()
-    assert outside.read_text(encoding="utf-8") == _BODY
 
 
 def test_pip_tools_hold_constraints_symlinked_outside_the_repo_is_not_written(
@@ -311,24 +241,6 @@ def test_npm_apply_leaves_a_lockfile_symlinked_outside_the_repo_alone(tmp_path: 
 
     run_mock.assert_not_called()
     assert outside.read_text(encoding="utf-8") == body
-
-
-def test_applier_still_applies_through_an_in_repo_link(tmp_path: Path) -> None:
-    """A link resolving inside the repo is ours: the bump lands and the link stays."""
-    ws = _workspace(tmp_path / "repo", "poetry")
-    target = ws.path / "pyproject.base.toml"
-    target.write_text('[tool.poetry.dependencies]\nflask = "^2.0"\n', encoding="utf-8")
-    (ws.path / "pyproject.toml").symlink_to(target)
-
-    with (
-        patch.object(poetry.shutil, "which", return_value="/usr/bin/poetry"),
-        patch.object(poetry, "run", _no_subprocess),
-        patch.object(poetry, "_enforce_version_ceilings"),
-        patch.object(poetry, "_apply_poetry_targeted_bumps", return_value=[]),
-    ):
-        assert poetry.apply_poetry(ws) == []
-
-    assert (ws.path / "pyproject.toml").is_symlink()
 
 
 def test_guarded_write_refuses_an_outside_target(tmp_path: Path) -> None:

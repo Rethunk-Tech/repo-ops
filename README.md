@@ -12,7 +12,7 @@ Dependency maintenance for local git checkouts
 
 ---
 
-`repo-ops apply` finds every checkout under its scan roots, moves each dependency to its newest release (Node, Go, Rust, .NET/NuGet, Python, Deno, containers, pre-commit, submodules and GitHub Actions pins), runs each repo's own gates, and commits every repo that passes. It never pushes. Releases: [GitHub](https://github.com/Rethunk-Tech/repo-ops/releases) ([changelog](CHANGELOG.md)).
+`repo-ops apply` finds every checkout under its scan roots, moves each dependency to its newest release (Node, Go, Rust, .NET/NuGet, Python, containers, pre-commit, submodules and GitHub Actions pins), runs each repo's own gates, and commits every repo that passes. It never pushes. Releases: [GitHub](https://github.com/Rethunk-Tech/repo-ops/releases) ([changelog](CHANGELOG.md)).
 
 ## Highlights
 
