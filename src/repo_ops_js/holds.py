@@ -209,7 +209,7 @@ def direct_dependency_names(pkg_data: dict[str, object]) -> set[str]:
     return names
 
 
-def _resolved(ws: Workspace, name: str) -> str | None:
+def resolved(ws: Workspace, name: str) -> str | None:
     """Installed version from the workspace's ``node_modules``, else the repo root's.
 
     A monorepo member's deps are usually hoisted to the root (npm, bun's hoisted
@@ -276,7 +276,7 @@ def enforce_holds(
         over_ceiling = next(
             (
                 v
-                for v in (_resolved(ws, name), declared)
+                for v in (resolved(ws, name), declared)
                 if v is not None and not version_satisfies_ceiling(v, rule.max_version)
             ),
             None,
@@ -289,7 +289,7 @@ def enforce_holds(
                 f"hold: failed to clamp {name} back to <={rule.max_version} "
                 f"({manager}): {(proc.stderr or '').strip()}"
             )
-        landed = _resolved(ws, name)
+        landed = resolved(ws, name)
         if landed is None or not version_satisfies_ceiling(landed, rule.max_version):
             raise RuntimeError(
                 f"hold: {name} still at {landed or over_ceiling} after clamp "

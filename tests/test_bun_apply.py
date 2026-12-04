@@ -402,6 +402,31 @@ def test_apply_bun_audit_skips_held_package_and_reports_it() -> None:
     assert behind == [Change("lodash", "unknown", "4.17.20")]
 
 
+def test_apply_bun_audit_held_reads_hoisted_version_and_skips_enforced(tmp_path: Path) -> None:
+    from repo_ops_core.holds import HoldRule
+    from repo_ops_js_bun.bun import _update_advised
+
+    (tmp_path / "node_modules" / "lodash").mkdir(parents=True)
+    (tmp_path / "node_modules" / "lodash" / "package.json").write_text('{"version": "4.17.19"}')
+    member = tmp_path / "packages" / "a"
+    member.mkdir(parents=True)
+    ws = Workspace(path=member, ecosystem="node", manager="bun", git_repo=tmp_path, label="a")
+
+    def fake_run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        out = '{"lodash": [{}]}' if cmd[:2] == ["bun", "audit"] else ""
+        return subprocess.CompletedProcess(list(cmd), 1 if out else 0, stdout=out, stderr="")
+
+    def hold(_ws: Workspace, name: str) -> HoldRule | None:
+        return HoldRule(package=name, max_version="4.17.20")
+
+    with (
+        patch("repo_ops_js_bun.bun.run", fake_run),
+        patch("repo_ops_js_bun.bun.resolve_package_hold", hold),
+    ):
+        assert _update_advised(ws, set()) == [Change("lodash", "4.17.19", "4.17.20")]
+        assert _update_advised(ws, {"lodash"}) == []
+
+
 def test_exact_flag_only_for_a_pinned_dependency() -> None:
     pkg = {"dependencies": {"a": "1.2.3", "b": "^1.2.3"}}
     assert _exact_flag("a", pkg) == ["--exact"]

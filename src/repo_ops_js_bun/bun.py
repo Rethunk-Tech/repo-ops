@@ -24,6 +24,7 @@ from repo_ops_js.holds import (
     hold_version_spec,
     plan_held_changes,
     resolve_package_hold,
+    resolved,
 )
 from repo_ops_js.overrides import release_unheld_pin
 from repo_ops_js.targeted_bump import run_targeted_bump
@@ -208,7 +209,7 @@ def targeted_bump_behind(
     return applied, still_behind
 
 
-def _update_advised(ws: Workspace) -> list[Change]:
+def _update_advised(ws: Workspace, skip: set[str]) -> list[Change]:
     """``bun update`` every package ``bun audit`` flags, within its declared ranges.
 
     A held package is left alone (an in-range update could cross its ceiling) and
@@ -223,7 +224,7 @@ def _update_advised(ws: Workspace) -> list[Change]:
     except json.JSONDecodeError:
         return []
     advised = (
-        sorted(n for n in report if _valid_bun_package_name(n)) if isinstance(report, dict) else []
+        sorted(n for n in report if n not in skip and _valid_bun_package_name(n)) if isinstance(report, dict) else []
     )
     names: list[str] = []
     held: list[Change] = []
@@ -232,7 +233,7 @@ def _update_advised(ws: Workspace) -> list[Change]:
         if rule is None:
             names.append(name)
         else:
-            installed = resolved_version_from_node_modules(ws.path, name) or "unknown"
+            installed = resolved(ws, name) or "unknown"
             held.append(Change(name, installed, rule.max_version))
     if names:
         run(with_ignore_scripts(["bun", "update", "--", *names]), ws.path, timeout=TIMEOUT_APPLY)
@@ -267,7 +268,7 @@ def _finalize_bun_apply(
             timeout=TIMEOUT_APPLY,
         ),
     )
-    advised_held = _update_advised(ws)
+    advised_held = _update_advised(ws, {h.name for h in held})
     # bun records the *requested* spec in bun.lock's workspace mirror rather
     # than the range it wrote to package.json, so a bare ``bun update --latest``
     # leaves the mirror holding "latest" against a caret manifest. A plain
