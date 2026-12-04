@@ -227,3 +227,22 @@ def test_concurrent_processes_keep_each_others_records(tmp_path, monkeypatch):
 
     on_disk = state_mod._read_from_disk()
     assert set(on_disk["behind_latest"]) == {"/repo/A", "/repo/B"}
+
+
+def test_flush_removes_a_key_this_run_cleared_and_keeps_a_siblings(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    _reset_module_cache()
+    today = date(2026, 7, 1)
+    state_mod.cache_record_dirty_skip("/repo/A", today)
+    state_mod._flush_cache()
+    _reset_module_cache()
+
+    state_mod._ensure_loaded()
+    state_mod.cache_clear_dirty_skip("/repo/A")
+    # A sibling process writes its own dirty-skip between our load and our exit.
+    on_disk = state_mod._read_from_disk()
+    on_disk["dirty_skips"]["/repo/B"] = {"first_seen": today.isoformat()}
+    state_mod._write_to_disk(on_disk)
+    state_mod._flush_cache()
+
+    assert set(state_mod._read_from_disk()["dirty_skips"]) == {"/repo/B"}
