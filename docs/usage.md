@@ -61,7 +61,7 @@ Pinned toolchain versions move too, only upward, keeping the pin's precision (`1
 | rust | a version `channel` in `rust-toolchain.toml` or `rust-toolchain` (`stable`/`beta`/`nightly` stay; Cargo `rust-version` is never touched) | newest stable |
 | python | a version in `.python-version` (`requires-python` is never touched) | newest stable CPython |
 | node | a version in `.nvmrc` / `.node-version` (`lts/*` and aliases stay), or an exact `engines.node` (`>=` floors stay) | newest LTS release |
-| pnpm, bun, npm | `packageManager` | registry latest (a remediation; bun also runs `bun upgrade` and repins every nested `package.json` in the repo); Yarn follows the local runtime |
+| pnpm, bun, npm, yarn (Berry) | `packageManager` | registry latest (`@yarnpkg/cli-dist` for Yarn Berry; Yarn Classic follows the local runtime) (a remediation; bun also runs `bun upgrade` and repins every nested `package.json` in the repo) |
 | bun | `bun-version:` in a workflow (a literal version; `latest` and `${{ … }}` are left alone) | registry latest, same version as the pin |
 | uv | `uv-version:`, or `version:` on an `astral-sh/setup-uv` step, in a workflow (a literal version) | PyPI latest |
 | go, python, node | `go-version:`, `python-version:`, `node-version:` in a workflow input (a literal version; `latest`, `stable`-style aliases and `${{ … }}` are left alone) | newest patch of the pinned minor (go), newest patch of the pinned minor (python), newest LTS (node) |

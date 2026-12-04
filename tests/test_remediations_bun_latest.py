@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import subprocess
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 
 from repo_ops_models import Workspace
 from repo_ops_upgrade_remediations_js import remediations
+from repo_ops_upgrade_remediations_js.remediations import _pm_registry_latest
 
 
 def _ws(path: Path) -> Workspace:
@@ -184,3 +186,39 @@ def test_pin_rewrite_keeps_layout_and_non_ascii_text(tmp_path: Path) -> None:
     assert manifest.read_text(encoding="utf-8") == (
         '{\n\t"description": "A — B",\n\t"packageManager": "bun@1.4.4"\n}\n'
     )
+
+
+def test_berry_yarn_pin_follows_the_registry_when_the_shim_reports_the_pin(tmp_path: Path) -> None:
+    (tmp_path / "package.json").write_text('{"packageManager": "yarn@4.17.0"}\n')
+    ws = Workspace(path=tmp_path, ecosystem="node", manager="yarn", git_repo=tmp_path, label="t")
+
+    with (
+        patch.object(remediations, "_pm_runtime_version", return_value="4.17.0"),
+        patch.object(remediations, "_pm_registry_latest", return_value="4.19.0"),
+    ):
+        assert remediations._pm_target_version("yarn", ws) == "4.19.0"
+        assert remediations.detect_pm_pin(ws, {}) is True
+
+
+def test_classic_yarn_pin_ignores_the_registry(tmp_path: Path) -> None:
+    (tmp_path / "package.json").write_text('{"packageManager": "yarn@1.22.22"}\n')
+    ws = Workspace(path=tmp_path, ecosystem="node", manager="yarn", git_repo=tmp_path, label="t")
+
+    with (
+        patch.object(remediations, "_pm_runtime_version", return_value="1.22.22"),
+        patch.object(remediations, "_pm_registry_latest", return_value="4.19.0"),
+    ):
+        assert remediations._pm_target_version("yarn", ws) == "1.22.22"
+
+
+def test_yarn_registry_latest_reads_the_berry_package() -> None:
+    urls: list[str] = []
+
+    def fake_open(url: str, **_kw: object) -> io.StringIO:
+        urls.append(url)
+        return io.StringIO('{"version": "4.19.0"}')
+
+    with patch.object(remediations, "open_url", fake_open):
+        assert _pm_registry_latest.__wrapped__("yarn") == "4.19.0"
+
+    assert urls == ["https://registry.npmjs.org/@yarnpkg/cli-dist/latest"]

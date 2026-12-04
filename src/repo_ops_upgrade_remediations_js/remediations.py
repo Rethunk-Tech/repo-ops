@@ -287,17 +287,24 @@ def _pm_runtime_version(name: str, ws: Workspace) -> str | None:
     return proc.stdout.strip().lstrip("v")
 
 
-# The npm package ``yarn`` is Yarn Classic, so a Berry pin would be walked
-# onto the wrong line; yarn pins follow the runtime only.
-_PM_REGISTRY_PACKAGES = frozenset({"bun", "npm", "pnpm"})
+# The npm package ``yarn`` is Yarn Classic, so Berry's releases come from
+# ``@yarnpkg/cli-dist``; the Corepack shim reports the pin as the runtime, so
+# the registry is the only source that advances a Berry pin.
+_PM_REGISTRY_PACKAGES = {
+    "bun": "bun",
+    "npm": "npm",
+    "pnpm": "pnpm",
+    "yarn": "@yarnpkg/cli-dist",
+}
 
 
 @functools.cache
 def _pm_registry_latest(name: str) -> str | None:
-    if name not in _PM_REGISTRY_PACKAGES:
+    package = _PM_REGISTRY_PACKAGES.get(name)
+    if package is None:
         return None
     try:
-        with open_url(f"https://registry.npmjs.org/{name}/latest", timeout=TIMEOUT_CHECK) as resp:
+        with open_url(f"https://registry.npmjs.org/{package}/latest", timeout=TIMEOUT_CHECK) as resp:
             version = json.load(resp).get("version")
     except (OSError, ValueError, AttributeError):
         return None
@@ -309,7 +316,12 @@ def _pm_target_version(name: str, ws: Workspace) -> str | None:
 
     A host whose manager lags the registry would otherwise hold the pin back.
     """
-    found = [v for v in (_pm_runtime_version(name, ws), _pm_registry_latest(name)) if v]
+    registry = _pm_registry_latest(name)
+    if name == "yarn":
+        pin = parse_package_manager(read_json_file(ws.path / "package.json") or {})
+        if pin is None or semver_tuple(pin[1])[0] < 2:
+            registry = None
+    found = [v for v in (_pm_runtime_version(name, ws), registry) if v]
     return max(found, key=semver_tuple, default=None)
 
 
