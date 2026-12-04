@@ -600,7 +600,7 @@ def test_check_yarn_snapshot_does_not_promote_held_package_past_ceiling(
     def _fake_run(cmd, cwd, timeout=None, env=None):
         if cmd[:3] == ["yarn", "npm", "info"]:
             return make_proc(
-                stdout=json.dumps({"version": "7.0.0", "dist-tags": {"latest": "7.0.0"}})
+                stdout=json.dumps({"name": "typescript", "dist-tags": {"latest": "7.0.0"}})
             )
         if cmd[:2] == ["yarn", "up"] and len(cmd) > 2 and "latest" in cmd[2]:
             # Would only be reached if the hold were NOT applied.

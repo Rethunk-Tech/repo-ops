@@ -42,12 +42,13 @@ def _seed(d: Path) -> None:
 
 
 def _info_run(cmd: list[str], cwd: object, timeout: object = None) -> MagicMock:
-    """Fake `run`: answers `yarn npm info <pkg> --json`; OK/empty for up+install."""
+    """Fake `run`: answers `yarn npm info <pkgs> --json` with a line per package; OK/empty for up+install."""
     if cmd[:3] == ["yarn", "npm", "info"]:
-        name = cmd[3]
-        ver = _LATEST.get(name)
-        stdout = json.dumps({"version": ver, "dist-tags": {"latest": ver}}) if ver else ""
-        return MagicMock(returncode=0, stdout=stdout, stderr="")
+        names = cmd[3 : cmd.index("--json")]
+        lines = [
+            json.dumps({"name": n, "dist-tags": {"latest": _LATEST[n]}}) for n in names if n in _LATEST
+        ]
+        return MagicMock(returncode=0, stdout="\n".join(lines), stderr="")
     return MagicMock(returncode=0, stdout="", stderr="")
 
 
@@ -186,3 +187,35 @@ def test_apply_yarn_targeted_bump_clears_behind(tmp_path: Path, monkeypatch) -> 
     ):
         behind = apply_yarn(ws)
     assert behind == []  # targeted fallback moved the one behind dep
+
+
+def test_behind_after_up_asks_the_registry_once_per_workspace(tmp_path: Path) -> None:
+    _seed(tmp_path)
+    calls: list[list[str]] = []
+
+    def _run(cmd: list[str], cwd: object, timeout: object = None) -> MagicMock:
+        calls.append(list(cmd))
+        return _info_run(cmd, cwd, timeout)
+
+    with patch("repo_ops_js_yarn.yarn.run", side_effect=_run):
+        behind_after_up(tmp_path)
+
+    assert [c[:3] for c in calls] == [["yarn", "npm", "info"]]
+    assert calls[0][3:5] == ["@sentry/nextjs", "next"]
+
+
+def test_behind_after_up_falls_back_per_package_when_the_batch_fails(tmp_path: Path) -> None:
+    _seed(tmp_path)
+
+    def _run(cmd: list[str], cwd: object, timeout: object = None) -> MagicMock:
+        if "--fields" in cmd:
+            return MagicMock(returncode=1, stdout="", stderr="unknown package")
+        name = cmd[3]
+        return MagicMock(
+            returncode=0, stdout=json.dumps({"dist-tags": {"latest": _LATEST[name]}}), stderr=""
+        )
+
+    with patch("repo_ops_js_yarn.yarn.run", side_effect=_run):
+        behind = behind_after_up(tmp_path)
+
+    assert behind == [Change("@sentry/nextjs", "10.55.0", "10.56.0")]

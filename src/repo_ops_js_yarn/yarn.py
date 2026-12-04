@@ -362,6 +362,41 @@ def _latest_published(mdir: Path, name: str) -> str | None:
     return ver if isinstance(ver, str) else None
 
 
+_NPM_INFO_CHUNK = 25
+
+
+def _latest_published_many(mdir: Path, names: list[str]) -> dict[str, str | None]:
+    """:func:`_latest_published` for several names, one ``yarn npm info`` per chunk.
+
+    A chunk whose call fails (one unknown name fails the whole call) falls back
+    to a call per name.
+    """
+    out: dict[str, str | None] = {}
+    for i in range(0, len(names), _NPM_INFO_CHUNK):
+        chunk = names[i : i + _NPM_INFO_CHUNK]
+        try:
+            proc = run(
+                ["yarn", "npm", "info", *chunk, "--json", "--fields", "name,dist-tags"],
+                mdir,
+                timeout=_TIMEOUT_NPM_INFO,
+            )
+        except Exception:
+            proc = None
+        if proc is None or proc.returncode != 0:
+            out.update({name: _latest_published(mdir, name) for name in chunk})
+            continue
+        for line in proc.stdout.splitlines():
+            try:
+                data = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            tags = data.get("dist-tags") if isinstance(data, dict) else None
+            latest = tags.get("latest") if isinstance(tags, dict) else None
+            if isinstance(latest, str) and isinstance(data.get("name"), str):
+                out[data["name"]] = latest
+    return out
+
+
 def behind_after_up(mdir: Path, *, ws: Workspace | None = None) -> list[Change]:
     """Direct deps with a newer published version that ``yarn up`` did not apply.
 
@@ -377,11 +412,11 @@ def behind_after_up(mdir: Path, *, ws: Workspace | None = None) -> list[Change]:
         return []
     resolved = _resolved_versions(lock)
     behind: list[Change] = []
-    for name in sorted(_direct_dep_names(mdir)):
-        cur = resolved.get(name)
-        if not cur:
-            continue
-        latest = _latest_published(mdir, name)
+    names = [n for n in sorted(_direct_dep_names(mdir)) if resolved.get(n)]
+    published = _latest_published_many(mdir, names)
+    for name in names:
+        cur = resolved[name]
+        latest = published.get(name)
         if not latest or latest == cur:
             continue
         try:
