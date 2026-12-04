@@ -20,6 +20,7 @@ import pytest
 from repo_ops_core.filesystem import guard_tree_writes
 from repo_ops_models import WorkspaceResult
 from repo_ops_upgrade_remediations_core import remediations as core
+from repo_ops_upgrade_remediations_core.remediations import run_hooks
 from repo_ops_upgrade_remediations_deno import remediations as deno_rem
 from repo_ops_upgrade_remediations_go import remediations as go_rem
 from repo_ops_upgrade_remediations_js import remediations as js_rem
@@ -302,7 +303,7 @@ class TestToolMissingYieldsSkip:
             patch(f"{case.rem.__name__}.shutil") as mock_sh,
         ):
             mock_sh.which.return_value = None
-            case.rem.run_remediations(result, apply=True)
+            run_hooks(case.rem.REMEDIATIONS, result, apply=True)
 
         assert result.status == "ok"
         assert result.remediations == []

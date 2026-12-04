@@ -34,7 +34,6 @@ from repo_ops_upgrade.constants import BIOME_PKG, CODEGEN_TRIGGERS, PLAYWRIGHT_P
 from repo_ops_upgrade_remediations_core.remediations import (
     ApplyResult,
     RemediationHook,
-    make_run_remediations,
     register,
     stderr_tail,
 )
@@ -304,7 +303,9 @@ def _pm_registry_latest(name: str) -> str | None:
     if package is None:
         return None
     try:
-        with open_url(f"https://registry.npmjs.org/{package}/latest", timeout=TIMEOUT_CHECK) as resp:
+        with open_url(
+            f"https://registry.npmjs.org/{package}/latest", timeout=TIMEOUT_CHECK
+        ) as resp:
             version = json.load(resp).get("version")
     except (OSError, ValueError, AttributeError):
         return None
@@ -664,6 +665,3 @@ REMEDIATIONS: list[RemediationHook] = [
 # Register all JS hooks in the global cross-ecosystem registry on import.
 for _hook in REMEDIATIONS:
     register(_hook)
-
-
-run_remediations = make_run_remediations(lambda: REMEDIATIONS)

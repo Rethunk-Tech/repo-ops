@@ -9,6 +9,7 @@ from unittest.mock import patch
 import pytest
 
 from repo_ops_models import WorkspaceResult
+from repo_ops_upgrade_remediations_core.remediations import run_hooks
 from repo_ops_upgrade_remediations_rust import remediations as rust_rem
 
 
@@ -136,7 +137,7 @@ def test_run_remediations_plan_mode(tmp_path: Path, make_workspace, make_change)
         rust_rem.apply_cargo_fix,
     )
     with patch.object(rust_rem, "REMEDIATIONS", [fake]):
-        rust_rem.run_remediations(result, apply=False)
+        run_hooks(rust_rem.REMEDIATIONS, result, apply=False)
 
     assert len(result.remediations) == 1
     assert result.remediations[0]["status"] == "pending"
@@ -162,7 +163,7 @@ def test_run_remediations_apply_mode(
         patch("repo_ops_upgrade_remediations_rust.remediations.run") as mock_run,
     ):
         mock_run.return_value = ok_proc
-        rust_rem.run_remediations(result, apply=True)
+        run_hooks(rust_rem.REMEDIATIONS, result, apply=True)
 
     assert result.remediations[0]["status"] == "applied"
     assert result.status == "ok"

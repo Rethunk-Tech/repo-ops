@@ -24,7 +24,6 @@ from repo_ops_core.process import run
 from repo_ops_upgrade_remediations_core.remediations import (
     RemediationHook,
     make_fmt_hook,
-    make_run_remediations,
     register,
 )
 
@@ -75,6 +74,3 @@ REMEDIATIONS: list[RemediationHook] = [_gofmt_hook]
 # Register all Go hooks in the global cross-ecosystem registry on import.
 for _hook in REMEDIATIONS:
     register(_hook)
-
-
-run_remediations = make_run_remediations(lambda: REMEDIATIONS)

@@ -46,7 +46,9 @@ def _info_run(cmd: list[str], cwd: object, timeout: object = None) -> MagicMock:
     if cmd[:3] == ["yarn", "npm", "info"]:
         names = cmd[3 : cmd.index("--json")]
         lines = [
-            json.dumps({"name": n, "dist-tags": {"latest": _LATEST[n]}}) for n in names if n in _LATEST
+            json.dumps({"name": n, "dist-tags": {"latest": _LATEST[n]}})
+            for n in names
+            if n in _LATEST
         ]
         return MagicMock(returncode=0, stdout="\n".join(lines), stderr="")
     return MagicMock(returncode=0, stdout="", stderr="")

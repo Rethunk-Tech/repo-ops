@@ -25,7 +25,6 @@ from repo_ops_upgrade_remediations_core.remediations import (
     ApplyResult,
     RemediationHook,
     changed_files_since_head,
-    make_run_remediations,
     register,
     stderr_tail,
 )
@@ -108,6 +107,3 @@ REMEDIATIONS: list[RemediationHook] = [
 # Register all Python hooks in the global cross-ecosystem registry on import.
 for _hook in REMEDIATIONS:
     register(_hook)
-
-
-run_remediations = make_run_remediations(lambda: REMEDIATIONS)

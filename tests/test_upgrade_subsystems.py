@@ -12,6 +12,7 @@ from repo_ops_upgrade.report import (
     build_run_summary,
     print_human_report,
 )
+from repo_ops_upgrade_remediations_core.remediations import run_hooks
 
 
 def _sample_workspace(tmp_path: Path) -> Workspace:
@@ -116,7 +117,7 @@ def test_run_remediations_no_detected(tmp_path: Path) -> None:
     ws = _sample_workspace(tmp_path)
     result = WorkspaceResult(workspace=ws)
     with patch.object(remediations, "REMEDIATIONS", []):
-        remediations.run_remediations(result, apply=False)
+        run_hooks(remediations.REMEDIATIONS, result, apply=False)
     assert result.remediations == []
 
 
