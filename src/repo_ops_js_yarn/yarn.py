@@ -18,7 +18,6 @@ from repo_ops_core.constants import TIMEOUT_APPLY
 from repo_ops_core.filesystem import guard_tool_writes, is_under_root, read_json_file
 from repo_ops_core.git import git_repo_for
 from repo_ops_core.holds import target_within_hold
-from repo_ops_core.process import run as _process_run
 from repo_ops_core.version_utils import semver_precedence
 from repo_ops_js.guards import (
     fold_blocked_into_behind,
@@ -37,11 +36,8 @@ from repo_ops_js.overrides import (
 )
 from repo_ops_js.targeted_bump import run_targeted_bump
 from repo_ops_js.workspaces import (
-    COREPACK_MANAGERS,
     corepack_prepare,
-    pm_argv,
-    pm_ignore_scripts_env,
-    with_ignore_scripts,
+    pm_run,
 )
 from repo_ops_lockfiles.parsers import versions_yarn_lock
 from repo_ops_lockfiles.snapshots import (
@@ -51,21 +47,7 @@ from repo_ops_lockfiles.snapshots import (
 from repo_ops_models import Change, Workspace, WorkspaceSkip
 from repo_ops_upgrade.constants import YARN_ISOLATED_COPY_SKIP, YARN_ISOLATED_YARN_SKIP
 
-
-def run(
-    cmd: list[str],
-    cwd: Path | str,
-    timeout: float = 300,
-    env: dict[str, str] | None = None,
-    stdin: str | None = None,
-) -> subprocess.CompletedProcess[str]:
-    if cmd and cmd[0] in COREPACK_MANAGERS:
-        cmd = pm_argv(cmd[0], *cmd[1:])
-    cmd = with_ignore_scripts(cmd)
-    merged = pm_ignore_scripts_env(cmd)
-    if env:
-        merged = {**merged, **env}
-    return _process_run(cmd, cwd, timeout=timeout, env=merged or None, stdin=stdin)
+run = pm_run
 
 
 FILE_PROTOCOL_RE = re.compile(r"^file:(\.\./.+?)(?:#.*)?$")

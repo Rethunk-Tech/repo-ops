@@ -103,7 +103,7 @@ def test_run_rewrites_npm_install_through_corepack_and_merges_env(tmp_path: Path
         captured.append({"cmd": cmd, "env": env, "stdin": stdin})
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
-    with patch("repo_ops_js_npm.npm._process_run", side_effect=fake_process_run):
+    with patch("repo_ops_js.workspaces.run", side_effect=fake_process_run):
         run(["npm", "install", "lodash"], tmp_path, env={"FOO": "1"}, stdin="x")
         run(["npm", "outdated", "--json"], tmp_path)
         run(["node", "-e", "0"], tmp_path)

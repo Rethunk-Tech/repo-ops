@@ -325,3 +325,20 @@ def apply_with_members(
         if proc.returncode != 0:
             raise RuntimeError(f"{ws.manager} install after peer lockstep: {_proc_error(proc)}")
     return behind
+
+
+def pm_run(
+    cmd: list[str],
+    cwd: Path | str,
+    timeout: float = 300,
+    env: dict[str, str] | None = None,
+    stdin: str | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Run a package-manager command through Corepack, with install scripts off."""
+    if cmd and cmd[0] in COREPACK_MANAGERS:
+        cmd = pm_argv(cmd[0], *cmd[1:])
+    cmd = with_ignore_scripts(cmd)
+    merged = pm_ignore_scripts_env(cmd)
+    if env:
+        merged = {**merged, **env}
+    return run(cmd, cwd, timeout=timeout, env=merged or None, stdin=stdin)
