@@ -224,7 +224,9 @@ def _update_advised(ws: Workspace, skip: set[str]) -> list[Change]:
     except json.JSONDecodeError:
         return []
     advised = (
-        sorted(n for n in report if n not in skip and _valid_bun_package_name(n)) if isinstance(report, dict) else []
+        sorted(n for n in report if n not in skip and _valid_bun_package_name(n))
+        if isinstance(report, dict)
+        else []
     )
     names: list[str] = []
     held: list[Change] = []
