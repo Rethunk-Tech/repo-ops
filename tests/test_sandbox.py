@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -381,3 +382,44 @@ def test_scrubbed_run_sees_the_scrubbed_copy_at_the_real_gitconfig(
     shutil.rmtree(home)
     assert proc.stdout.splitlines()[0] == "0"
     assert "name = t" in proc.stdout
+
+
+def _spawned(monkeypatch, tmp_path: Path, cmd: list[str], scope: list[str] | None = None, **kwargs):
+    """The argv and env ``run`` hands to subprocess.run, with sandbox and scope stubbed."""
+    seen: dict = {}
+
+    def fake(argv, **kw):
+        seen.update(argv=argv, env=kw["env"])
+        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(process.subprocess, "run", fake)
+    monkeypatch.setattr(process, "_sandboxed_argv", lambda c, *a, **k: ["bwrap", "--", *c])
+    monkeypatch.setattr(process, "_memory_scope", lambda root: scope or [])
+    run(cmd, cwd=tmp_path, **kwargs)
+    return seen
+
+
+def test_git_commands_take_pathspecs_literally(monkeypatch, tmp_path: Path) -> None:
+    seen = _spawned(monkeypatch, tmp_path, ["git", "status"])
+    assert seen["env"]["GIT_LITERAL_PATHSPECS"] == "1"
+
+
+def test_uv_commands_discover_the_repos_own_uv_toml(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(process, "_ISOLATED_ENV", {"UV_CONFIG_FILE": "/operator/uv.toml"})
+    seen = _spawned(monkeypatch, tmp_path, ["uv", "sync"])
+    assert "UV_CONFIG_FILE" not in seen["env"]
+
+
+def test_memory_scope_gets_the_real_runtime_dir_and_the_command_its_own(
+    monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/real")
+    seen = _spawned(
+        monkeypatch,
+        tmp_path,
+        ["true"],
+        env={"XDG_RUNTIME_DIR": "/private"},
+        scope=["systemd-run", "--scope"],
+    )
+    assert seen["env"]["XDG_RUNTIME_DIR"] == "/run/user/real"
+    assert seen["argv"][3:6] == ["--setenv", "XDG_RUNTIME_DIR", "/private"]
