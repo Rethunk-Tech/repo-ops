@@ -479,8 +479,7 @@ def discover_workspaces_in_root(
             record_skip(
                 mdir,
                 "py",
-                "pyproject.toml without a recognized manager "
-                "(uv/poetry/pdm/pip-tools/pipenv)",
+                "pyproject.toml without a recognized manager (uv/poetry/pdm/pip-tools/pipenv)",
             )
             return
         _register_workspace(mdir, "py", mgr, record_skip=record_skip, found=found)
