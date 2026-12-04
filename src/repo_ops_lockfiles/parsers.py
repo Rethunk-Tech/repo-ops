@@ -230,12 +230,12 @@ def versions_bun_lock(p: Path) -> set[str]:
         return out
     out = set()
     for key, val in (d.get("packages") or {}).items():
-        if ("@" in key and not key.startswith("@")) or (
+        if isinstance(val, list) and val and isinstance(val[0], str) and "@" in val[0]:
+            out.add(val[0])
+        elif ("@" in key and not key.startswith("@")) or (
             key.startswith("@") and key.count("@") >= 2
         ):
             out.add(key)
-        elif isinstance(val, list) and val and isinstance(val[0], str) and "@" in val[0]:
-            out.add(val[0])
     return out
 
 

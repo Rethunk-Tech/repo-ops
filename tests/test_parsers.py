@@ -228,3 +228,13 @@ def test_bun_lock_missing_optionals_flags_unpublished_platform_binary(tmp_path: 
         "  },\n}\n"
     )
     assert bun_lock_missing_optionals(lock) == ["@biomejs/biome -> @biomejs/cli-linux-x64"]
+
+
+def test_versions_bun_lock_reads_nested_scoped_install_path(tmp_path: Path) -> None:
+    lock = tmp_path / "bun.lock"
+    lock.write_text(
+        '{\n  "packages": {\n'
+        '    "@tailwindcss/oxide-wasm32-wasi/@tybys/wasm-util": ["@tybys/wasm-util@0.10.4", "", {}, "sha512-a"],\n'
+        "  },\n}\n"
+    )
+    assert versions_bun_lock(lock) == {"@tybys/wasm-util@0.10.4"}
