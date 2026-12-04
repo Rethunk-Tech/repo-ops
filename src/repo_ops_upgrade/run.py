@@ -397,7 +397,7 @@ def _dirty_paths(repo: Path) -> set[str] | None:
     proc = run_git(repo, "status", "--porcelain", "-z", "--ignore-submodules=dirty", timeout=30)
     if proc.returncode != 0:
         return None
-    return {e[3:] for e in proc.stdout.split("\0") if e}
+    return set(post_apply_commit._parse_porcelain(proc.stdout))
 
 
 def _commit_only_plans(
