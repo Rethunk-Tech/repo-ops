@@ -29,6 +29,7 @@ def _reset_module_cache() -> None:
     state_mod._CACHE = None
     state_mod._DIRTY = False
     state_mod._BEHIND_RUN_SEEN.clear()
+    state_mod._TOUCHED.clear()
 
 
 def _new_run() -> None:
@@ -200,3 +201,29 @@ def test_state_cache_survives_corrupt_non_dict_and_unwritable_files(tmp_path, mo
     finally:
         cache.chmod(0o700)
     assert "could not write state cache" in caplog.text
+
+
+def test_concurrent_processes_keep_each_others_records(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    _reset_module_cache()
+    today = date(2026, 7, 1)
+    # Process 1 and 2 both load the empty file before either exits.
+    state_mod._ensure_loaded()
+    cache_record_behind_latest("/repo/A", "npm", 1, today)
+    first_cache = state_mod._CACHE
+    first_touched = set(state_mod._TOUCHED)
+    _reset_module_cache()
+    state_mod._ensure_loaded()
+    cache_record_behind_latest("/repo/B", "npm", 1, today)
+    second_cache = state_mod._CACHE
+    second_touched = set(state_mod._TOUCHED)
+
+    for cache, touched in ((first_cache, first_touched), (second_cache, second_touched)):
+        state_mod._CACHE = cache
+        state_mod._TOUCHED.clear()
+        state_mod._TOUCHED.update(touched)
+        state_mod._DIRTY = True
+        state_mod._flush_cache()
+
+    on_disk = state_mod._read_from_disk()
+    assert set(on_disk["behind_latest"]) == {"/repo/A", "/repo/B"}

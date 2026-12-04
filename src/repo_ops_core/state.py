@@ -45,6 +45,8 @@ logger = logging.getLogger(__name__)
 _CACHE: dict[str, Any] | None = None
 _DIRTY: bool = False  # True once any write has been made to _CACHE
 _LOCK: threading.Lock = threading.Lock()
+# (section, repo key) pairs this process wrote; only those are merged over a sibling's file.
+_TOUCHED: set[tuple[str, str]] = set()
 
 #: Schema version stamped into state.json on every write.
 STATE_SCHEMA_VERSION = 1
@@ -95,8 +97,17 @@ def _read_from_disk() -> dict[str, Any]:
 
 def _flush_cache() -> None:
     """atexit hook: persist the in-memory cache to disk if it was modified."""
-    if _DIRTY and _CACHE is not None:
-        _write_to_disk(_CACHE)
+    if not (_DIRTY and _CACHE is not None):
+        return
+    merged = _read_from_disk()
+    for section, key in _TOUCHED:
+        entries = merged.setdefault(section, {})
+        mine = (_CACHE.get(section) or {}).get(key)
+        if mine is None:
+            entries.pop(key, None)
+        else:
+            entries[key] = mine
+    _write_to_disk(merged)
 
 
 atexit.register(_flush_cache)
@@ -162,6 +173,7 @@ def cache_record_dirty_skip(repo_path: str | Path, today: date) -> date | None:
     state = _ensure_loaded()
     with _LOCK:
         first_seen = record_dirty_skip(state, repo_path, today)
+        _TOUCHED.add(("dirty_skips", str(repo_path)))
         _DIRTY = True
     return first_seen
 
@@ -174,6 +186,7 @@ def cache_clear_dirty_skip(repo_path: str | Path) -> None:
     with _LOCK:
         if key in state.get("dirty_skips", {}):
             clear_dirty_skip(state, repo_path)
+            _TOUCHED.add(("dirty_skips", key))
             _DIRTY = True
 
 
@@ -282,6 +295,7 @@ def cache_record_behind_latest(
         entry = record_behind_latest(state, repo_path, manager, count, today, new_run=new_run)
         if entry is not None:
             _BEHIND_RUN_SEEN.add(key)
+        _TOUCHED.add(("behind_latest", key))
         _DIRTY = True
 
 
