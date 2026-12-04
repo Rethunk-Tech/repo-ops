@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from repo_ops_core.config import ConfigError, global_config_path, load_global_config
 from repo_ops_core.exclude import merge_exclude_patterns, repo_matches_exclude
+from repo_ops_core.filesystem import write_json_atomic
 from repo_ops_core.git import run_git
 
 _SCP_RE = re.compile(r"^(?:[^@/\s]+@)?([^:/\s]+):(?!//)(.+)$")
@@ -112,10 +113,7 @@ def gh_fork_lookup(slugs: set[str]) -> dict[str, bool]:
             node = data.get(f"r{i}")
             if isinstance(node, dict) and isinstance(node.get("isFork"), bool):
                 known[slug] = node["isFork"]
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = cache_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(known))
-        tmp.replace(cache_path)
+        write_json_atomic(cache_path, known)
     return {s: known[s] for s in slugs if s in known}
 
 

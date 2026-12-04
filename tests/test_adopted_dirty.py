@@ -370,3 +370,12 @@ def test_named_root_sibling_manifest_is_not_foreign_dirt(
         )
 
     assert out.status == "ok", out.error
+
+
+def test_inflight_write_does_not_use_a_fixed_tmp_name(tmp_path: Path, init_git_repo) -> None:
+    init_git_repo(tmp_path, commit=True)
+    path = inflight._file(tmp_path)
+    assert path is not None
+    path.with_name(path.name + ".tmp").mkdir()
+    inflight.record(tmp_path, {"a": "h"})
+    assert inflight.load(tmp_path) == {"a": "h"}

@@ -9,11 +9,11 @@ untracked and is removed with the clone.
 from __future__ import annotations
 
 import json
-import os
 import threading
 from collections.abc import Iterable
 from pathlib import Path
 
+from repo_ops_core.filesystem import write_json_atomic
 from repo_ops_core.git import run_git
 
 _LOCK = threading.Lock()
@@ -41,9 +41,7 @@ def _write(path: Path, entries: dict[str, str]) -> None:
     if not entries:
         path.unlink(missing_ok=True)
         return
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(entries, sort_keys=True), encoding="utf-8")
-    os.replace(tmp, path)
+    write_json_atomic(path, dict(sorted(entries.items())))
 
 
 def load(repo: Path) -> dict[str, str]:
