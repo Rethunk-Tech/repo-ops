@@ -151,10 +151,13 @@ def sdk_versions() -> tuple[str, ...]:
             continue
         releases = document.get("releases") if isinstance(document, dict) else None
         for release in releases if isinstance(releases, list) else []:
-            sdk = release.get("sdk") if isinstance(release, dict) else None
-            version = sdk.get("version") if isinstance(sdk, dict) else None
-            if isinstance(version, str) and _SDK_VERSION_RE.match(version):
-                found.append(version)
+            if not isinstance(release, dict):
+                continue
+            # "sdk" is the release's newest band; older bands' patches only appear in "sdks".
+            for sdk in [release.get("sdk"), *(release.get("sdks") or [])]:
+                version = sdk.get("version") if isinstance(sdk, dict) else None
+                if isinstance(version, str) and _SDK_VERSION_RE.match(version):
+                    found.append(version)
     return tuple(dict.fromkeys(found))
 
 

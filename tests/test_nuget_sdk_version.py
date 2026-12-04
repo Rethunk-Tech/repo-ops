@@ -28,7 +28,14 @@ RELEASES = {
             {"sdk": {"version": "11.0.100"}},
         ]
     },
-    "https://dotnet.test/9.0/releases.json": {"releases": [{"sdk": {"version": "9.0.300"}}]},
+    "https://dotnet.test/9.0/releases.json": {
+        "releases": [
+            {
+                "sdk": {"version": "9.0.300"},
+                "sdks": [{"version": "9.0.124"}, {"version": "9.0.300"}],
+            }
+        ]
+    },
 }
 
 
@@ -103,3 +110,13 @@ def test_a_hold_named_dotnet_caps_the_sdk(tmp_path: Path) -> None:
     assert changes == []
     assert [(h.name, h.to) for h in held] == [(nuget.SDK_NAME, "10.0.104")]
     assert '"10.0.100"' in global_json.read_text()
+
+
+def test_sdk_version_sees_older_band_patches_listed_only_in_sdks(tmp_path: Path) -> None:
+    (tmp_path / "global.json").write_text(json.dumps({"sdk": {"version": "9.0.102"}}) + "\n")
+    _project(tmp_path)
+
+    with patch.object(nuget, "_feed_versions", return_value=("1.0.4",)):
+        changes, _ = nuget.check_nuget(_ws(tmp_path))
+
+    assert [(c.name, c.to) for c in changes] == [(nuget.SDK_NAME, "9.0.124")]
