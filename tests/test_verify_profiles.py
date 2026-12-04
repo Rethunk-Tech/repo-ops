@@ -106,6 +106,18 @@ class TestVerifyScriptFromConfig:
             f"gate must not run when config overrides: {fake_run.calls}"
         )
 
+    def test_config_script_runs_scrubbed_and_offline(
+        self, tmp_path: Path, make_workspace, fake_run: Any
+    ) -> None:
+        _write_pkg(tmp_path, {"probe": "echo"})
+        (tmp_path / ".repo-ops.toml").write_text('[verify]\nscript = "probe"\n', encoding="utf-8")
+        ws = make_workspace(tmp_path, manager="npm", ecosystem="node", label="demo")
+        with patch("repo_ops_upgrade.verify.run", side_effect=fake_run):
+            assert verify_node(ws) is None
+        (kw,) = [k for c, k in zip(fake_run.calls, fake_run.kwargs) if "probe" in c]
+        assert kw["scrub_auth"] is True
+        assert kw["network"] is False
+
     def test_config_script_empty_string_skips_script_step(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_workspace, fake_run: Any
     ) -> None:

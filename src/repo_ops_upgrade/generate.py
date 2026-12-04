@@ -31,7 +31,7 @@ def run_generate(repo: Path) -> tuple[str | None, set[str]]:
     before = capture_worktree_state(repo)
     try:
         # Same budget as verify: a generate failure is a verify failure.
-        proc = run(argv, repo, timeout=TIMEOUT_VERIFY)
+        proc = run(argv, repo, timeout=TIMEOUT_VERIFY, scrub_auth=True)
     except subprocess.TimeoutExpired as exc:
         n = int(exc.timeout) if exc.timeout is not None else TIMEOUT_VERIFY
         return f"generate timed out after {n}s", _changed(repo, before)

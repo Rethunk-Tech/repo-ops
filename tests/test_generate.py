@@ -55,3 +55,12 @@ def test_generate_runs_after_bump_and_output_lands_in_commit(
     assert (tmp_path / "CREDITS").read_text() == "ok\n"
     plan = plan_repo_commit(RepoBundle(git_repo=tmp_path, label="demo", workspaces=[result]))
     assert "CREDITS" in plan.files
+
+
+def test_generate_runs_without_secret_env(tmp_path: Path, monkeypatch, init_git_repo) -> None:
+    init_git_repo(tmp_path, commit=True, filename="package.json", content="{}\n")
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_x")
+    cmd = json.dumps("sh -c 'test -z \"$GITHUB_TOKEN\" || exit 7'")
+    (tmp_path / ".repo-ops.toml").write_text(f"[generate]\nrun = {cmd}\n")
+    detail, _changed = run_generate(tmp_path)
+    assert detail is None

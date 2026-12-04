@@ -299,11 +299,13 @@ class _FakeRun:
 
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
+        self.kwargs: list[dict[str, Any]] = []
 
     def __call__(
         self, cmd: list[str], *args: Any, **kwargs: Any
     ) -> subprocess.CompletedProcess[str]:
         self.calls.append(list(cmd))
+        self.kwargs.append(kwargs)
         stdout = '{"gates": [{"name": "test"}]}' if cmd[:2] == ["gate", "--json"] else ""
         return subprocess.CompletedProcess(list(cmd), 0, stdout=stdout, stderr="")
 
