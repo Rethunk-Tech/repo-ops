@@ -362,3 +362,22 @@ def test_systemd_run_version_is_asked_once_per_process() -> None:
         assert process._no_expand_flag() == ["--expand-environment=no"]
         assert process._no_expand_flag() == ["--expand-environment=no"]
     assert fake.call_count == 1
+
+
+def test_scrubbed_run_sees_the_scrubbed_copy_at_the_real_gitconfig(
+    tmp_path: Path, monkeypatch
+) -> None:
+    for name in ("_ISOLATED_ENV", "_SCRUBBED_ENV", "_AUTH_COPIES", "_SCRUBBED_OVER"):
+        monkeypatch.setattr(process, name, type(getattr(process, name))())
+    home = Path(tempfile.mkdtemp(dir="/var/tmp"))
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("GIT_CONFIG_GLOBAL", raising=False)
+    real = home / ".gitconfig"
+    real.write_text("[user]\n\tname = t\n[credential]\n\thelper = store --file=/x\n")
+    process.isolate_user_config(home / "env")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    proc = run(["sh", "-c", f'grep -c helper "{real}"; cat "{real}"'], cwd=repo, scrub_auth=True)
+    shutil.rmtree(home)
+    assert proc.stdout.splitlines()[0] == "0"
+    assert "name = t" in proc.stdout
