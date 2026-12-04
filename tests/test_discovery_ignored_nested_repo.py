@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 from repo_ops_upgrade.discovery import (
@@ -28,6 +29,33 @@ def test_repo_inside_ignored_dir_is_not_scanned(tmp_path: Path, init_git_repo) -
 
     assert repo.resolve() in dirs
     assert scratch.resolve() not in dirs
+
+
+def test_repo_inside_ignored_dir_with_network_origin_is_scanned(
+    tmp_path: Path, init_git_repo
+) -> None:
+    repo = tmp_path / "parent"
+    repo.mkdir()
+    init_git_repo(repo)
+    (repo / ".gitignore").write_text("tmp/\nlocal/\n")
+    child = repo / "tmp" / "child"
+    child.mkdir(parents=True)
+    init_git_repo(child)
+    subprocess.run(
+        ["git", "-C", str(child), "remote", "add", "origin", "git@github.com:o/child.git"],
+        check=True,
+    )
+    (child / "go.mod").write_text("module example.com/child\n\ngo 1.22\n")
+    clone = repo / "local" / "clone"
+    clone.mkdir(parents=True)
+    init_git_repo(clone)
+    subprocess.run(["git", "-C", str(clone), "remote", "add", "origin", str(repo)], check=True)
+    (clone / "go.mod").write_text("module example.com/clone\n\ngo 1.22\n")
+
+    dirs = {Path(w.path).resolve() for w in discover_all([str(tmp_path)])}
+
+    assert child.resolve() in dirs
+    assert clone.resolve() not in dirs
 
 
 def _workflow(repo: Path) -> None:
