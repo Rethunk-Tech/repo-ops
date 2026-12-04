@@ -395,11 +395,13 @@ def _bun_pin_targets(ws: Workspace) -> list[tuple[Path, dict[str, Any], str, str
     ]
 
 
-def _write_pm_pin(path: Path, pkg: dict[str, Any], name: str, version: str, root: Path) -> None:
-    pkg["packageManager"] = f"{name}@{version}"
+def _write_pm_pin(path: Path, name: str, version: str, root: Path) -> None:
+    """Swap the version in the manifest's ``packageManager`` text, leaving every other byte as is."""
+    text = path.read_text(encoding="utf-8")
+    pin = re.compile(r'("packageManager"\s*:\s*")[^"]*(")')
     guarded_write(
         path,
-        (json.dumps(pkg, indent=2) + "\n").encode("utf-8"),
+        pin.sub(lambda m: f"{m[1]}{name}@{version}{m[2]}", text, count=1).encode("utf-8"),
         root,
         appender="packageManager pin",
     )
@@ -453,14 +455,14 @@ def apply_pm_pin(ws: Workspace, ctx: dict[str, Any]) -> ApplyResult:
         _bun_upgrade(ws, actual)
     moved = 0
     if pm_field and semver_tuple(actual) > semver_tuple(pm_field[1]):
-        _write_pm_pin(pkg_path, pkg, name, actual, ws.git_repo)
+        _write_pm_pin(pkg_path, name, actual, ws.git_repo)
         moved += 1
     if name == "bun":
         own = pkg_path.resolve()
-        for path, nested, _pinned, target in _bun_pin_targets(ws):
+        for path, _nested, _pinned, target in _bun_pin_targets(ws):
             if path.resolve() == own:
                 continue
-            _write_pm_pin(path, nested, name, target, ws.git_repo)
+            _write_pm_pin(path, name, target, ws.git_repo)
             moved += 1
     if not moved:
         # Only reachable past detect for a second workspace in the same repo,

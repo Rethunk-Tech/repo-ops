@@ -166,3 +166,21 @@ def test_workflow_literal_bun_version_is_bumped_and_expressions_are_not(tmp_path
     assert "bun-version: 1.4.0" in literal.read_text()
     assert expression.read_text().count("bun-version: ${{ matrix.bun }}") == 1
     assert "bun-version: latest" in expression.read_text()
+
+
+def test_pin_rewrite_keeps_layout_and_non_ascii_text(tmp_path: Path) -> None:
+    manifest = tmp_path / "package.json"
+    manifest.write_text(
+        '{\n\t"description": "A — B",\n\t"packageManager": "bun@1.4.2"\n}\n', encoding="utf-8"
+    )
+
+    with (
+        patch.object(remediations, "_pm_runtime_version", return_value="1.4.2"),
+        patch.object(remediations, "_pm_registry_latest", return_value="1.4.4"),
+        patch.object(remediations, "run", return_value=_proc()),
+    ):
+        remediations.apply_pm_pin(_ws(tmp_path), {})
+
+    assert manifest.read_text(encoding="utf-8") == (
+        '{\n\t"description": "A — B",\n\t"packageManager": "bun@1.4.4"\n}\n'
+    )
