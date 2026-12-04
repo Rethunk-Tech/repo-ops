@@ -246,3 +246,32 @@ def test_flush_removes_a_key_this_run_cleared_and_keeps_a_siblings(tmp_path, mon
     state_mod._flush_cache()
 
     assert set(state_mod._read_from_disk()["dirty_skips"]) == {"/repo/B"}
+
+
+def test_skipped_workspace_leaves_the_staleness_record_untouched(
+    tmp_path, monkeypatch, make_workspace
+):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    _reset_module_cache()
+    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="test-repo")
+    d0 = date(2026, 7, 1)
+    cache_record_behind_latest(tmp_path, "npm", 3, d0)
+    _new_run()
+    before = cache_get_staleness(tmp_path, d0 + timedelta(days=5))
+
+    skipped = WorkspaceResult(
+        workspace=ws,
+        status="skip",
+        behind_latest=[Change(name="left", from_ver="1.0.0", to="2.0.0")],
+    )
+    with patch("repo_ops_upgrade.orchestration._process_workspace_body", return_value=skipped):
+        out = process_workspace(
+            WorkspaceResult(workspace=ws),
+            do_apply=False,
+            do_verify=False,
+            allow_dirty=False,
+        )
+
+    assert out.status == "skip"
+    assert cache_get_staleness(tmp_path, d0 + timedelta(days=5)) == before
+    _reset_module_cache()
