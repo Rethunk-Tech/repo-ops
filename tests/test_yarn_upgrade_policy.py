@@ -40,6 +40,8 @@ def test_yarn_up_cmd_latest_when_env_set(monkeypatch) -> None:
         (".yarnrc.yml", "nodeLinker: node-modules\n", False),
         # No .yarnrc.yml implies Yarn Classic (always node-modules) — guard should run.
         (None, None, False),
+        # nodeLinker: pnpm links into node_modules too — guard should run.
+        (".yarnrc.yml", "nodeLinker: pnpm\n", False),
         # Yarn 4 default (no nodeLinker in .yarnrc.yml) is PnP — guard skipped.
         (".yarnrc.yml", "enableGlobalCache: true\n", True),
     ],
@@ -48,6 +50,7 @@ def test_yarn_up_cmd_latest_when_env_set(monkeypatch) -> None:
         "loader-sentinel",
         "node-modules-linker",
         "no-yarnrc",
+        "pnpm-linker",
         "missing-nodelinker-defaults-pnp",
     ],
 )

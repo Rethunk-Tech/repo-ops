@@ -8,7 +8,10 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+import pytest
+
 from repo_ops_js_bun.bun import (
+    _exact_flag,
     apply_bun,
 )
 from repo_ops_lockfiles.snapshots import restore_workspace_snapshot, snapshot_workspace_files
@@ -397,3 +400,44 @@ def test_apply_bun_audit_skips_held_package_and_reports_it() -> None:
 
     assert ["bun", "update", "--ignore-scripts", "--", "node-forge"] in calls
     assert behind == [Change("lodash", "unknown", "4.17.20")]
+
+
+def test_exact_flag_only_for_a_pinned_dependency() -> None:
+    pkg = {"dependencies": {"a": "1.2.3", "b": "^1.2.3"}}
+    assert _exact_flag("a", pkg) == ["--exact"]
+    assert _exact_flag("b", pkg) == []
+
+
+def test_apply_bun_fails_when_bun_lock_lacks_an_optional_dependency(tmp_path: Path) -> None:
+    (tmp_path / "package.json").write_text("{}")
+    (tmp_path / "bun.lock").write_text(
+        '{"packages": {"pkg": ["pkg@1.0.0", "", {"optionalDependencies": {"pkg-linux": "1.0.0"}}]}}'
+    )
+    ws = Workspace(path=tmp_path, ecosystem="node", manager="bun", git_repo=tmp_path, label="demo")
+
+    with (
+        patch(
+            "repo_ops_js_bun.bun.run",
+            return_value=subprocess.CompletedProcess([], 0, stdout="", stderr=""),
+        ),
+        patch("repo_ops_js_bun.bun.check_bun", return_value=([], [])),
+        pytest.raises(RuntimeError, match="lacks optional dependencies"),
+    ):
+        apply_bun(ws)
+
+
+def test_apply_bun_audit_ignores_dash_prefixed_names() -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(list(cmd))
+        out = '{"-evil": [{}], "node-forge": [{}]}' if cmd[:2] == ["bun", "audit"] else ""
+        return subprocess.CompletedProcess(list(cmd), 1 if out else 0, stdout=out, stderr="")
+
+    with (
+        patch("repo_ops_js_bun.bun.run", fake_run),
+        patch("repo_ops_js_bun.bun.check_bun", return_value=([], [])),
+    ):
+        apply_bun(_ghost_ws())
+
+    assert ["bun", "update", "--ignore-scripts", "--", "node-forge"] in calls

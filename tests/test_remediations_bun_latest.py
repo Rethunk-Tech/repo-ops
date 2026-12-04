@@ -222,3 +222,46 @@ def test_yarn_registry_latest_reads_the_berry_package() -> None:
         assert _pm_registry_latest.__wrapped__("yarn") == "4.19.0"
 
     assert urls == ["https://registry.npmjs.org/@yarnpkg/cli-dist/latest"]
+
+
+def test_bun_upgrade_does_not_repeat_when_the_host_is_still_behind(tmp_path: Path) -> None:
+    remediations._BUN_UPGRADE_DONE = False
+    calls: list[list[str]] = []
+
+    def fake_run(
+        cmd: list[str], *args: object, **kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        calls.append(list(cmd))
+        return _proc(stdout="1.4.2")
+
+    try:
+        with patch.object(remediations, "run", side_effect=fake_run):
+            remediations._bun_upgrade(_ws(tmp_path), "1.4.4")
+            remediations._bun_upgrade(_ws(tmp_path), "1.4.4")
+    finally:
+        remediations._BUN_UPGRADE_DONE = False
+
+    assert calls.count(["bun", "upgrade"]) == 1
+
+
+def test_workflow_bun_version_ahead_of_the_target_is_not_downgraded(tmp_path: Path) -> None:
+    wf_dir = tmp_path / ".github" / "workflows"
+    wf_dir.mkdir(parents=True)
+    wf = wf_dir / "ci.yml"
+    wf.write_text(
+        "steps:\n  - with:\n      bun-version: 1.4.0\n  - with:\n      bun-version: 1.5.0\n"
+    )
+
+    with (
+        patch.object(remediations, "_pm_runtime_version", return_value="1.4.4"),
+        patch.object(remediations, "_pm_registry_latest", return_value="1.4.4"),
+    ):
+        remediations.apply_bun_workflow(_ws(tmp_path), {})
+
+    assert wf.read_text() == (
+        "steps:\n  - with:\n      bun-version: 1.4.4\n  - with:\n      bun-version: 1.5.0\n"
+    )
+
+
+def test_pm_pin_files_omit_a_missing_workspace_manifest(tmp_path: Path) -> None:
+    assert remediations._pm_pin_files(_ws(tmp_path)) == []

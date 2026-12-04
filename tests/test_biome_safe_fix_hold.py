@@ -42,6 +42,7 @@ def test_apply_biome_runs_safe_check_write_never_unsafe(tmp_path: Path, make_pro
         ok, detail = remediations.apply_biome(ws, {})
 
     assert ok, detail
+    assert "diagnostics remain after safe fixes" in detail
     assert [c for c in calls if "migrate" in c] and [c for c in calls if "check" in c]
     check = next(c for c in calls if "check" in c)
     assert "--write" in check and not any("unsafe" in a for a in check)

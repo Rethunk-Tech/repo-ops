@@ -251,3 +251,13 @@ def test_yarn_lock_descriptor_versions_keys_each_block_by_first_descriptor() -> 
         "@babel/core@npm:^7.0.0": "7.23.0",
         "foo@^1.0.0": "1.2.3",
     }
+
+
+def test_bun_lock_missing_optionals_accepts_a_nested_install_path(tmp_path: Path) -> None:
+    lock = tmp_path / "bun.lock"
+    lock.write_text(
+        '{"packages": {'
+        '"host": ["host@1.0.0", "", {"optionalDependencies": {"native": "1.0.0"}}], '
+        '"host/native": ["native@1.0.0", "", {}]}}'
+    )
+    assert bun_lock_missing_optionals(lock) == []

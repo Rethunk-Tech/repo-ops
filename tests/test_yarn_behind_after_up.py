@@ -221,3 +221,12 @@ def test_behind_after_up_falls_back_per_package_when_the_batch_fails(tmp_path: P
         behind = behind_after_up(tmp_path)
 
     assert behind == [Change("@sentry/nextjs", "10.55.0", "10.56.0")]
+
+
+def test_behind_after_up_ignores_a_registry_version_older_than_the_lock(tmp_path: Path) -> None:
+    _seed(tmp_path)
+    with (
+        patch.dict(_LATEST, {"@sentry/nextjs": "10.54.0"}),
+        patch("repo_ops_js_yarn.yarn.run", side_effect=_info_run),
+    ):
+        assert behind_after_up(tmp_path) == []

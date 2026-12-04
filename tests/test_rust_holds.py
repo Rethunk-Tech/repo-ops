@@ -4,8 +4,12 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
+from repo_ops_core.holds import HoldRule
 from repo_ops_rust.rust import (
     _cargo_registry_versions,
+    _enforce_version_ceilings,
     cargo_manifests,
 )
 
@@ -93,3 +97,23 @@ def test_cargo_manifests_ignore_member_symlink_escape(tmp_path: Path) -> None:
 
     manifests = cargo_manifests(repo)
     assert victim.resolve() not in {path.resolve() for path in manifests}
+
+
+def test_enforce_version_ceilings_raises_when_a_clamp_does_not_land(
+    tmp_path: Path, make_workspace, make_proc
+) -> None:
+    metadata = json.dumps({"packages": [{"name": _CRATE, "version": "1.8.0", "id": "serde-id"}]})
+
+    def fake_run(cmd, *_a, **_k):
+        return make_proc(stdout=metadata if cmd[:2] == ["cargo", "metadata"] else "")
+
+    ws = make_workspace(tmp_path, ecosystem="rust", manager="rust", label="crate")
+    with (
+        patch("repo_ops_rust.rust.run", side_effect=fake_run),
+        patch(
+            "repo_ops_rust.rust._resolve_crate_hold",
+            return_value=HoldRule(package=_CRATE, max_version="1.5.0"),
+        ),
+        pytest.raises(RuntimeError, match=r"hold: serde still at 1\.8\.0"),
+    ):
+        _enforce_version_ceilings(ws)

@@ -192,3 +192,14 @@ def test_diff_lock_text_cap_keeps_the_first_fifty_names_sorted() -> None:
     before = "".join(f'{n}@^1.0.0:\n  version "1.0.0"\n\n' for n in reversed(names))
     after = "".join(f'{n}@^1.0.0:\n  version "1.0.1"\n\n' for n in reversed(names))
     assert [c.name for c in _diff_lock_text(before, after)] == names[:50]
+
+
+def test_restore_deletes_a_lockfile_created_after_the_snapshot(tmp_path: Path) -> None:
+    (tmp_path / "package.json").write_text("{}")
+    before = snapshot_workspace_files(tmp_path, "npm")
+    created = tmp_path / "package-lock.json"
+    created.write_text("{}")
+
+    restore_workspace_snapshot(tmp_path, before, "npm")
+
+    assert not created.exists()
