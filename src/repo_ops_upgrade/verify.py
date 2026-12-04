@@ -409,19 +409,25 @@ def verify_node(ws: Workspace) -> str | None:
         return None
 
     cmd = [*pm_run_prefix(mgr), script_name]
+    network = profile.get("network") is True
     proc = _timed_run(
         cmd,
         ws.path,
         timeout=timeout,
         source=source,
-        network=profile.get("network") is True,
+        network=network,
         scrub_auth=True,
     )
     if proc.returncode != 0:
         tail = "\n".join(
             (proc.stdout + "\n" + proc.stderr).strip().splitlines()[-_SCRIPT_TAIL_LINES:]
         )
-        return f"{' '.join(cmd)} exited {proc.returncode}\n{tail}".strip()
+        offline = (
+            ""
+            if network
+            else " (ran offline; set network = true under [verify] if it needs the network)"
+        )
+        return f"{' '.join(cmd)} exited {proc.returncode}{offline}\n{tail}".strip()
     return None
 
 

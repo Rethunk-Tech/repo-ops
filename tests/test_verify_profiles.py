@@ -360,5 +360,7 @@ def test_failed_verify_script_names_its_command_and_exit_code(
         result = verify_node(ws)
 
     assert result is not None
-    assert result.splitlines()[0].endswith("fail exited 1")
+    assert result.splitlines()[0].endswith(
+        "fail exited 1 (ran offline; set network = true under [verify] if it needs the network)"
+    )
     assert "boom" in result
