@@ -97,6 +97,21 @@ def test_apply_clamps_tag_above_ceiling(tmp_path: Path, make_proc) -> None:
     )
 
 
+def test_apply_leaves_a_held_submodule_over_its_ceiling_alone_when_dirty(tmp_path: Path) -> None:
+    link = _make_link(tmp_path)
+    _write_global_hold(tmp_path)
+
+    with (
+        patch.object(submodules, "_current_submodule_tag", return_value="v1.5.0"),
+        patch.object(submodules, "_fetch_remote_tags", return_value=["v1.4.0", "v1.5.0"]),
+        patch.object(submodules, "is_git_dirty", return_value=True),
+        patch.object(submodules, "run_git") as mock_git,
+    ):
+        apply_submodule_tag_advances([link], allow_dirty=False)
+
+    mock_git.assert_not_called()
+
+
 def test_apply_raises_when_hold_cannot_be_clamped(tmp_path: Path) -> None:
     link = _make_link(tmp_path)
     _write_global_hold(tmp_path)
