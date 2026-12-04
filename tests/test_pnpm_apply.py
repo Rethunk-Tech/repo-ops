@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
+from repo_ops_core.holds import HoldRule
 from repo_ops_js_pnpm.pnpm import (
     _bucket_pnpm_pkg,
     apply_pnpm,
@@ -144,3 +145,16 @@ def test_bucket_pnpm_pkg_uses_latest_when_known(
     assert len(changes) == 1
     assert changes[0].to == "2.0.0"
     assert behind_latest == []
+
+
+def test_bucket_pnpm_pkg_holds_a_package_past_the_ceiling_in_behind(
+    make_workspace, tmp_path
+) -> None:
+    ws = make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")
+    changes: list[Change] = []
+    behind_latest: list[Change] = []
+    rule = HoldRule(package="axios", max_version="1")
+    with patch("repo_ops_js_pnpm.pnpm.resolve_package_hold", return_value=rule):
+        _bucket_pnpm_pkg("axios", "1.6.0", "1.7.0", "2.0.0", changes, behind_latest, ws=ws)
+    assert changes == []
+    assert [c.to for c in behind_latest] == ["2.0.0"]

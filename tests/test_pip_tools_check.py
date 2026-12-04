@@ -414,3 +414,33 @@ def test_latest_direct_changes_match_a_mixed_case_name(tmp_path: Path, make_work
     with patch("repo_ops_py_pip_tools.pip_tools._pypi_latest", return_value="13.0.0"):
         changes = _pip_tools_latest_direct_changes(ws)
     assert [(c.name, c.from_ver, c.to) for c in changes] == [("Pillow", "10.0.0", "13.0.0")]
+
+
+def test_apply_targeted_bump_that_lands_another_version_is_restored(tmp_path: Path) -> None:
+    ws = Workspace(
+        path=tmp_path, ecosystem="py", manager="pip-tools", git_repo=tmp_path, label="demo"
+    )
+    (tmp_path / "requirements.in").write_text("torch==2.14.1\n", encoding="utf-8")
+    (tmp_path / "requirements.txt").write_text("torch==2.14.1\n", encoding="utf-8")
+    calls = 0
+
+    def fake_run(cmd, cwd, timeout=None):
+        nonlocal calls
+        calls += 1
+        if calls > 1:
+            (tmp_path / "requirements.txt").write_text("torch==2.14.5\n", encoding="utf-8")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    with (
+        patch(
+            "repo_ops_py_pip_tools.pip_tools.shutil.which",
+            side_effect=lambda n: "/usr/bin/uv" if n == "uv" else None,
+        ),
+        patch("repo_ops_py_pip_tools.pip_tools.run", side_effect=fake_run),
+        patch("repo_ops_py_pip_tools.pip_tools._pypi_latest", return_value="2.15.0"),
+    ):
+        remaining = apply_pip_tools(ws)
+
+    assert [c.name for c in remaining] == ["torch"]
+    assert (tmp_path / "requirements.in").read_text() == "torch==2.14.1\n"
+    assert (tmp_path / "requirements.txt").read_text() == "torch==2.14.1\n"

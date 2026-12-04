@@ -279,3 +279,11 @@ def test_pip_tools_revert_runs_no_install(tmp_path: Path) -> None:
     with patch("repo_ops_upgrade.post_apply.run") as fake_run:
         assert post_apply.reinstall_from_lockfile(ws) is True
     fake_run.assert_not_called()
+
+
+def test_uv_revert_without_uv_lock_runs_no_install(tmp_path: Path) -> None:
+    (tmp_path / ".venv").mkdir()
+    ws = Workspace(path=tmp_path, ecosystem="python", manager="uv", git_repo=tmp_path, label="x")
+    with patch("repo_ops_upgrade.post_apply.run") as fake_run:
+        assert post_apply.reinstall_from_lockfile(ws) is True
+    fake_run.assert_not_called()

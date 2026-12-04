@@ -349,3 +349,11 @@ def test_snapshot_changes_report_pin_diffs() -> None:
     assert Change("Foo", "1.0.0", "2.0.0") in changes
     assert Change("Bar", "?", "1.0.0") in changes
     assert nuget.nuget_snapshot_changes({gj: b'{"msbuild-sdks": {"Sdk": "1"}}'}, {gj: b"[]"}) == []
+
+
+def test_a_stable_pin_ignores_a_newer_prerelease(tmp_path: Path) -> None:
+    with (
+        patch.object(nuget, "_feeds", return_value=["feed"]),
+        patch.object(nuget, "_feed_versions", return_value=("1.0.0", "2.0.0-beta.1")),
+    ):
+        assert nuget._latest(_workspace(tmp_path), "Pkg", "1.0.0") == "1.0.0"
