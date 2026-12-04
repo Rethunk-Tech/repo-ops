@@ -76,15 +76,16 @@ def test_run_dirs_keep_fresh_runs_and_prune_old_ones(tmp_path: Path, monkeypatch
     assert sorted(runs.iterdir()) == sorted(made)
 
 
-def test_prune_removes_old_run_env_but_keeps_a_fresh_one(tmp_path: Path) -> None:
+def test_prune_removes_dead_run_env_but_keeps_a_live_one(tmp_path: Path) -> None:
     from repo_ops_core.filesystem import _RUNS_GRACE_S, _prune_runs
 
-    old, fresh = tmp_path / "old", tmp_path / "fresh"
-    for d in (old, fresh):
+    dead = tmp_path / "20200101T000000.000000Z-999999999-plan"
+    live = tmp_path / f"20200101T000000.000000Z-{os.getpid()}-plan"
+    for d in (dead, live):
         (d / "env").mkdir(parents=True)
         (d / "env" / "npmrc").write_text("_authToken=t")
-    past = time.time() - _RUNS_GRACE_S - 60
-    os.utime(old, (past, past))
+        past = time.time() - _RUNS_GRACE_S - 60
+        os.utime(d, (past, past))
     _prune_runs(tmp_path)
-    assert not (old / "env").exists()
-    assert (fresh / "env" / "npmrc").exists()
+    assert not (dead / "env").exists()
+    assert (live / "env" / "npmrc").exists()

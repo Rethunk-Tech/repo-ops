@@ -185,6 +185,20 @@ _RUNS_KEPT = 50
 _RUNS_GRACE_S = 30 * 60
 
 
+def _run_alive(run: Path) -> bool:
+    """True when the pid in the ``<stamp>-<pid>-<command>`` name is a live process."""
+    parts = run.name.split("-", 2)
+    if len(parts) < 3 or not parts[1].isdigit():
+        return False
+    try:
+        os.kill(int(parts[1]), 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
 def _prune_runs(runs: Path) -> None:
     """Delete the oldest run dirs beyond ``_RUNS_KEPT``, never one inside the grace period."""
     try:
@@ -193,12 +207,10 @@ def _prune_runs(runs: Path) -> None:
         return
     now = time.time()
     for run in dirs:
-        # Seeded configs carry credentials a later sandbox could read under $HOME.
-        try:
-            if now - run.stat().st_mtime >= _RUNS_GRACE_S:
-                shutil.rmtree(run / "env", ignore_errors=True)
-        except OSError:
-            continue
+        # Seeded configs carry credentials a later sandbox could read under $HOME;
+        # a live owner is still using them, however long it has run.
+        if not _run_alive(run):
+            shutil.rmtree(run / "env", ignore_errors=True)
     excess = dirs[: max(0, len(dirs) - _RUNS_KEPT)]
     for old in excess:
         try:
