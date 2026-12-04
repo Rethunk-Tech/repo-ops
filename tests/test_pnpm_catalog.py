@@ -357,3 +357,14 @@ def test_hold_clamp_of_a_catalog_package_edits_the_catalog_not_the_member(
 
     assert commands == [["pnpm", "install"], ["pnpm", "add", "other@<=1"]]
     assert (tmp_path / "pnpm-workspace.yaml").read_text(encoding="utf-8").count("<=18") == 2
+
+
+def test_catalog_clamp_to_a_held_range_does_not_double_the_prefix(
+    tmp_path: Path, make_workspace
+) -> None:
+    (tmp_path / "pnpm-workspace.yaml").write_text("catalog:\n  react: ^17.0.2\n", encoding="utf-8")
+    ws = make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")
+    assert pnpm._rewrite_catalog_package(ws, "react", "^18.3.1")
+    assert (tmp_path / "pnpm-workspace.yaml").read_text() == "catalog:\n  react: ^18.3.1\n"
+    assert pnpm._rewrite_catalog_package(ws, "react", "18.4.0")
+    assert (tmp_path / "pnpm-workspace.yaml").read_text() == "catalog:\n  react: ^18.4.0\n"

@@ -187,9 +187,7 @@ def _rewrite_catalog_package(ws: Workspace, package: str, target: str) -> bool:
         if not isinstance(value, str) or _is_catalog_protocol(value.strip()):
             continue
         prefix = (
-            value[:1]
-            if value.startswith(("^", "~")) and not target.startswith(("<", ">", "="))
-            else ""
+            value[:1] if value.startswith(("^", "~")) and exact_install_flag(target, "x") else ""
         )
         replacement = f"{prefix}{target}" if prefix else target
         if value != replacement:
