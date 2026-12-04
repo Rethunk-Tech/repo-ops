@@ -71,32 +71,35 @@ def versions_npm_lock(p: Path) -> set[str]:
     return out
 
 
+def yarn_lock_descriptor_versions(text: str) -> dict[str, str]:
+    """Return {range_header: resolved_version} for each block in a yarn.lock text."""
+    out: dict[str, str] = {}
+    current_hdr: str | None = None
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            current_hdr = None
+            continue
+        if not line[0].isspace():
+            # Header line: may be one or more comma-separated range specs followed by ":"
+            raw = line.rstrip(":")
+            # Use the first descriptor as the canonical key
+            hdr = raw.split(",")[0].strip().strip('"')
+            current_hdr = hdr if "@" in hdr else None
+        elif current_hdr is not None:
+            m = re.match(r'^\s+version[:\s]+["\']?([^"\']+)["\']?', line)
+            if m:
+                out[current_hdr] = m.group(1).strip()
+                current_hdr = None  # version captured; stop scanning this block
+    return out
+
+
 def versions_yarn_lock(p: Path) -> set[str]:
     """yarn.lock (classic or berry) → set of name@version."""
     text = p.read_text(encoding="utf-8", errors="replace")
-    out: set[str] = set()
-    blocks = re.split(r"\n\n+", text)
-    for block in blocks:
-        lines = block.splitlines()
-        header = None
-        version = None
-        for line in lines:
-            if header is None and line and not line.startswith(" ") and not line.startswith("#"):
-                header = line.rstrip(":").strip()
-            m = re.match(r'^\s+version[:\s]+["\']?([^"\']+)["\']?', line)
-            if m:
-                version = m.group(1).strip()
-                break
-        if not header or not version or header == "__metadata":
-            continue
-        first = header.split(",")[0].strip().strip('"')
-        if first.startswith("@"):
-            at = first.find("@", 1)
-            name = first[:at] if at != -1 else first
-        else:
-            name = first.split("@", 1)[0]
-        out.add(f"{name}@{version}")
-    return out
+    return {
+        f"{split_name_version(descriptor)[0]}@{version}"
+        for descriptor, version in yarn_lock_descriptor_versions(text).items()
+    }
 
 
 def _versions_pnpm_lock_regex_fallback(p: Path) -> set[str]:

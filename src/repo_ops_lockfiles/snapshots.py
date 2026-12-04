@@ -22,7 +22,7 @@ from repo_ops_lockfiles.constants import (
     RUST_LOCKFILES,
     manifest_names_for_manager,
 )
-from repo_ops_lockfiles.parsers import split_name_version
+from repo_ops_lockfiles.parsers import split_name_version, yarn_lock_descriptor_versions
 from repo_ops_models import Change
 
 # Coarse Change entries for lockfiles that lack structured per-package diffs.
@@ -97,17 +97,8 @@ def _lockfile_moves(name: str, before: bytes, after: bytes) -> list[Change] | No
 
 def resolved_version_from_node_modules(mdir: Path, name: str) -> str | None:
     """Read installed package version from node_modules (flat or scoped layout)."""
-    candidates = [
-        mdir / "node_modules" / name / "package.json",
-    ]
-    if name.startswith("@") and "/" in name:
-        scope, pkg = name.split("/", 1)
-        candidates.append(mdir / "node_modules" / scope / pkg / "package.json")
-    for p in candidates:
-        d = read_json_file(p)
-        if d and d.get("version"):
-            return str(d["version"])
-    return None
+    d = read_json_file(mdir / "node_modules" / name / "package.json")
+    return str(d["version"]) if d and d.get("version") else None
 
 
 def _snapshot_root(mdir: Path) -> Path:
@@ -164,33 +155,9 @@ def package_json_paths(ws_path: Path) -> list[Path]:
     return paths
 
 
-def _parse_yarn_lock_versions(text: str) -> dict[str, str]:
-    """Return {range_header: resolved_version} for each block in a yarn.lock text."""
-    import re
-
-    out: dict[str, str] = {}
-    current_hdr: str | None = None
-    for line in text.splitlines():
-        if not line or line.startswith("#"):
-            current_hdr = None
-            continue
-        if not line[0].isspace():
-            # Header line: may be one or more comma-separated range specs followed by ":"
-            raw = line.rstrip(":")
-            # Use the first descriptor as the canonical key
-            hdr = raw.split(",")[0].strip().strip('"')
-            current_hdr = hdr if "@" in hdr else None
-        elif current_hdr is not None:
-            m = re.match(r'^\s+version[:\s]+["\']?([^"\']+)["\']?', line)
-            if m:
-                out[current_hdr] = m.group(1).strip()
-                current_hdr = None  # version captured; stop scanning this block
-    return out
-
-
 def _versions_by_name(text: str) -> dict[str, set[str]]:
     by_name: dict[str, set[str]] = {}
-    for descriptor, version in _parse_yarn_lock_versions(text).items():
+    for descriptor, version in yarn_lock_descriptor_versions(text).items():
         by_name.setdefault(split_name_version(descriptor)[0], set()).add(version)
     return by_name
 

@@ -12,6 +12,7 @@ from repo_ops_lockfiles.parsers import (
     versions_npm_lock,
     versions_pnpm_lock,
     versions_yarn_lock,
+    yarn_lock_descriptor_versions,
 )
 
 
@@ -238,3 +239,15 @@ def test_versions_bun_lock_reads_nested_scoped_install_path(tmp_path: Path) -> N
         "  },\n}\n"
     )
     assert versions_bun_lock(lock) == {"@tybys/wasm-util@0.10.4"}
+
+
+def test_yarn_lock_descriptor_versions_keys_each_block_by_first_descriptor() -> None:
+    text = (
+        "__metadata:\n  version: 6\n\n"
+        '"@babel/core@npm:^7.0.0, @babel/core@npm:^7.1.0":\n  version: 7.23.0\n\n'
+        'foo@^1.0.0:\n  version "1.2.3"\n'
+    )
+    assert yarn_lock_descriptor_versions(text) == {
+        "@babel/core@npm:^7.0.0": "7.23.0",
+        "foo@^1.0.0": "1.2.3",
+    }
