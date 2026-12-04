@@ -267,8 +267,8 @@ def test_apply_ruff_runs_the_ruff_the_project_locks(
         assert py_rem.apply_ruff(ws, {})[0] is True
 
     assert [c.args[0] for c in r.call_args_list] == [
-        ["uv", "run", "--frozen", "ruff", "check", "--fix", "."],
-        ["uv", "run", "--frozen", "ruff", "format", "."],
+        ["uv", "tool", "run", "ruff@0.17.6", "check", "--fix", "."],
+        ["uv", "tool", "run", "ruff@0.17.6", "format", "."],
     ]
 
 

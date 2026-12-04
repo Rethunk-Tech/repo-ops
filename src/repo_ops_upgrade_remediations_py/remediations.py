@@ -14,8 +14,8 @@ ruff_fix
 
 from __future__ import annotations
 
-import re
 import shutil
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -45,10 +45,11 @@ def _has_ruff_config(path: Path) -> bool:
 
 
 def _ruff_argv(ws: Workspace) -> list[str] | None:
-    """The ruff this project locks (its venv, else ``uv run``), else the one on PATH, else None.
+    """The ruff this project locks (its venv, else ``uv tool run``), else the one on PATH, else None.
 
     A bump that moves ruff changes formatting, so the hook must run the version
-    the bump just locked, not whatever the host has.
+    the bump just locked, not whatever the host has. ``uv run`` would fall back
+    to the host's ruff when the lock keeps ruff outside the default groups.
     """
     venv_ruff = ws.path / ".venv" / "bin" / "ruff"
     if venv_ruff.is_file():
@@ -56,10 +57,12 @@ def _ruff_argv(ws: Workspace) -> list[str] | None:
     lock = ws.path / "uv.lock"
     if shutil.which("uv") and lock.is_file():
         try:
-            if re.search(r'^name = "ruff"$', lock.read_text(encoding="utf-8"), re.M):
-                return ["uv", "run", "--frozen", "ruff"]
-        except OSError:
-            pass
+            packages = tomllib.loads(lock.read_text(encoding="utf-8")).get("package", [])
+        except (OSError, tomllib.TOMLDecodeError):
+            packages = []
+        for pkg in packages:
+            if pkg.get("name") == "ruff" and pkg.get("version"):
+                return ["uv", "tool", "run", f"ruff@{pkg['version']}"]
     return ["ruff"] if shutil.which("ruff") else None
 
 
