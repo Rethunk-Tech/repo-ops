@@ -300,7 +300,7 @@ def test_isolated_config_is_removed_at_exit(tmp_path: Path, monkeypatch) -> None
     monkeypatch.setattr(process, "_SCRUBBED_OVER", [])
     scratch = tmp_path / "env"
     process.isolate_user_config(scratch)
-    ((func, *args), _), = hooks
+    (((func, *args), _),) = hooks
     func(*args, ignore_errors=True)
     assert not scratch.exists()
 

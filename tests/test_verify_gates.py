@@ -116,7 +116,9 @@ class TestGoVerifyGates:
         ws = make_workspace(tmp_path, manager="go", ecosystem="go", label="demo")
         with patch("repo_ops_upgrade.verify.run", side_effect=fake_run):
             assert verify_workspace(ws) is None
-        gate_kw = [k for c, k in zip(fake_run.calls, fake_run.kwargs) if c[0] == "gate"]
+        gate_kw = [
+            k for c, k in zip(fake_run.calls, fake_run.kwargs, strict=True) if c[0] == "gate"
+        ]
         assert len(gate_kw) == 3
         assert all(k["scrub_auth"] is True for k in gate_kw)
 

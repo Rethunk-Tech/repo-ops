@@ -114,7 +114,7 @@ class TestVerifyScriptFromConfig:
         ws = make_workspace(tmp_path, manager="npm", ecosystem="node", label="demo")
         with patch("repo_ops_upgrade.verify.run", side_effect=fake_run):
             assert verify_node(ws) is None
-        (kw,) = [k for c, k in zip(fake_run.calls, fake_run.kwargs) if "probe" in c]
+        (kw,) = [k for c, k in zip(fake_run.calls, fake_run.kwargs, strict=True) if "probe" in c]
         assert kw["scrub_auth"] is True
         assert kw["network"] is False
 
