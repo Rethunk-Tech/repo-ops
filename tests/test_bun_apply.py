@@ -354,7 +354,7 @@ def test_apply_bun_moves_stale_private_peer_pin_and_refreshes_lockfile(tmp_path:
     )
     calls: list[tuple[list[str], Path]] = []
 
-    def fake_run(cmd, cwd, timeout=600, env=None):
+    def fake_run(cmd, cwd, timeout=600, env=None, stdin=None):
         calls.append((list(cmd), cwd))
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
