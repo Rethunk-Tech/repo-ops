@@ -13,7 +13,7 @@ from ruamel.yaml.error import YAMLError
 
 from repo_ops_core.filesystem import guarded_write, is_under_root, read_json_file
 from repo_ops_core.git import git_repo_for
-from repo_ops_core.version_utils import normalize_version
+from repo_ops_core.version_utils import normalize_version, semver_tuple
 from repo_ops_lockfiles.constants import (
     DENO_LOCKFILES,
     GO_LOCKFILES,
@@ -22,6 +22,7 @@ from repo_ops_lockfiles.constants import (
     RUST_LOCKFILES,
     manifest_names_for_manager,
 )
+from repo_ops_lockfiles.parsers import split_name_version
 from repo_ops_models import Change
 
 # Coarse Change entries for lockfiles that lack structured per-package diffs.
@@ -187,21 +188,31 @@ def _parse_yarn_lock_versions(text: str) -> dict[str, str]:
     return out
 
 
+def _versions_by_name(text: str) -> dict[str, set[str]]:
+    by_name: dict[str, set[str]] = {}
+    for descriptor, version in _parse_yarn_lock_versions(text).items():
+        by_name.setdefault(split_name_version(descriptor)[0], set()).add(version)
+    return by_name
+
+
 def _diff_lock_text(before: str, after: str) -> list[Change]:
+    """One row per package whose locked versions changed, sorted by name.
+
+    Yarn merges blocks when it dedupes, so a block vanishing is a removal only
+    when no block of that package survives.
+    """
+    b_map = _versions_by_name(before)
+    a_map = _versions_by_name(after)
     changes: list[Change] = []
-    b_map = _parse_yarn_lock_versions(before)
-    a_map = _parse_yarn_lock_versions(after)
-    for hdr in set(a_map) | set(b_map):
-        b_ver = b_map.get(hdr)
-        a_ver = a_map.get(hdr)
-        if a_ver != b_ver:
-            # Derive package name from the range header
-            if hdr.startswith("@"):
-                at2 = hdr.find("@", 1)
-                name = hdr[:at2] if at2 != -1 else hdr
-            else:
-                name = hdr.split("@")[0]
-            changes.append(Change(name, b_ver or "?", a_ver or "removed"))
+    for name in sorted(set(a_map) | set(b_map)):
+        b_vers = b_map.get(name, set())
+        a_vers = a_map.get(name, set())
+        gone = sorted(b_vers - a_vers, key=semver_tuple)
+        new = sorted(a_vers - b_vers, key=semver_tuple)
+        if not a_vers:
+            changes.append(Change(name, gone[0], "removed"))
+        elif new:
+            changes.append(Change(name, gone[0] if gone else "?", new[-1]))
     return changes[:50]
 
 

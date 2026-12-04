@@ -177,3 +177,18 @@ def test_structured_lockfiles_name_the_packages_that_moved(tmp_path: Path) -> No
     assert moves("package-lock.json", npm_before, npm_after, "npm") == [
         ("semver", "6.0.0", "7.8.6")
     ]
+
+
+def test_diff_lock_text_deduped_block_is_a_move_not_a_removal() -> None:
+    before = 'foo@^1.0.0:\n  version "1.0.0"\n\nfoo@^1.2.0:\n  version "1.2.0"\n'
+    after = 'foo@^1.0.0, foo@^1.2.0:\n  version "1.3.0"\n'
+    assert [(c.name, c.from_ver, c.to) for c in _diff_lock_text(before, after)] == [
+        ("foo", "1.0.0", "1.3.0")
+    ]
+
+
+def test_diff_lock_text_cap_keeps_the_first_fifty_names_sorted() -> None:
+    names = [f"pkg{i:03d}" for i in range(60)]
+    before = "".join(f'{n}@^1.0.0:\n  version "1.0.0"\n\n' for n in reversed(names))
+    after = "".join(f'{n}@^1.0.0:\n  version "1.0.1"\n\n' for n in reversed(names))
+    assert [c.name for c in _diff_lock_text(before, after)] == names[:50]
