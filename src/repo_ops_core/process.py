@@ -111,6 +111,7 @@ def isolate_user_config(scratch: Path) -> None:
     # The seeded copies carry the operator's registry tokens and credential helpers.
     scratch.mkdir(parents=True, exist_ok=True)
     scratch.chmod(0o700)
+    atexit.register(shutil.rmtree, scratch, ignore_errors=True)
     env = {"CARGO_INSTALL_ROOT": str(scratch / "cargo")}
     home = Path.home()
     xdg = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")

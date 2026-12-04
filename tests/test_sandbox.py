@@ -289,3 +289,38 @@ def test_scrubbed_run_drops_secret_env(tmp_path: Path, monkeypatch) -> None:
 def test_memory_scope_leaves_dollar_arguments_literal(tmp_path: Path) -> None:
     proc = run(["printf", "%s", "a-${HOME}-b"], cwd=tmp_path)
     assert proc.stdout == "a-${HOME}-b"
+
+
+def test_isolated_config_is_removed_at_exit(tmp_path: Path, monkeypatch) -> None:
+    hooks: list[tuple] = []
+    monkeypatch.setattr(process.atexit, "register", lambda *a, **k: hooks.append((a, k)))
+    monkeypatch.setattr(process, "_ISOLATED_ENV", {})
+    monkeypatch.setattr(process, "_SCRUBBED_ENV", {})
+    monkeypatch.setattr(process, "_AUTH_COPIES", [])
+    monkeypatch.setattr(process, "_SCRUBBED_OVER", [])
+    scratch = tmp_path / "env"
+    process.isolate_user_config(scratch)
+    ((func, *args), _), = hooks
+    func(*args, ignore_errors=True)
+    assert not scratch.exists()
+
+
+def test_scrubbed_run_cannot_read_this_runs_auth_copy_or_write_usr(
+    tmp_path: Path, monkeypatch
+) -> None:
+    npmrc = tmp_path / "npmrc-src"
+    npmrc.write_text("//registry/:_authToken=secret\n")
+    monkeypatch.setenv("NPM_CONFIG_USERCONFIG", str(npmrc))
+    for name in ("_ISOLATED_ENV", "_SCRUBBED_ENV", "_AUTH_COPIES", "_SCRUBBED_OVER"):
+        monkeypatch.setattr(process, name, type(getattr(process, name))())
+    home = Path(tempfile.mkdtemp(dir="/var/tmp"))
+    monkeypatch.setenv("HOME", str(home))
+    process.isolate_user_config(home / "env")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    copy = home / "env" / "npmrc"
+    assert "secret" in copy.read_text()
+    proc = run(["sh", "-c", f'cat "{copy}"; touch /usr/x 2>&1'], cwd=repo, scrub_auth=True)
+    shutil.rmtree(home)
+    assert "secret" not in proc.stdout
+    assert "Read-only file system" in proc.stdout

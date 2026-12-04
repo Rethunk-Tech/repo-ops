@@ -192,6 +192,13 @@ def _prune_runs(runs: Path) -> None:
     except OSError:
         return
     now = time.time()
+    for run in dirs:
+        # Seeded configs carry credentials a later sandbox could read under $HOME.
+        try:
+            if now - run.stat().st_mtime >= _RUNS_GRACE_S:
+                shutil.rmtree(run / "env", ignore_errors=True)
+        except OSError:
+            continue
     excess = dirs[: max(0, len(dirs) - _RUNS_KEPT)]
     for old in excess:
         try:
