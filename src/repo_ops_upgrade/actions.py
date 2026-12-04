@@ -1082,23 +1082,33 @@ _LOCAL_USES_RE = re.compile(r"""\buses:\s*['"]?(\./[^\s'"#]+)""")
 
 
 def _local_uses_bytes(wf_bytes: bytes, repo: Path) -> bytes:
-    """Bytes of each local action.yml and reusable workflow *wf_bytes* references, which actionlint reads."""
+    """Bytes of each local action.yml and reusable workflow *wf_bytes* references, which actionlint reads.
+
+    Follows ``uses: ./`` references inside those files too, so a composite that calls another
+    local action keys on the inner one.
+    """
     out = b""
-    text = wf_bytes.decode("utf-8", errors="replace")
-    for ref in sorted(set(_LOCAL_USES_RE.findall(text))):
-        target = (repo / ref).resolve()
-        files = (
-            [target]
-            if target.suffix in (".yml", ".yaml")
-            else [target / "action.yml", target / "action.yaml"]
-        )
-        for f in files:
-            if not is_under_root(repo, f):
-                continue
-            try:
-                out += ref.encode() + b"\x00" + f.read_bytes() + b"\x00"
-            except OSError:
-                continue
+    seen: set[str] = set()
+    pending = [wf_bytes]
+    while pending:
+        text = pending.pop().decode("utf-8", errors="replace")
+        for ref in sorted(set(_LOCAL_USES_RE.findall(text)) - seen):
+            seen.add(ref)
+            target = (repo / ref).resolve()
+            files = (
+                [target]
+                if target.suffix in (".yml", ".yaml")
+                else [target / "action.yml", target / "action.yaml"]
+            )
+            for f in files:
+                if not is_under_root(repo, f):
+                    continue
+                try:
+                    data = f.read_bytes()
+                except OSError:
+                    continue
+                out += ref.encode() + b"\x00" + data + b"\x00"
+                pending.append(data)
     return out
 
 
