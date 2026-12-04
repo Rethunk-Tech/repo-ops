@@ -365,6 +365,25 @@ def test_repo_actionlint_config_change_is_cache_miss(tmp_path: Path) -> None:
             assert _run_actionlint(wf, tmp_path, lint_cache=lint_cache) is None
 
 
+def test_local_action_change_is_cache_miss(tmp_path: Path) -> None:
+    """Editing a local action.yml must not keep serving the verdict made against the old one."""
+    wf = _wf(tmp_path)
+    wf.write_text(wf.read_text() + "      - uses: ./.github/actions/foo\n")
+    action = tmp_path / ".github" / "actions" / "foo"
+    action.mkdir(parents=True)
+    (action / "action.yml").write_text("name: foo\ninputs:\n  name: {}\n")
+    lint_cache: dict = {}
+    with (
+        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/actionlint"),
+        patch("repo_ops_upgrade.actions._get_actionlint_version", return_value="1.0.0"),
+    ):
+        with patch("repo_ops_upgrade.actions.run", side_effect=_actionlint_fail):
+            assert _run_actionlint(wf, tmp_path, lint_cache=lint_cache) is not None
+        (action / "action.yml").write_text("name: foo\ninputs:\n  title: {}\n")
+        with patch("repo_ops_upgrade.actions.run", side_effect=_actionlint_pass):
+            assert _run_actionlint(wf, tmp_path, lint_cache=lint_cache) is None
+
+
 def test_scan_actions_with_shared_cache_leaves_saving_to_the_caller(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

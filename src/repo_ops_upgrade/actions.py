@@ -1078,6 +1078,30 @@ def _enforce_version_ceilings(
     return replacements
 
 
+_LOCAL_USES_RE = re.compile(r"""\buses:\s*['"]?(\./[^\s'"#]+)""")
+
+
+def _local_uses_bytes(wf_bytes: bytes, repo: Path) -> bytes:
+    """Bytes of each local action.yml and reusable workflow *wf_bytes* references, which actionlint reads."""
+    out = b""
+    text = wf_bytes.decode("utf-8", errors="replace")
+    for ref in sorted(set(_LOCAL_USES_RE.findall(text))):
+        target = (repo / ref).resolve()
+        files = (
+            [target]
+            if target.suffix in (".yml", ".yaml")
+            else [target / "action.yml", target / "action.yaml"]
+        )
+        for f in files:
+            if not is_under_root(repo, f):
+                continue
+            try:
+                out += ref.encode() + b"\x00" + f.read_bytes() + b"\x00"
+            except OSError:
+                continue
+    return out
+
+
 def _run_actionlint(
     wf: Path,
     repo: Path,
@@ -1111,7 +1135,9 @@ def _run_actionlint(
 
     if use_cache and wf_bytes is not None:
         version = _get_actionlint_version()
-        cache_key = _lint_cache_key(wf_bytes, version, _actionlint_config_bytes(repo))
+        cache_key = _lint_cache_key(
+            wf_bytes, version, _actionlint_config_bytes(repo) + _local_uses_bytes(wf_bytes, repo)
+        )
         entry = lint_cache.get(cache_key) if lint_cache is not None else None
         if entry is not None:
             # Severity is derived anew so a classifier change applies to cached messages.
