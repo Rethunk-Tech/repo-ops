@@ -71,3 +71,11 @@ def test_check_and_apply_move_multi_part_suffix_tags(tmp_path: Path) -> None:
         "FROM python:3.15.0-slim-bookworm\n"
         "COPY --from=node:26-bookworm-slim /app /app\n"
     )
+
+
+_ALPINE_TAGS = ["3.20", "3.22.1", "3.23", "20260805", "20261128", "edge"]
+
+
+def test_resolve_latest_tag_ignores_date_snapshots() -> None:
+    assert _resolve_latest_tag("3.20", _ALPINE_TAGS) == "3.23"
+    assert _resolve_latest_tag("3.23", _ALPINE_TAGS) is None

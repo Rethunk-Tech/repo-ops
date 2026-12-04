@@ -979,6 +979,8 @@ def _resolve_latest_tag(
             continue
         if major is not None and tup[0] != major:
             continue
+        if _is_date_snapshot(tup):
+            continue
         candidates.append((tup, t))
 
     if not candidates:
@@ -1051,6 +1053,11 @@ def _target_within_hold(ws: Workspace, package: str, target_tag: str) -> bool:
     )
 
 
+def _is_date_snapshot(tup: tuple[int, ...]) -> bool:
+    """A one-part tag of 8+ digits is a date snapshot (alpine:20261128), not a release."""
+    return len(tup) == 1 and tup[0] >= 10_000_000
+
+
 def _resolve_hold_tag_target(current_tag: str, tags: list[str], rule: HoldRule) -> str | None:
     """Return the highest tag at or below *rule* (lower when *current_tag* is over it, higher when under), else None."""
     current_version = _tag_version_for_hold(current_tag)
@@ -1075,6 +1082,8 @@ def _resolve_hold_tag_target(current_tag: str, tags: list[str], rule: HoldRule) 
         if tag_version is None:
             continue
         tag_tup = semver_tuple(tag_version)
+        if _is_date_snapshot(tag_tup):
+            continue
         if version_satisfies_ceiling(tag_version, rule.max_version):
             candidates.append((tag_tup, tag))
 
