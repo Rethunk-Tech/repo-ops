@@ -278,6 +278,14 @@ def test_offline_run_trusts_the_lockfile_an_online_install_wrote(
     assert proc.stdout == want
 
 
+def test_scrubbed_run_drops_secret_env(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_x")
+    monkeypatch.setenv("SSH_AUTH_SOCK", "/run/agent")
+    script = 'printf "%s|%s" "${GITHUB_TOKEN-}" "${SSH_AUTH_SOCK-}"'
+    assert run(["sh", "-c", script], cwd=tmp_path).stdout == "ghp_x|/run/agent"
+    assert run(["sh", "-c", script], cwd=tmp_path, scrub_auth=True).stdout == "|"
+
+
 def test_memory_scope_leaves_dollar_arguments_literal(tmp_path: Path) -> None:
     proc = run(["printf", "%s", "a-${HOME}-b"], cwd=tmp_path)
     assert proc.stdout == "a-${HOME}-b"

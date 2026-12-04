@@ -601,6 +601,11 @@ def _tmp_parent_dirs(paths: list[str]) -> list[str]:
     return flags
 
 
+_SECRET_ENV = re.compile(
+    r"TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|CREDENTIAL|^(SSH_AUTH_SOCK|XAUTHORITY)$", re.I
+)
+
+
 def run(
     cmd: list[str],
     cwd: Path | str,
@@ -619,6 +624,8 @@ def run(
     merged = os.environ.copy()
     if env:
         merged.update(env)
+    if scrub_auth:
+        merged = {k: v for k, v in merged.items() if not _SECRET_ENV.search(k)}
     if cmd[:1] == ["git"]:
         merged["GIT_LITERAL_PATHSPECS"] = "1"
         argv = cmd
