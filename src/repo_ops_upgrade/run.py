@@ -754,6 +754,8 @@ def _run_upgrade_body(
     if args.eco_filter in (None, "actions"):
         actions.reset_failed_lookups()
         actions.load_tag_cache_into(run_tag_cache)
+        lint_cache_path = actions._actionlint_cache_path()
+        lint_cache = actions._load_lint_cache(lint_cache_path)
         actions._reset_canary_sweep()
         _tag_cache_lock = threading.Lock()
 
@@ -778,6 +780,7 @@ def _run_upgrade_body(
                     apply=apply_pins,
                     tag_cache=local_cache,
                     exclude_patterns=repo_exclude or None,
+                    lint_cache=lint_cache,
                 )
             except Exception as exc:
                 # Isolate: a non-WorkflowParseError (e.g. OSError writing a
@@ -832,6 +835,7 @@ def _run_upgrade_body(
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as _actions_pool:
             list(_actions_pool.map(_scan_one_bundle_actions, list(bundles.values())))
+        actions._save_lint_cache(lint_cache_path, lint_cache)
         actions.save_tag_cache_from(run_tag_cache)
 
     # Submodule tag advances (apply-only).

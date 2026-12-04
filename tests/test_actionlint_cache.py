@@ -363,3 +363,21 @@ def test_repo_actionlint_config_change_is_cache_miss(tmp_path: Path) -> None:
         (tmp_path / ".github" / "actionlint.yaml").write_text("self-hosted-runner:\n  labels: []\n")
         with patch("repo_ops_upgrade.actions.run", side_effect=_actionlint_pass):
             assert _run_actionlint(wf, tmp_path, lint_cache=lint_cache) is None
+
+
+def test_scan_actions_with_shared_cache_leaves_saving_to_the_caller(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a cache dict, scan_actions fills it and writes no file (run.py saves once)."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    _wf(tmp_path)
+    shared: dict = {}
+    with (
+        patch("repo_ops_upgrade.actions.shutil.which", side_effect=lambda n: f"/usr/bin/{n}"),
+        patch("repo_ops_upgrade.actions.run", side_effect=_actionlint_pass),
+        patch("repo_ops_upgrade.actions.action_tag_info", return_value=None),
+        patch("repo_ops_upgrade.actions._get_actionlint_version", return_value="1.0"),
+    ):
+        scan_actions(tmp_path, apply=False, lint_cache=shared)
+    assert len(shared) == 1
+    assert not (tmp_path / "cache" / "repo-ops" / "actionlint-cache.json").exists()

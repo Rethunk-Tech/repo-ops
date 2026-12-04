@@ -1159,6 +1159,7 @@ def scan_actions(
     *,
     tag_cache: dict[str, dict | None] | None = None,
     exclude_patterns: list[str] | None = None,
+    lint_cache: dict[str, dict] | None = None,
 ) -> tuple[list[ActionBump], int]:
     """Scan GitHub Actions workflow and composite-action files for bump recommendations.
 
@@ -1177,6 +1178,9 @@ def scan_actions(
         Repo-relative glob patterns (the repo's own ``.repo-ops.toml``
         ``exclude``) whose matching workflow/action files are neither scanned
         nor rewritten.
+    lint_cache:
+        Shared actionlint result cache; the caller loads and saves it. When
+        omitted, this call loads and saves the cache file itself.
     """
     if not shutil.which("actionlint"):
         print("WARN: actionlint not on PATH; skipping action validation", file=sys.stderr)
@@ -1193,9 +1197,9 @@ def scan_actions(
     # Allowed-actions policy rows: report-only, judged by gate.
     _policy = _gate_policy_findings(repo)
 
-    # Load the actionlint result cache once per run (skipped in "off" mode).
+    _own_lint_cache = lint_cache is None
     _lint_cache_path = _actionlint_cache_path()
-    _lint_cache = _load_lint_cache(_lint_cache_path)
+    _lint_cache = _load_lint_cache(_lint_cache_path) if lint_cache is None else lint_cache
 
     for wf, is_workflow in targets:
         rel = str(wf.relative_to(repo))
@@ -1577,7 +1581,7 @@ def scan_actions(
                 )
             )
 
-    # Persist the actionlint cache (atomic write; best-effort).
-    _save_lint_cache(_lint_cache_path, _lint_cache)
+    if _own_lint_cache:
+        _save_lint_cache(_lint_cache_path, _lint_cache)
 
     return bumps, len(targets)
