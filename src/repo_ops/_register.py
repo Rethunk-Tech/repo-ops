@@ -3,14 +3,6 @@
 from __future__ import annotations
 
 
-def register_precommit() -> None:
-    """Register the pre-commit rev-pin checker and applier with the upgrade registry."""
-    from repo_ops_upgrade import registry
-    from repo_ops_upgrade.precommit import apply_precommit, check_precommit
-
-    registry.register("precommit", check_precommit, apply_precommit)
-
-
 def register_all() -> None:
     # Imports stay function-local so `dependabot`, which never touches the
     # upgrade registry, does not pay for every ecosystem plugin's import.
@@ -22,7 +14,6 @@ def register_all() -> None:
     from repo_ops_js_yarn.yarn import apply_yarn, check_yarn_snapshot
     from repo_ops_nuget.nuget import apply_nuget, check_nuget
     from repo_ops_py.uv_lock import apply_uv_lock, check_uv_lock
-    from repo_ops_py_hatch.hatch import apply_hatch, check_hatch
     from repo_ops_py_pip_tools.pip_tools import apply_pip_tools, check_pip_tools
     from repo_ops_rust.rust import apply_rust, check_rust
     from repo_ops_upgrade import registry
@@ -36,10 +27,8 @@ def register_all() -> None:
         "rust": (check_rust, apply_rust),
         "uv": (check_uv_lock, apply_uv_lock),
         "pip-tools": (check_pip_tools, apply_pip_tools),
-        "hatch": (check_hatch, apply_hatch),
         "container": (check_container, apply_container),
         "nuget": (check_nuget, apply_nuget),
     }
     for name, (checker, applier) in plugins.items():
         registry.register(name, checker, applier)
-    register_precommit()

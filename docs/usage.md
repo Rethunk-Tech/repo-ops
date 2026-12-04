@@ -20,7 +20,7 @@ Each apply holds a lock in the checkout's git dir until it has committed; a repo
 
 `plan` reports what `apply` would do and writes nothing, except that Yarn checks run `corepack prepare` in a temporary copy. `apply` makes the changes, runs remediations, verifies each workspace, and commits.
 
-Shared flags: `root ...`, `--exclude PAT`, `--jobs N` (default `max(4, min(8, cpus/4))`), `-v` / `--verbose`, `--filter ECO` (`node|go|rust|py|deno|dotnet|container|precommit|actions|submodules`), `--manager MANAGER`. `apply` also takes `--no-commit`, `--no-verify` (which implies `--no-commit`), and `--retry-failed [RUN]`.
+Shared flags: `root ...`, `--exclude PAT`, `--jobs N` (default `max(4, min(8, cpus/4))`), `-v` / `--verbose`, `--filter ECO` (`node|go|rust|py|deno|dotnet|container|actions|submodules`), `--manager MANAGER`. `apply` also takes `--no-commit`, `--no-verify` (which implies `--no-commit`), and `--retry-failed [RUN]`.
 
 Every run writes `$XDG_STATE_HOME/repo-ops/runs/<utc>-<cmd>/log` and `report.json` (the newest 50 runs are kept) and prints both paths last. `apply` then prints one line per failed, skipped or held package (first error line only). The human report lists only repos with something to show; `report.json` has every row plus a `summary` block.
 
@@ -39,9 +39,8 @@ Every dependency moves to its newest release, across semver ranges and majors. E
 | go | every `go list -m -u` update via batched `go get path@version`, then `go mod tidy` |
 | rust | `cargo update`, plus Cargo.toml requirement bumps (including `[workspace.dependencies]`) |
 | nuget | literal `PackageReference`/`PackageVersion` pins in project, `.props` and `.targets` files and `global.json` `msbuild-sdks`, checked against nuget.org plus the feeds the projects and `NuGet.config` add; each bump is kept only when `dotnet restore` succeeds. `global.json` `sdk.version` moves to the newest SDK in the same feature band and major unless `rollForward` pins it |
-| uv, hatch | `uv lock --upgrade`; a hatch project without `uv.lock` gets one |
+| uv | `uv lock --upgrade` |
 | pip-tools | recompile `requirements.in`, rewriting its constraint when it blocks the newest release |
-| pre-commit | hook `rev` to the newest tag; SHA pins advance to the newest release's commit |
 | submodules | pointer to the newest semver tag; SHA-only heads advance within their tagged major |
 | containers | `FROM`, `COPY --from=` and `image:` tags to the newest, any `-suffix` parts (`24-bookworm-slim`) included; digest pins refresh for the same tag |
 | GitHub Actions | newest major; digest pins advance (comment updated), floating tags become SHA pins. A new `Rethunk-Tech/gh-actions` tag is applied to one repo until that repo's default-branch CI is green on a commit pinning it; later sweeps bump the rest |

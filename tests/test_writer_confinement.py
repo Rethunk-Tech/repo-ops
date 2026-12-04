@@ -26,10 +26,9 @@ from repo_ops_js_yarn import yarn
 from repo_ops_models import Change, Workspace
 from repo_ops_nuget import nuget
 from repo_ops_py import uv_lock
-from repo_ops_py_hatch import hatch
 from repo_ops_py_pip_tools import pip_tools
 from repo_ops_rust import rust
-from repo_ops_upgrade import precommit, soup, toolchains
+from repo_ops_upgrade import soup, toolchains
 
 _MANIFEST = "pyproject.toml"
 _BODY = '[project]\nname = "demo"\n'
@@ -42,7 +41,6 @@ def _workspace(root: Path, manager: str = "npm") -> Workspace:
         "rust": "rust",
         "nuget": "nuget",
         "container": "container",
-        "precommit": "precommit",
     }.get(manager, "python")
     return Workspace(path=root, git_repo=root, ecosystem=ecosystem, manager=manager, label="repo")
 
@@ -92,16 +90,6 @@ def _apply_pip_tools(ws: Workspace) -> None:
     compile_mock.assert_not_called()
 
 
-def _apply_hatch(ws: Workspace) -> None:
-    with (
-        patch.object(hatch.shutil, "which", return_value="/usr/bin/uv"),
-        patch.object(hatch, "run", _no_subprocess),
-        patch.object(hatch, "apply_uv_lock") as uv_mock,
-    ):
-        hatch.apply_hatch(ws)
-    uv_mock.assert_not_called()
-
-
 def _apply_uv(ws: Workspace) -> None:
     with patch.object(uv_lock, "run", _no_subprocess):
         uv_lock.apply_uv_lock(ws)
@@ -139,11 +127,6 @@ def _apply_yarn(ws: Workspace) -> None:
         yarn.apply_yarn(ws)
 
 
-def _apply_precommit(ws: Workspace) -> None:
-    with patch.object(precommit, "check_precommit", return_value=[]):
-        precommit.apply_precommit(ws)
-
-
 def _apply_soup(ws: Workspace) -> None:
     soup.sync_soup_versions(ws.git_repo, [Change("flask", "2.0", "3.0")])
 
@@ -158,13 +141,11 @@ _APPLIERS: dict[str, tuple[str, Callable[[Workspace], object]]] = {
     "nuget": ("app.csproj", _apply_nuget),
     "container": ("Dockerfile", _apply_container),
     "pip-tools": ("requirements.in", _apply_pip_tools),
-    "hatch": ("pyproject.toml", _apply_hatch),
     "uv": ("pyproject.toml", _apply_uv),
     "npm": ("package.json", _apply_npm),
     "bun": ("package.json", _apply_bun),
     "pnpm": ("package.json", _apply_pnpm),
     "yarn": ("package.json", _apply_yarn),
-    "precommit": (".pre-commit-config.yaml", _apply_precommit),
     "soup": ("SOUP.md", _apply_soup),
     "toolchains": ("go.mod", _apply_toolchains),
 }

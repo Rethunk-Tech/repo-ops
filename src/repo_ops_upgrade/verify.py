@@ -473,15 +473,7 @@ def verify_workspace(
         return _gate_verify(ws, timeout=timeout, source=source)
     if mgr in ("rust", "nuget"):
         return _gate_verify(ws, timeout=timeout, source=source)
-    if mgr in ("uv", "hatch"):
-        # Hatch without uv.lock: apply is a no-op unless migrate-to-uv-lock;
-        # cannot run uv sync --locked. Only the declared gates run.
-        if mgr == "hatch" and not (ws.path / "uv.lock").is_file():
-            logger.info(
-                "hatch verify: no uv.lock at %s; skipping uv sync --locked",
-                ws.path,
-            )
-            return _gate_verify(ws, timeout=timeout, source=source)
+    if mgr == "uv":
         if not shutil.which("uv"):
             return "uv not on PATH"
         # gate does not check that a lockfile is frozen-installable, so this
@@ -531,18 +523,6 @@ def verify_workspace(
         if proc.returncode != 0:
             return (proc.stderr or proc.stdout).strip() or "deno check failed"
         return _gate_verify(ws, timeout=timeout, source=source)
-    if mgr == "precommit":
-        if not shutil.which("pre-commit"):
-            return "pre-commit not on PATH"
-        proc = _timed_run(
-            ["pre-commit", "validate-config"],
-            ws.path,
-            timeout=timeout,
-            source=source,
-        )
-        if proc.returncode != 0:
-            return (proc.stderr or proc.stdout).strip() or "pre-commit validate-config failed"
-        return None
     if mgr == "container":
         from repo_ops_container.container import verify_container
 

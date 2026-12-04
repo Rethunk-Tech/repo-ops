@@ -24,7 +24,6 @@ from repo_ops_models import RepoBundle, Workspace, WorkspaceResult
 from repo_ops_nuget.nuget import is_nuget_root
 from repo_ops_py_uv.uv import uv_workspace_members
 from repo_ops_upgrade.actions import discover_workflow_files
-from repo_ops_upgrade.precommit import is_precommit_workspace
 
 # ---------- Cargo workspace helpers ----------
 
@@ -421,11 +420,6 @@ def discover_workspaces_in_root(
             return
         _register_workspace(mdir, "container", "container", record_skip=record_skip, found=found)
 
-    def consider_precommit(mdir: Path) -> None:
-        if not is_precommit_workspace(mdir):
-            return
-        _register_workspace(mdir, "precommit", "precommit", record_skip=record_skip, found=found)
-
     def consider_py(mdir: Path) -> None:
         pyp = mdir / "pyproject.toml"
         if not (
@@ -470,9 +464,7 @@ def discover_workspaces_in_root(
         elif pyp.exists():
             d = read_toml_file(pyp) or {}
             build = (d.get("build-system") or {}).get("build-backend", "")
-            if "hatch" in build or (d.get("tool") or {}).get("hatch"):
-                mgr = "hatch"
-            elif (d.get("tool") or {}).get("pdm") is not None:
+            if (d.get("tool") or {}).get("pdm") is not None:
                 # pyproject.toml with [tool.pdm] but no pdm.lock yet.
                 record_skip(
                     mdir,
@@ -543,7 +535,6 @@ def discover_workspaces_in_root(
         if is_nuget_root(names):
             consider_nuget(mdir)
         consider_container(mdir)
-        consider_precommit(mdir)
         # Mark every visited dir, not only ones that yielded a workspace, so a
         # nested repo's overlapping walk does not rescan skip-only dirs.
         seen_paths.add(key)

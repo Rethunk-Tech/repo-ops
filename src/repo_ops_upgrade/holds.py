@@ -1,6 +1,6 @@
 """Shared package version-ceiling ("hold") clamping helpers.
 
-Submodule tags and pre-commit hook revs are both matched against a hold
+Submodule tags are matched against a hold
 ceiling the same way: filter candidate tags to the current rev's v-prefix
 style, keep only those within the ceiling, and take the highest survivor.
 GitHub Actions pins use a different matching policy (always v-prefixed, no
@@ -35,7 +35,7 @@ def resolve_hold_tag_target(
 
     None when *current_rev* isn't semver-like, already satisfies the ceiling,
     or no candidate improves on it. *context* names the caller in log text
-    (e.g. ``"submodule"``, ``"pre-commit"``).
+    (e.g. ``"submodule"``).
     """
     if not _is_semver_tag(current_rev):
         return None

@@ -43,10 +43,8 @@ def test_ecosystem_checker_and_applier_registry_keys():
         "rust",
         "uv",
         "pip-tools",
-        "hatch",
         "container",
         "nuget",
-        "precommit",
     }
     assert expected == set(registry.CHECKERS.keys())
     assert set(registry.APPLIERS.keys()) == expected

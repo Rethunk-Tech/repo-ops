@@ -19,7 +19,6 @@ from unittest.mock import patch
 
 import pytest
 
-from repo_ops_models import Workspace
 from repo_ops_upgrade.verify import verify_node, verify_workspace
 
 # ---------------------------------------------------------------------------
@@ -512,108 +511,6 @@ class TestNodeVerifyWithoutGate:
 
 
 # ---------------------------------------------------------------------------
-# Python (hatch): nothing the pyproject declares is run without gate
-# ---------------------------------------------------------------------------
-
-_HATCH_PYPROJECTS = [
-    pytest.param(
-        '[project]\nname = "x"\n[project.scripts]\ncheck = "mypy src"\n', id="check_script"
-    ),
-    pytest.param(
-        '[project]\nname = "x"\n[project.scripts]\ntypecheck = "pyright"\n', id="typecheck_script"
-    ),
-    pytest.param('[tool.uv]\ndev-dependencies = ["mypy>=1.0"]\n', id="mypy_dev_deps"),
-    pytest.param(
-        '[project]\nname = "x"\n[project.scripts]\ntest = "pytest"\n'
-        '[tool.uv]\ndev-dependencies = ["mypy>=1.0"]\n',
-        id="test_script_over_mypy",
-    ),
-    pytest.param('[tool.hatch.envs.default]\ndependencies = ["mypy"]\n', id="hatch_env_deps_mypy"),
-    pytest.param(
-        '[tool.uv]\ndev-dependencies = ["pyrefly>=0.1"]\n'
-        '[tool.pyrefly]\nproject-excludes = ["tests/**", "scripts/**"]\n',
-        id="pyrefly_dev_deps_with_excludes",
-    ),
-    pytest.param(
-        '[tool.hatch.envs.default]\ndependencies = ["pyrefly"]\n', id="hatch_env_deps_pyrefly"
-    ),
-    pytest.param(
-        '[project]\nname = "x"\n[project.scripts]\ntest = "pytest"\n'
-        '[tool.uv]\ndev-dependencies = ["pyrefly>=0.1"]\n',
-        id="test_script_over_pyrefly",
-    ),
-    pytest.param(
-        '[tool.uv]\ndev-dependencies = ["mypy>=1.0", "pyrefly>=0.1"]\n', id="mypy_over_pyrefly"
-    ),
-    pytest.param('[tool.uv]\ndev-dependencies = ["pytest>=8"]\n', id="pytest_dev_deps"),
-]
-
-
-class TestHatchVerify:
-    def _hatch_ws(self, tmp_path: Path, make_workspace) -> Workspace:
-        return make_workspace(tmp_path, manager="hatch", ecosystem="python", label="demo")
-
-    @pytest.mark.parametrize("pyproject_content", _HATCH_PYPROJECTS)
-    def test_no_gate_is_an_error_whatever_the_pyproject_declares(
-        self, tmp_path: Path, make_workspace, pyproject_content: str, fake_run: Any
-    ) -> None:
-        (tmp_path / "pyproject.toml").write_text(pyproject_content, encoding="utf-8")
-
-        ws = self._hatch_ws(tmp_path, make_workspace)
-        with (
-            patch("repo_ops_upgrade.verify.shutil.which", side_effect=_no_gate),
-            patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
-        ):
-            result = verify_workspace(ws)
-
-        assert result is not None
-        assert "gate not on PATH" in result
-        assert fake_run.calls == []
-
-    def test_gate_detecting_nothing_is_an_error(self, tmp_path: Path, make_workspace) -> None:
-        (tmp_path / "pyproject.toml").write_text(_PYPROJECT_CHECK_SCRIPT, encoding="utf-8")
-        calls: list[list[str]] = []
-
-        ws = self._hatch_ws(tmp_path, make_workspace)
-        with (
-            patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
-            patch("repo_ops_upgrade.verify.run", side_effect=_gate_aware_run(calls, _gate_json())),
-        ):
-            result = verify_workspace(ws)
-
-        assert result is not None
-        assert "gate detects no gate" in result
-        assert calls == [["gate", "--json"]]
-
-    def test_check_script_is_not_the_verdict(self, tmp_path: Path, make_workspace) -> None:
-        """A failing gate surfaces its own output, not a guessed ``check`` script's."""
-        (tmp_path / "pyproject.toml").write_text(_PYPROJECT_CHECK_SCRIPT, encoding="utf-8")
-
-        ws = self._hatch_ws(tmp_path, make_workspace)
-        with (
-            patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
-            patch("repo_ops_upgrade.verify.run", side_effect=_gate_failing_run("type error found")),
-        ):
-            result = verify_workspace(ws)
-
-        assert result == "type error found"
-
-    def test_pytest_failure_comes_from_gate(self, tmp_path: Path, make_workspace) -> None:
-        (tmp_path / "pyproject.toml").write_text(
-            '[tool.uv]\ndev-dependencies = ["pytest>=8"]\n', encoding="utf-8"
-        )
-
-        ws = self._hatch_ws(tmp_path, make_workspace)
-        with (
-            patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
-            patch("repo_ops_upgrade.verify.run", side_effect=_gate_failing_run("1 failed")),
-        ):
-            result = verify_workspace(ws)
-
-        assert result is not None
-        assert "1 failed" in result
-
-
 # ---------------------------------------------------------------------------
 # gate CLI delegation
 # ---------------------------------------------------------------------------
@@ -1038,7 +935,7 @@ def test_verify_env_links_no_systemd_socket(
 
 
 def test_gate_runs_offline_unless_the_profile_opts_in(tmp_path: Path, make_workspace) -> None:
-    ws = make_workspace(tmp_path, manager="hatch", ecosystem="py", label="demo")
+    ws = make_workspace(tmp_path, manager="nuget", ecosystem="dotnet", label="demo")
     seen: list[bool] = []
 
     def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
@@ -1058,7 +955,7 @@ def test_gate_runs_offline_unless_the_profile_opts_in(tmp_path: Path, make_works
 
 
 def test_vuln_scan_is_the_only_gate_pass_with_network(tmp_path: Path, make_workspace) -> None:
-    ws = make_workspace(tmp_path, manager="hatch", ecosystem="py", label="demo")
+    ws = make_workspace(tmp_path, manager="rust", ecosystem="rust", label="demo")
     runs: list[tuple[list[str], bool]] = []
 
     def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
@@ -1079,7 +976,7 @@ def test_a_gate_that_needs_the_vuln_scan_runs_in_its_online_pass(
     tmp_path: Path, make_workspace
 ) -> None:
     """gate runs a gate's ``needs`` too, so a gate needing ``vuln`` would run the scan offline."""
-    ws = make_workspace(tmp_path, manager="hatch", ecosystem="py", label="demo")
+    ws = make_workspace(tmp_path, manager="rust", ecosystem="rust", label="demo")
     runs: list[tuple[list[str], bool]] = []
     listing = json.dumps(
         {
@@ -1107,7 +1004,7 @@ def test_a_gate_that_needs_the_vuln_scan_runs_in_its_online_pass(
 
 
 def test_online_gates_join_the_vuln_scan_in_the_online_pass(tmp_path: Path, make_workspace) -> None:
-    ws = make_workspace(tmp_path, manager="hatch", ecosystem="py", label="demo")
+    ws = make_workspace(tmp_path, manager="rust", ecosystem="rust", label="demo")
     (tmp_path / ".repo-ops.toml").write_text('[verify]\nonline_gates = ["publish:jsr", "ghost"]\n')
     runs: list[tuple[list[str], bool]] = []
     listing = json.dumps(

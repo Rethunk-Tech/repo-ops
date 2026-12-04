@@ -229,7 +229,7 @@ def _dirty_submodule_paths(parent: Path, submodule_paths: list[str]) -> list[str
 # Submodule tag-advance detection (plan) and application (apply)
 # ---------------------------------------------------------------------------
 
-#: Prefix that marks non-actionable entries (mirrors precommit and container
+#: Prefix that marks non-actionable entries (mirrors the container
 #: ecosystems so the report layer can distinguish them uniformly).
 _REPORT_ONLY_PREFIX = "[report-only] "
 
@@ -249,7 +249,7 @@ class SubmoduleTagBump:
 
     ``latest_tag`` is either a concrete semver tag (actionable) or a
     ``[report-only] …`` message (informational) — the same convention used by
-    the precommit and container ecosystems.
+    the container ecosystem.
     """
 
     path: str  # relative path from parent repo
@@ -558,7 +558,7 @@ def apply_submodule_tag_advances(
     submodule cannot abort advances for the rest.
 
     Returns the full list of bumps from ``check_submodule_tag_advances``
-    (both applied and report-only), mirroring the precommit/container pattern
+    (both applied and report-only), mirroring the container pattern
     so the caller can report all findings in one pass.
     """
     bumps = check_submodule_tag_advances(links)

@@ -1,6 +1,6 @@
 """Shared git-ls-remote tag resolution — matching, fetching, and SHA-refresh.
 
-Submodule tags and pre-commit hook revs both resolve upstream semver tags
+Submodule tags resolve upstream semver tags
 the same way: fetch via ``git ls-remote``, filter to the current rev's
 v-prefix style, and take the highest survivor above the current version.
 """
@@ -55,7 +55,7 @@ def fetch_tag_refs(url: str, *, timeout: int) -> list[tuple[str, str]] | None:
     """Return ``(commit_sha, tag)`` pairs for *url* via ``git ls-remote --tags --refs``.
 
     Restricts ``GIT_ALLOW_PROTOCOL`` to https/ssh — *url* comes from
-    repo-owned config (``.gitmodules`` / ``.pre-commit-config.yaml``) that
+    repo-owned config (``.gitmodules``) that
     could point anywhere. Returns None on any error so callers degrade to
     report-only rather than raising.
     """
@@ -118,7 +118,7 @@ def resolve_sha_refresh(
     The tags attached to the pinned commit establish the version intent.
     Returns ``(latest_sha, current_tag, latest_tag)``, or None when no tag
     matches *current_sha* or no candidate advances past it. *context* names
-    the caller in log text (e.g. ``"submodule"``, ``"pre-commit"``).
+    the caller in log text (e.g. ``"submodule"``).
     """
     normalized = current_sha.lower()
     matching: list[tuple[tuple[int, ...], str, str]] = []

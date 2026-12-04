@@ -29,7 +29,6 @@ ECO_FILTER_CHOICES = (
     "deno",
     "dotnet",
     "container",
-    "precommit",
     "actions",
     "submodules",
 )
@@ -44,7 +43,6 @@ MANAGER_FILTER_CHOICES = (
     "uv",
     "poetry",
     "pip-tools",
-    "hatch",
     "pdm",
     "pipenv",
     "deno",

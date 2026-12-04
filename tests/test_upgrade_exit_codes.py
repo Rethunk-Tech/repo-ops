@@ -183,7 +183,7 @@ def test_apply_snapshots_repo_dirty_state_once_per_bundle(tmp_path: Path, init_g
     skipped outright, even though the repo was clean at run-start.
     """
     _npm_workspace(tmp_path, init_git_repo=init_git_repo)
-    (tmp_path / ".pre-commit-config.yaml").write_text("repos: []\n", encoding="utf-8")
+    (tmp_path / "Dockerfile").write_text("FROM alpine:3\n", encoding="utf-8")
     register_all()
 
     calls: list[dict] = []
@@ -203,7 +203,7 @@ def test_apply_snapshots_repo_dirty_state_once_per_bundle(tmp_path: Path, init_g
         rc = main_apply([str(tmp_path)])
 
     assert rc == 0
-    assert len(calls) == 2  # npm root workspace + precommit workspace
+    assert len(calls) == 2  # npm root workspace + container workspace
     # One live dirty check per repo bundle, not one per workspace.
     assert mock_dirty.call_count == 1
     # Both sibling workspaces receive the same snapshotted value.

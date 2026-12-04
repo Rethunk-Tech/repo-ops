@@ -1,6 +1,6 @@
 """Python ecosystem wiring for package version-ceiling ("hold") rules.
 
-Covers uv/hatch (repo_ops_py.uv_lock) and pip-tools —
+Covers uv (repo_ops_py.uv_lock) and pip-tools —
 none of these managers has a per-package targeted install, so (except
 pip-tools, which prevents the crossing via an ephemeral pip constraints
 file passed to compile) each apply's clamp-down is the only enforcement
@@ -26,7 +26,7 @@ def _held_rule(package: str, **overrides) -> HoldRule:
 
 
 # ---------------------------------------------------------------------------
-# uv / hatch (repo_ops_py.uv_lock)
+# uv (repo_ops_py.uv_lock)
 # ---------------------------------------------------------------------------
 
 

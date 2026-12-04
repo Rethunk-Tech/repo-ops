@@ -1,5 +1,5 @@
 """Upgrade-engine coverage for verify gates for
-pdm/pipenv/hatch/deno/precommit, filter_workspaces, apply-fail remediations skip,
+pdm/pipenv/deno, filter_workspaces, apply-fail remediations skip,
 missing applier, worker-crash reconciliation helpers, exclude filtering, and
 children-first level scheduling seams exercised via focused unit tests.
 """
@@ -57,33 +57,6 @@ class TestVerifyExtraManagers:
             ["gate", "--json", "record"],
         ]
 
-    def test_hatch_without_uv_lock_skips_sync_locked(
-        self, tmp_path: Path, make_workspace, fake_run: Any, gate_on_path: None
-    ) -> None:
-        (tmp_path / "pyproject.toml").write_text(
-            '[project]\nname = "demo"\nversion = "0.1.0"\n',
-            encoding="utf-8",
-        )
-
-        ws = make_workspace(tmp_path, manager="hatch", ecosystem=None, label="demo")
-        with patch("repo_ops_upgrade.verify.run", side_effect=fake_run):
-            assert verify_workspace(ws) is None
-        assert not any(c[:3] == ["uv", "sync", "--locked"] for c in fake_run.calls)
-
-    def test_hatch_with_uv_lock_runs_sync_locked(
-        self, tmp_path: Path, make_workspace, fake_run: Any, gate_on_path: None
-    ) -> None:
-        (tmp_path / "pyproject.toml").write_text(
-            '[project]\nname = "demo"\nversion = "0.1.0"\n',
-            encoding="utf-8",
-        )
-        (tmp_path / "uv.lock").write_text("version = 1\n", encoding="utf-8")
-
-        ws = make_workspace(tmp_path, manager="hatch", ecosystem=None, label="demo")
-        with patch("repo_ops_upgrade.verify.run", side_effect=fake_run):
-            assert verify_workspace(ws) is None
-        assert fake_run.calls[0] == ["uv", "sync", "--locked"]
-
     def test_deno_with_lock_runs_install_frozen(
         self, tmp_path: Path, make_workspace, fake_run: Any
     ) -> None:
@@ -97,19 +70,6 @@ class TestVerifyExtraManagers:
             assert verify_workspace(ws) is None
         assert fake_run.calls[0] == ["deno", "install", "--frozen"]
         assert fake_run.calls[-2] == ["gate", "--timeout", "0", "--force"]
-
-    def test_precommit_validate_config(self, tmp_path: Path, make_workspace, fake_run: Any) -> None:
-
-        ws = make_workspace(tmp_path, manager="precommit", ecosystem="precommit", label="demo")
-        with (
-            patch(
-                "repo_ops_upgrade.verify.shutil.which",
-                return_value="/usr/bin/pre-commit",
-            ),
-            patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
-        ):
-            assert verify_workspace(ws) is None
-        assert fake_run.calls == [["pre-commit", "validate-config"]]
 
     def test_pdm_missing_binary_fails(self, tmp_path: Path, make_workspace) -> None:
         ws = make_workspace(tmp_path, manager="pdm", ecosystem=None, label="demo")

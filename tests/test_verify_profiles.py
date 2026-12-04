@@ -323,7 +323,7 @@ def test_verify_timeout_names_repo_ops_toml_source(
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     (tmp_path / ".repo-ops.toml").write_text("[verify]\ntimeout = 1\n", encoding="utf-8")
-    ws = make_workspace(tmp_path, manager="hatch", ecosystem="py", label="demo")
+    ws = make_workspace(tmp_path, manager="nuget", ecosystem="dotnet", label="demo")
     err = verify_workspace(ws)
     assert err is not None
     assert "timed out after 1s" in err
