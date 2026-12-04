@@ -483,6 +483,18 @@ def _memory_cap(root: Path) -> str:
     return value if isinstance(value, str) and value else _GATE_MEMORY_DEFAULT
 
 
+def _no_expand_flag() -> list[str]:
+    """``--expand-environment=no`` where systemd-run has it (254+), so ``${VAR}`` in an argument stays literal."""
+    try:
+        out = subprocess.run(
+            ["systemd-run", "--version"], capture_output=True, text=True, timeout=10, check=False
+        ).stdout
+        version = int(out.split()[1])
+    except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+        return []
+    return ["--expand-environment=no"] if version >= 254 else []
+
+
 def _memory_scope(root: Path) -> list[str]:
     """``systemd-run`` prefix that starts the sandbox in its own capped scope, from outside it.
 
@@ -500,6 +512,7 @@ def _memory_scope(root: Path) -> list[str]:
             "--user",
             "--scope",
             "--quiet",
+            *_no_expand_flag(),
             "-p",
             f"MemoryMax={cap}",
             "-p",

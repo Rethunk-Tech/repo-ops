@@ -276,3 +276,8 @@ def test_offline_run_trusts_the_lockfile_an_online_install_wrote(
     )
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout == want
+
+
+def test_memory_scope_leaves_dollar_arguments_literal(tmp_path: Path) -> None:
+    proc = run(["printf", "%s", "a-${HOME}-b"], cwd=tmp_path)
+    assert proc.stdout == "a-${HOME}-b"
