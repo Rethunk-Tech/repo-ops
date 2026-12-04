@@ -250,6 +250,27 @@ def test_tree_diff(tmp_path: Path, init_git_repo, mutate: str, expected: list[st
     assert tree_diff(tmp_path, before) == expected
 
 
+def test_collect_changes_sees_a_sub_directory_workspace(tmp_path: Path) -> None:
+    import subprocess
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub2").mkdir()
+    for f in ("go.sum", "sub/go.sum", "sub2/go.sum"):
+        (tmp_path / f).write_text("a\n")
+    git("init", "-q")
+    git("add", ".")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")
+    for f in ("go.sum", "sub/go.sum", "sub2/go.sum"):
+        (tmp_path / f).write_text("b\n")
+
+    ws = _ws(tmp_path / "sub", tmp_path)
+    changes = collect_changes_after_apply(ws)
+    assert [c.name for c in changes] == ["go.sum"]
+
+
 def test_pip_tools_revert_runs_no_install(tmp_path: Path) -> None:
     (tmp_path / ".venv").mkdir()
     ws = Workspace(

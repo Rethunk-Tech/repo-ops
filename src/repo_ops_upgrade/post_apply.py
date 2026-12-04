@@ -124,6 +124,8 @@ def collect_changes_after_apply(ws: Workspace) -> list[Change]:
         + list(DENO_LOCKFILES)
     )
     tracked = [*lock_names, *_POST_APPLY_MANIFESTS]
+    if rel_s != ".":
+        tracked = [f"{rel_s}/{name}" for name in tracked]
     lock_name_set = set(lock_names)
 
     proc = run(
@@ -135,7 +137,7 @@ def collect_changes_after_apply(ws: Workspace) -> list[Change]:
         changes: list[Change] = []
         for line in proc.stdout.splitlines():
             p = line.strip()
-            if rel_s != "." and not p.startswith(rel_s):
+            if rel_s != "." and not p.startswith(rel_s + "/"):
                 continue
             fname = Path(p).name
             if fname == "package.json":
