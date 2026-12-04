@@ -1133,3 +1133,28 @@ def test_online_gates_join_the_vuln_scan_in_the_online_pass(tmp_path: Path, make
 
     assert runs == [(["lint"], False), (["publish:jsr", "vuln", "docs"], True)]
     log.warning.assert_called_once()
+
+
+def test_timed_run_sweeps_stale_empty_runtime_dirs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_run: Any
+) -> None:
+    import os
+    import time
+
+    from repo_ops_upgrade import verify
+
+    base = tmp_path / "repo-ops" / "runtime"
+    old, young, full = base / "old", base / "young", base / "full"
+    for d in (old, young, full):
+        d.mkdir(parents=True)
+    (full / "f").write_text("x")
+    past = time.time() - 2 * 24 * 3600
+    for d in (old, full):
+        os.utime(d, (past, past))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    monkeypatch.setattr(verify, "_runtime_swept", False)
+    with patch("repo_ops_upgrade.verify.run", side_effect=fake_run):
+        verify._timed_run(["true"], tmp_path, timeout=5, source="t")
+    assert not old.exists()
+    assert young.exists()
+    assert full.exists()

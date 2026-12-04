@@ -42,6 +42,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -144,6 +145,25 @@ def _verify_env(env: dict[str, str] | None, runtime_dir: str) -> dict[str, str]:
     return merged
 
 
+_RUNTIME_STALE_S = 24 * 3600
+_runtime_swept = False
+
+
+def _sweep_stale_runtime_dirs(base: Path) -> None:
+    """Once per process, rmdir the empty runtime dirs a killed run left more than a day ago."""
+    global _runtime_swept
+    if _runtime_swept:
+        return
+    _runtime_swept = True
+    cutoff = time.time() - _RUNTIME_STALE_S
+    for entry in base.iterdir():
+        try:
+            if entry.stat().st_mtime < cutoff:
+                entry.rmdir()
+        except OSError:
+            continue
+
+
 def _timed_run(
     cmd: list[str],
     cwd: Path,
@@ -158,6 +178,7 @@ def _timed_run(
     cache = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
     base = Path(cache) / "repo-ops" / "runtime"
     base.mkdir(parents=True, exist_ok=True)
+    _sweep_stale_runtime_dirs(base)
     with tempfile.TemporaryDirectory(dir=base) as runtime_dir:
         try:
             return run(
