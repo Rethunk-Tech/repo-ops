@@ -181,6 +181,16 @@ def _isolate_git_config(_signing_gitconfig: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
 
 
+@pytest.fixture(autouse=True)
+def _fresh_process_facts() -> Iterator[None]:
+    """The sandbox asks gate, uv and systemd-run once per process; a test sets its own answers."""
+    from repo_ops_core import process
+
+    for fact in (process._gate_isolate_env, process._uv_tool_dir, process._no_expand_flag):
+        fact.cache_clear()
+    yield
+
+
 OWNED_ORGS = [
     "Rethunk-Tech",
     "Rethunk-AI",

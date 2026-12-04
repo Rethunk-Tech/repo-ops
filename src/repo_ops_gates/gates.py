@@ -10,7 +10,6 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -30,6 +29,7 @@ from repo_ops_core.git import repo_label
 from repo_ops_core.parallel import run_bounded_pool
 from repo_ops_core.process import isolate_user_config, run
 from repo_ops_core.tee import tee_stdout_stderr
+from repo_ops_upgrade.run import _default_jobs as default_jobs
 
 TIMEOUT_LIST = 60
 
@@ -325,7 +325,7 @@ def main_gates(argv: list[str] | None = None) -> int:
     roots = resolve_scan_roots(args.roots or None, parser)
     if args.jobs is None:
         # Each worker runs a whole project gate, same sizing as apply.
-        args.jobs = max(4, min(8, (os.cpu_count() or 4) // 4))
+        args.jobs = default_jobs()
     try:
         global_config = load_global_config()
         owned.owned_orgs()

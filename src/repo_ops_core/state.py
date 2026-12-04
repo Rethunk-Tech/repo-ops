@@ -31,13 +31,12 @@ from __future__ import annotations
 import atexit
 import json
 import logging
-import os
 import threading
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-from repo_ops_core.filesystem import write_json_atomic
+from repo_ops_core.filesystem import cache_dir, write_json_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -60,9 +59,7 @@ def _stamp_version(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def _state_path() -> Path:
-    xdg = os.environ.get("XDG_CACHE_HOME", "")
-    base = Path(xdg) if xdg else Path.home() / ".cache"
-    return base / "repo-ops" / "state.json"
+    return cache_dir() / "state.json"
 
 
 def _ensure_loaded() -> dict[str, Any]:

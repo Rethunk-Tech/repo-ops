@@ -8,6 +8,7 @@ import socket
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -352,3 +353,12 @@ def test_memory_scope_is_empty_for_memory_zero_even_with_a_user_manager(
 def test_scrub_drops_credential_lines_and_keeps_neighbours(name: str, line: str, keep: str) -> None:
     out = process._scrub_credentials(name, line + keep)
     assert out == keep
+
+
+def test_systemd_run_version_is_asked_once_per_process() -> None:
+
+    with patch.object(process.subprocess, "run") as fake:
+        fake.return_value.stdout = "systemd 257 (257.1)\n"
+        assert process._no_expand_flag() == ["--expand-environment=no"]
+        assert process._no_expand_flag() == ["--expand-environment=no"]
+    assert fake.call_count == 1

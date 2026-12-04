@@ -222,6 +222,22 @@ def _prune_runs(runs: Path) -> None:
         shutil.rmtree(old, ignore_errors=True)
 
 
+def xdg_base(var: str, default: str) -> Path:
+    """``$var`` when it is an absolute path (the XDG rule), else ``~/<default>``."""
+    value = os.environ.get(var, "")
+    return Path(value) if os.path.isabs(value) else Path.home() / default
+
+
+def cache_dir() -> Path:
+    """repo-ops' own directory under ``$XDG_CACHE_HOME``."""
+    return xdg_base("XDG_CACHE_HOME", ".cache") / "repo-ops"
+
+
+def state_dir() -> Path:
+    """repo-ops' own directory under ``$XDG_STATE_HOME``."""
+    return xdg_base("XDG_STATE_HOME", ".local/state") / "repo-ops"
+
+
 def new_run_dir(command: str) -> Path:
     """Create ``$XDG_STATE_HOME/repo-ops/runs/<utc>-<command>/`` and prune old runs.
 
@@ -230,8 +246,7 @@ def new_run_dir(command: str) -> Path:
     and never a run younger than ``_RUNS_GRACE_S``: a concurrent run's report is
     still waiting to be read.
     """
-    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
-    runs = state / "repo-ops" / "runs"
+    runs = state_dir() / "runs"
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
     # pid: concurrent runs can share a microsecond stamp.
     run_dir = runs / f"{stamp}-{os.getpid()}-{command}"

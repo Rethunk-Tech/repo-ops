@@ -52,6 +52,7 @@ from repo_ops_core.config import (
     load_repo_config,
 )
 from repo_ops_core.constants import GO_MODULE_MODE_ENV, TIMEOUT_VERIFY
+from repo_ops_core.filesystem import cache_dir
 from repo_ops_core.process import run
 from repo_ops_js.workspaces import pm_ignore_scripts_env, pm_run_prefix, with_ignore_scripts
 from repo_ops_models import OwnedEdit, Workspace
@@ -175,8 +176,7 @@ def _timed_run(
     scrub_auth: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     # Not under /tmp: gate may give each step a private /tmp, where a host path would not exist.
-    cache = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
-    base = Path(cache) / "repo-ops" / "runtime"
+    base = cache_dir() / "runtime"
     base.mkdir(parents=True, exist_ok=True)
     _sweep_stale_runtime_dirs(base)
     with tempfile.TemporaryDirectory(dir=base) as runtime_dir:

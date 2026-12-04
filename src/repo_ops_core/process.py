@@ -14,6 +14,8 @@ import sys
 import tomllib
 from pathlib import Path
 
+from repo_ops_core.filesystem import xdg_base
+
 VERBOSE = False
 
 LOG_LEVEL_NAMES = frozenset({"debug", "info", "warning", "error"})
@@ -179,6 +181,7 @@ _ENV_CACHE_VARS = (
 )
 
 
+@functools.cache
 def _gate_isolate_env() -> dict[str, str]:
     """The toolchain caches gate's --isolate keeps visible (`gate isolate-env`); without gate, the cache env vars already set."""
     data: object = {}
@@ -204,10 +207,7 @@ def _gate_isolate_env() -> dict[str, str]:
     home = Path(os.environ.get("HOME") or Path.home())
     fallback = {v: os.environ[v] for v in _ENV_CACHE_VARS if os.environ.get(v)}
     fallback.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(home / ".cache" / "ms-playwright"))
-    xdg_cache = os.environ.get("XDG_CACHE_HOME")
-    fallback.setdefault(
-        "UV_CACHE_DIR", str((Path(xdg_cache) if xdg_cache else home / ".cache") / "uv")
-    )
+    fallback.setdefault("UV_CACHE_DIR", str(xdg_base("XDG_CACHE_HOME", ".cache") / "uv"))
     return fallback
 
 
@@ -255,17 +255,6 @@ def _tool_cache_dirs(cwd: Path | None = None) -> list[str]:
         seen.add(resolved)
         found.append(resolved)
 
-    def tool_out(cmd: list[str], cwd: Path | None = None) -> str:
-        try:
-            proc = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=30, check=False, cwd=cwd
-            )
-        except OSError:
-            return ""
-        if proc.returncode != 0:
-            return ""
-        return proc.stdout
-
     gate_caches = _gate_isolate_env()
     for var, value in gate_caches.items():
         if var == "GOPATH":
@@ -286,13 +275,11 @@ def _tool_cache_dirs(cwd: Path | None = None) -> list[str]:
         add(os.environ.get("GATE_TMPDIR") or "/var/tmp")
         if os.environ.get("TMPDIR"):
             add(str(Path(os.environ["TMPDIR"]) / "gate"))
-        state = os.environ.get("XDG_STATE_HOME", "")
-        add(str((Path(state) if Path(state).is_absolute() else home / ".local" / "state") / "gate"))
-        cache = os.environ.get("XDG_CACHE_HOME", "")
-        add(str((Path(cache) if Path(cache).is_absolute() else home / ".cache") / "gate"))
+        add(str(xdg_base("XDG_STATE_HOME", ".local/state") / "gate"))
+        add(str(xdg_base("XDG_CACHE_HOME", ".cache") / "gate"))
     if shutil.which("uv"):
         # uvx stages its temp files in the tool dir.
-        add(os.environ.get("UV_TOOL_DIR") or tool_out(["uv", "tool", "dir"]))
+        add(os.environ.get("UV_TOOL_DIR") or _uv_tool_dir())
     store = _pnpm_store(cwd)
     if store is not None:
         # node_modules records the store; bind the `.pnpm-store` parent so version subdirs work.
@@ -484,6 +471,19 @@ def _memory_cap(root: Path) -> str:
     return value if isinstance(value, str) and value else _GATE_MEMORY_DEFAULT
 
 
+@functools.cache
+def _uv_tool_dir() -> str:
+    """``uv tool dir`` (fixed for the process), or '' when uv cannot say."""
+    try:
+        proc = subprocess.run(
+            ["uv", "tool", "dir"], capture_output=True, text=True, timeout=30, check=False
+        )
+    except OSError:
+        return ""
+    return proc.stdout if proc.returncode == 0 else ""
+
+
+@functools.cache
 def _no_expand_flag() -> list[str]:
     """``--expand-environment=no`` where systemd-run has it (254+), so ``${VAR}`` in an argument stays literal."""
     try:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import subprocess
 import sys
@@ -14,7 +13,7 @@ from urllib.parse import urlsplit
 
 from repo_ops_core.config import ConfigError, global_config_path, load_global_config
 from repo_ops_core.exclude import merge_exclude_patterns, repo_matches_exclude
-from repo_ops_core.filesystem import write_json_atomic
+from repo_ops_core.filesystem import cache_dir, write_json_atomic
 from repo_ops_core.git import run_git
 
 _SCP_RE = re.compile(r"^(?:[^@/\s]+@)?([^:/\s]+):(?!//)(.+)$")
@@ -76,8 +75,7 @@ def _github_slug(repo: Path) -> str:
 
 
 def _fork_cache() -> Path:
-    xdg = os.environ.get("XDG_CACHE_HOME", "")
-    return (Path(xdg) if xdg else Path.home() / ".cache") / "repo-ops" / "forks.json"
+    return cache_dir() / "forks.json"
 
 
 def gh_fork_lookup(slugs: set[str]) -> dict[str, bool]:

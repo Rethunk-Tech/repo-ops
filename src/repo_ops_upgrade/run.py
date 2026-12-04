@@ -32,7 +32,7 @@ from repo_ops_core.exclude import (
     merge_exclude_patterns,
     workspace_matches_exclude,
 )
-from repo_ops_core.filesystem import new_run_dir, write_json_atomic
+from repo_ops_core.filesystem import new_run_dir, state_dir, write_json_atomic
 from repo_ops_core.git import is_git_dirty, run_git
 from repo_ops_core.parallel import run_bounded_pool
 from repo_ops_core.process import isolate_user_config
@@ -249,8 +249,7 @@ def _cli_flag(args: object, name: str) -> bool:
 
 def _runs_root() -> Path:
     # Same layout as new_run_dir: $XDG_STATE_HOME/repo-ops/runs/<utc>-<cmd>/.
-    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
-    return state / "repo-ops" / "runs"
+    return state_dir() / "runs"
 
 
 def _retry_failed_run(value: str) -> str:

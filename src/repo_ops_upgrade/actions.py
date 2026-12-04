@@ -20,7 +20,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from repo_ops_core.exclude import workspace_matches_exclude
-from repo_ops_core.filesystem import is_under_root, write_json_atomic
+from repo_ops_core.filesystem import cache_dir, is_under_root, state_dir, write_json_atomic
 from repo_ops_core.git import github_owner_repo, github_remote
 from repo_ops_core.holds import HoldRule, resolve_package_hold, target_within_hold
 from repo_ops_core.process import run
@@ -49,8 +49,7 @@ _GITHUB_OWNER_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$"
 
 def _tag_cache_path() -> Path:
     """Return ``$XDG_CACHE_HOME/repo-ops/action-tags.json``."""
-    base = os.environ.get("XDG_CACHE_HOME")
-    return (Path(base) if base else Path.home() / ".cache") / "repo-ops" / "action-tags.json"
+    return cache_dir() / "action-tags.json"
 
 
 def _tag_from_disk(raw: dict) -> dict | None:
@@ -141,13 +140,9 @@ _GH_ACTIONS_REPO = "Rethunk-Tech/gh-actions"
 
 
 def _state_dir() -> Path:
-    # gate's rule (internal/result StateDir): GATE_STATE_DIR, then
-    # XDG_STATE_HOME, each only when absolute, else ~/.local/state.
-    for key in ("GATE_STATE_DIR", "XDG_STATE_HOME"):
-        base = os.environ.get(key, "")
-        if os.path.isabs(base):
-            return Path(base) / "repo-ops"
-    return Path.home() / ".local" / "state" / "repo-ops"
+    # gate's rule (internal/result StateDir): GATE_STATE_DIR when absolute, then XDG_STATE_HOME.
+    gate_state = os.environ.get("GATE_STATE_DIR", "")
+    return Path(gate_state) / "repo-ops" if os.path.isabs(gate_state) else state_dir()
 
 
 def _proven_tags_path() -> Path:
@@ -456,8 +451,7 @@ _LINT_CACHE_MAX_ENTRIES: int = 4096
 
 def _actionlint_cache_path() -> Path:
     """Return ``$XDG_CACHE_HOME/repo-ops/actionlint-cache.json``."""
-    base = os.environ.get("XDG_CACHE_HOME")
-    return (Path(base) if base else Path.home() / ".cache") / "repo-ops" / "actionlint-cache.json"
+    return cache_dir() / "actionlint-cache.json"
 
 
 def _load_lint_cache(path: Path) -> dict[str, dict]:
