@@ -110,6 +110,16 @@ class TestGoVerifyGates:
             _GATE_RECORD,
         ]
 
+    def test_gate_runs_are_scrubbed(
+        self, tmp_path: Path, make_workspace, fake_run: Any, gate_on_path: None
+    ) -> None:
+        ws = make_workspace(tmp_path, manager="go", ecosystem="go", label="demo")
+        with patch("repo_ops_upgrade.verify.run", side_effect=fake_run):
+            assert verify_workspace(ws) is None
+        gate_kw = [k for c, k in zip(fake_run.calls, fake_run.kwargs) if c[0] == "gate"]
+        assert len(gate_kw) == 3
+        assert all(k["scrub_auth"] is True for k in gate_kw)
+
     def test_go_mod_verify_failure_short_circuits(
         self, tmp_path: Path, make_workspace, gate_on_path: None
     ) -> None:
