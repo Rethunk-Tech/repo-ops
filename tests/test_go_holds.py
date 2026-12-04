@@ -258,3 +258,16 @@ def test_enforce_version_ceilings_raises_when_corrective_get_command_fails(
         pytest.raises(RuntimeError, match=r"hold.*network error"),
     ):
         _enforce_version_ceilings(ws)
+
+
+def test_no_hold_means_no_go_commands_for_the_ceiling_check(tmp_path) -> None:
+    from repo_ops_go.go import _requires_held_module_over_ceiling
+    from repo_ops_models import Workspace
+
+    ws = Workspace(path=tmp_path, ecosystem="go", manager="go", git_repo=tmp_path, label="mod")
+    with (
+        patch("repo_ops_core.holds._global_holds_cached", return_value=()),
+        patch("repo_ops_go.go.run") as fake_run,
+    ):
+        assert _requires_held_module_over_ceiling(ws, "example.com/dep", "v1.1.0") is False
+    fake_run.assert_not_called()

@@ -16,7 +16,7 @@ from repo_ops_core.constants import (
     TIMEOUT_LIST_UPDATES,
 )
 from repo_ops_core.filesystem import guard_tool_writes, note_write
-from repo_ops_core.holds import HoldRule, resolve_package_hold, target_within_hold
+from repo_ops_core.holds import HoldRule, has_active_holds, resolve_package_hold, target_within_hold
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import (
     hold_ceiling_spec,
@@ -462,6 +462,8 @@ def _requires_held_module_over_ceiling(ws: Workspace, path: str, version: str) -
     Applying such an upgrade raises the held module, and the post-apply ceiling clamp
     then downgrades the upgrade again, so it is never a real change.
     """
+    if not has_active_holds(ws):
+        return False
     proc = _go(["list", "-m", "-json", f"{path}@{version}"], ws.path, timeout=TIMEOUT_CHECK)
     if proc.returncode != 0:
         return False

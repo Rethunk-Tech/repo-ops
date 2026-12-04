@@ -294,6 +294,19 @@ def resolve_package_hold(ws: Any, package: str) -> HoldRule | None:
     )
 
 
+def has_active_holds(ws: Any) -> bool:
+    """Whether any rule applies to *ws*'s ecosystem and workspace, whatever the package."""
+    repo_root = str(ws.git_repo.resolve())
+    today = date.today()
+    rel = workspace_rel(ws)
+    return any(
+        _matches_ecosystem(rule, ws.ecosystem, ws.manager)
+        and _matches_workspace(rule, rel)
+        and not _is_expired(rule, today)
+        for rule in (*_global_holds_cached(), *_repo_holds_cached(repo_root))
+    )
+
+
 def clear_hold_caches() -> None:
     """Drop the cached global/per-repo hold rules."""
     _global_holds_cached.cache_clear()
