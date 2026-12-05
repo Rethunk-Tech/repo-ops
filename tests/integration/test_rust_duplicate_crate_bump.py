@@ -72,3 +72,25 @@ def test_bump_lands_beside_a_second_locked_major(tmp_path: Path) -> None:
     assert locked.returncode == 0, locked.stderr
     lock = tomllib.loads((tmp_path / "Cargo.lock").read_text())
     assert [p["version"][:2] for p in lock["package"] if p["name"] == "itoa"] == ["1."]
+
+
+def test_second_apply_changes_nothing(tmp_path: Path) -> None:
+    """One apply also refreshes the transitives a major bump pulls in."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "main.rs").write_text("fn main() {}\n")
+    (tmp_path / "Cargo.toml").write_text(
+        '[package]\nname = "c"\nversion = "0.1.0"\nedition = "2021"\n\n'
+        '[dependencies]\nrand = "0.7"\nclap = "3"\n'
+    )
+    gen = subprocess.run(
+        ["cargo", "generate-lockfile"], cwd=tmp_path, capture_output=True, text=True
+    )
+    if gen.returncode != 0:
+        pytest.skip(f"cargo generate-lockfile failed (offline?): {gen.stderr[-200:]}")
+    ws = Workspace(path=tmp_path, ecosystem="rust", manager="rust", git_repo=tmp_path, label=".")
+
+    apply_rust(ws)
+    first = (tmp_path / "Cargo.lock").read_text()
+    apply_rust(ws)
+
+    assert (tmp_path / "Cargo.lock").read_text() == first

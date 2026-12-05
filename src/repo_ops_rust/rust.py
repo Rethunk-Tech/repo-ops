@@ -608,4 +608,11 @@ def apply_rust(ws: Workspace) -> list[Change] | None:
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.strip() or "cargo update failed")
     _enforce_version_ceilings(ws)
-    return _apply_cargo_targeted_bumps(ws, _cargo_latest_direct_changes(ws))
+    remaining = _apply_cargo_targeted_bumps(ws, _cargo_latest_direct_changes(ws))
+    # A major bump pulls in a new dependency graph whose transitives a second
+    # apply would still refresh; do it now, then re-clamp held crates.
+    proc = run(["cargo", "update"], ws.path, timeout=TIMEOUT_APPLY)
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip() or "cargo update failed")
+    _enforce_version_ceilings(ws)
+    return remaining

@@ -238,6 +238,8 @@ def test_apply_rust_bumps_manifest_and_precise_updates_lock(
         ["cargo", "update"],
         ["cargo", "metadata", "--format-version", "1"],
         ["cargo", "update", "-p", "serde", "--precise", "2.0.0"],
+        ["cargo", "update"],
+        ["cargo", "metadata", "--format-version", "1"],
     ]
 
 
