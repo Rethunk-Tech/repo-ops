@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-05
+
 ### Added
 
 - `repo-ops owned PATH... [--json]` says which checkouts a sweep touches or skips (excluded, not our org, fork) so other tools can share the rule.
