@@ -316,35 +316,30 @@ def _apply_bun_dir(ws: Workspace, root: Path) -> list[Change]:
             continue
         targets.append(f"{name}@{version}")
         requested.append(Change(name, ch.from_ver, version))
-    if not targets:
-        # Bare ``bun update`` — no per-package target args. It also runs when no
-        # direct dep is outdated, because it is what refreshes transitive
-        # lockfile entries. The guard is still applied to any changes whose
-        # target version IS known.
-        proc = run(with_ignore_scripts(["bun", "update"]), ws.path, timeout=TIMEOUT_APPLY)
+    if targets:
+        proc = run(
+            with_ignore_scripts(["bun", "update", "--", *targets]),
+            ws.path,
+            timeout=TIMEOUT_APPLY,
+        )
         if proc.returncode != 0:
             raise RuntimeError(proc.stderr.strip() or "bun update failed")
-        # Re-check original changes for known target versions.
-        guardable = [
-            ch
-            for ch in changes
-            if (ch.to or "").strip() not in ("", "?", "latest", "|")
-            and _valid_bun_package_name((ch.name or "").strip())
-        ]
-        if guardable:
-            # Defer to the targeted-bump retry (which can release an unheld
-            # legacy pin) instead of hard-failing here; a still-blocked
-            # package after that best-effort retry lands in behind_latest.
-            blocked = unresolved_targets(ws, guardable)
-            behind = fold_blocked_into_behind(blocked, behind)
-        return _finalize_bun_apply(ws, changes, behind, root=root, mutated=True)
-    proc = run(
-        with_ignore_scripts(["bun", "update", "--", *targets]),
-        ws.path,
-        timeout=TIMEOUT_APPLY,
-    )
+    # Bare ``bun update`` also runs after targeted bumps: it is the only step
+    # that refreshes transitive lockfile entries, and skipping it left them for
+    # a second apply. It stays within each package.json range, and
+    # ``_finalize_bun_apply`` re-enforces hold ceilings afterwards.
+    proc = run(with_ignore_scripts(["bun", "update"]), ws.path, timeout=TIMEOUT_APPLY)
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.strip() or "bun update failed")
-    blocked = unresolved_targets(ws, requested)
-    behind = fold_blocked_into_behind(blocked, behind)
+    guardable = requested or [
+        ch
+        for ch in changes
+        if (ch.to or "").strip() not in ("", "?", "latest", "|")
+        and _valid_bun_package_name((ch.name or "").strip())
+    ]
+    if guardable:
+        # Defer to the targeted-bump retry (which can release an unheld
+        # legacy pin) instead of hard-failing here; a still-blocked
+        # package after that best-effort retry lands in behind_latest.
+        behind = fold_blocked_into_behind(unresolved_targets(ws, guardable), behind)
     return _finalize_bun_apply(ws, changes, behind, root=root, mutated=True)

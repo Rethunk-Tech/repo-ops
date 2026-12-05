@@ -41,6 +41,7 @@ def test_apply_bun_updates_reported_packages_not_latest_flag(monkeypatch, fake_r
 
     assert fake_run.calls == [
         ["bun", "update", "--ignore-scripts", "--", "foo@1.1.0"],
+        ["bun", "update", "--ignore-scripts"],
         ["bun", "audit", "--json"],
         ["bun", "install", "--ignore-scripts"],
     ]
@@ -466,3 +467,37 @@ def test_apply_bun_audit_ignores_dash_prefixed_names() -> None:
         apply_bun(_ghost_ws())
 
     assert ["bun", "update", "--ignore-scripts", "--", "node-forge"] in calls
+
+
+def test_apply_bun_refreshes_transitives_in_same_run_as_direct_bump(tmp_path: Path) -> None:
+    """Real bun: a stale transitive lock entry moves in the apply that bumps a direct dep."""
+    import re
+    import shutil
+
+    if shutil.which("bun") is None:
+        pytest.skip("bun not installed")
+    manifest = {
+        "name": "p",
+        "version": "1.0.0",
+        "dependencies": {"semver": "7.0.0", "postcss": "8.5.34"},
+    }
+    (tmp_path / "package.json").write_text(
+        json.dumps({**manifest, "overrides": {"source-map-js": "1.2.3"}}), encoding="utf-8"
+    )
+    install = subprocess.run(
+        ["bun", "install", "--ignore-scripts"], cwd=tmp_path, capture_output=True, text=True
+    )
+    if install.returncode != 0:
+        pytest.skip(f"bun install needs the registry: {install.stderr.strip()[:200]}")
+    # Drop the override from both files: the lock keeps the old source-map-js, which postcss's
+    # ^1.2.1 range still allows and only a bare `bun update` moves.
+    (tmp_path / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+    lock = tmp_path / "bun.lock"
+    lock.write_text(re.sub(r'  "overrides": \{[^}]*\},\n', "", lock.read_text()), encoding="utf-8")
+    assert '"source-map-js@1.2.3"' in lock.read_text()
+
+    ws = Workspace(path=tmp_path, ecosystem="node", manager="bun", git_repo=tmp_path, label="demo")
+    apply_bun(ws)
+
+    assert '"source-map-js@1.2.3"' not in lock.read_text()
+    assert json.loads((tmp_path / "package.json").read_text())["dependencies"]["semver"] != "7.0.0"
