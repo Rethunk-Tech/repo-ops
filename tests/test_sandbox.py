@@ -437,3 +437,27 @@ def test_memory_scope_gets_the_real_runtime_dir_and_the_command_its_own(
     )
     assert seen["env"]["XDG_RUNTIME_DIR"] == "/run/user/real"
     assert seen["argv"][3:6] == ["--setenv", "XDG_RUNTIME_DIR", "/private"]
+
+
+def test_scrubbed_run_reads_nuget_config_without_its_credentials(
+    tmp_path: Path, monkeypatch
+) -> None:
+    for name in ("_ISOLATED_ENV", "_SCRUBBED_ENV", "_AUTH_COPIES", "_SCRUBBED_OVER"):
+        monkeypatch.setattr(process, name, type(getattr(process, name))())
+    home = Path(tempfile.mkdtemp(dir="/var/tmp"))
+    monkeypatch.setenv("HOME", str(home))
+    real = home / ".nuget" / "NuGet" / "NuGet.Config"
+    real.parent.mkdir(parents=True)
+    real.write_text(
+        '<configuration><packageSources><add key="f" value="https://f/v3/index.json" />'
+        '</packageSources><packageSourceCredentials><f><add key="ClearTextPassword" '
+        'value="hunter2" /></f></packageSourceCredentials></configuration>'
+    )
+    process.isolate_user_config(home / "env")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    proc = run(["cat", str(real)], cwd=repo, scrub_auth=True)
+    shutil.rmtree(home)
+    assert proc.returncode == 0, proc.stderr
+    assert "https://f/v3/index.json" in proc.stdout
+    assert "hunter2" not in proc.stdout

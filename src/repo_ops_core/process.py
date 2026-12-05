@@ -75,8 +75,16 @@ _GIT_SIGNING = re.compile(r"^\s*(signingkey|gpgsign)\s*=", re.I)
 _GIT_SSH_REWRITE = re.compile(r'^\s*\[url\s+"(git@|ssh://)', re.I)
 
 
+_NUGET_SECRET_BLOCK = re.compile(
+    r"<(packageSourceCredentials|apikeys|tokenCredentials)\b.*?</\1\s*>", re.S | re.I
+)
+
+
 def _scrub_credentials(name: str, text: str) -> str:
     """*text* of the seeded config *name* without the lines that carry credentials."""
+    if name == "NuGet.Config":
+        # dotnet must still parse the file: its feeds stay, its credential blocks go.
+        return _NUGET_SECRET_BLOCK.sub("", text)
     out: list[str] = []
     in_credential = False
     for line in text.splitlines(keepends=True):
@@ -157,12 +165,23 @@ def isolate_user_config(scratch: Path) -> None:
         dest.touch(mode=0o600)
         dest.write_text(_scrub_credentials(name, Path(env[var]).read_text()))
         scrubbed[var] = str(dest)
+    nuget = home / ".nuget" / "NuGet" / "NuGet.Config"
+    if nuget.is_file():
+        dest = verify_dir / "NuGet.Config"
+        dest.touch(mode=0o600)
+        dest.write_text(_scrub_credentials("NuGet.Config", nuget.read_text(encoding="utf-8-sig")))
+        scrubbed_nuget = [(str(nuget), str(dest))]
+    else:
+        scrubbed_nuget = []
     _ISOLATED_ENV.clear()
     _ISOLATED_ENV.update(env)
     _SCRUBBED_ENV.clear()
     _SCRUBBED_ENV.update(scrubbed)
     _AUTH_COPIES[:] = [env[var] for var in sources]
-    _SCRUBBED_OVER[:] = [(str(src), scrubbed[var]) for var, (src, _) in sources.items()]
+    _SCRUBBED_OVER[:] = [
+        *((str(src), scrubbed[var]) for var, (src, _) in sources.items()),
+        *scrubbed_nuget,
+    ]
 
 
 _ENV_CACHE_VARS = (
@@ -572,7 +591,6 @@ _SECRET_FILES = (
     ".config/repo-ops/*secret*",
     ".bash_history",
     ".gradle/gradle.properties",
-    ".nuget/NuGet/NuGet.Config",
 )
 
 
