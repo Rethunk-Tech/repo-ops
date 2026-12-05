@@ -80,10 +80,11 @@ def test_run_without_network_has_only_loopback(tmp_path: Path) -> None:
     assert online.stdout.split() != ["lo"] or not Path("/sys/class/net/eth0").exists()
 
 
-def test_run_exposes_tun_for_nested_pasta(tmp_path: Path) -> None:
-    if not Path("/dev/net/tun").exists():
-        pytest.skip("host has no /dev/net/tun")
-    proc = run(["test", "-c", "/dev/net/tun"], cwd=tmp_path)
+@pytest.mark.parametrize("dev", ["/dev/net/tun", "/dev/kvm"])
+def test_run_exposes_host_devices(tmp_path: Path, dev: str) -> None:
+    if not Path(dev).exists():
+        pytest.skip(f"host has no {dev}")
+    proc = run(["test", "-c", dev, "-a", "-w", dev], cwd=tmp_path)
     assert proc.returncode == 0, proc.stderr
 
 

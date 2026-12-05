@@ -434,6 +434,10 @@ def _sandboxed_argv(
         "--dev-bind-try",
         "/dev/net/tun",
         "/dev/net/tun",
+        # A microVM test (firecracker, cloud-hypervisor) opens KVM read-write.
+        "--dev-bind-try",
+        "/dev/kvm",
+        "/dev/kvm",
         # A fresh procfs lets a test's own bwrap write its uid map; the host /proc is read-only.
         "--proc",
         "/proc",
