@@ -525,16 +525,21 @@ def _apply_pnpm_dir(ws: Workspace, root: Path) -> list[Change]:
     """
     # Raw outdated split — do not use check_pnpm (plan may promote behind→changes).
     changes, behind = _pnpm_outdated(ws)
+    # Without an outdated direct dep the update stays within ranges: it is still
+    # what refreshes transitive lockfile entries.
+    proc = run(
+        ["pnpm", "update", "-r", *(["--latest"] if changes else [])],
+        ws.path,
+        timeout=TIMEOUT_APPLY,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip() or "pnpm update failed")
+    proc2 = run(["pnpm", "install"], ws.path, timeout=TIMEOUT_APPLY)
+    if proc2.returncode != 0:
+        raise RuntimeError(proc2.stderr.strip() or "pnpm install failed")
     if changes:
-        proc = run(["pnpm", "update", "-r", "--latest"], ws.path, timeout=TIMEOUT_APPLY)
-        if proc.returncode != 0:
-            raise RuntimeError(proc.stderr.strip() or "pnpm update failed")
-        proc2 = run(["pnpm", "install"], ws.path, timeout=TIMEOUT_APPLY)
-        if proc2.returncode != 0:
-            raise RuntimeError(proc2.stderr.strip() or "pnpm install failed")
-        if changes:
-            blocked = unresolved_targets(ws, changes)
-            behind = fold_blocked_into_behind(blocked, behind)
+        blocked = unresolved_targets(ws, changes)
+        behind = fold_blocked_into_behind(blocked, behind)
     applied, behind = targeted_bump_behind(ws, behind, root=root)
     # End-of-apply hold safety net: this is the PRIMARY mechanism protecting a
     # held package from `pnpm update -r --latest` above (a blanket, bulk

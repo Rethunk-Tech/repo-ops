@@ -158,3 +158,37 @@ def test_bucket_pnpm_pkg_holds_a_package_past_the_ceiling_in_behind(
         _bucket_pnpm_pkg("axios", "1.6.0", "1.7.0", "2.0.0", changes, behind_latest, ws=ws)
     assert changes == []
     assert [c.to for c in behind_latest] == ["2.0.0"]
+
+
+def test_apply_pnpm_refreshes_transitives_with_no_outdated_direct_dep(tmp_path: Path) -> None:
+    """Real pnpm: a stale transitive lock entry moves even when every direct dep is current."""
+    import re
+    import shutil
+
+    from repo_ops_models import Workspace
+
+    if shutil.which("pnpm") is None:
+        pytest.skip("pnpm not installed")
+    (tmp_path / "package.json").write_text(
+        '{"name":"p","version":"1.0.0","private":true,"dependencies":{"postcss":"8.5.34"}}',
+        encoding="utf-8",
+    )
+    (tmp_path / "pnpm-workspace.yaml").write_text(
+        "overrides:\n  source-map-js: 1.2.3\n", encoding="utf-8"
+    )
+    install = subprocess.run(
+        ["pnpm", "install", "--ignore-scripts"], cwd=tmp_path, capture_output=True, text=True
+    )
+    if install.returncode != 0:
+        pytest.skip(f"pnpm install needs the registry: {install.stderr.strip()[:200]}")
+    # The lock keeps the old source-map-js, which postcss's ^1.2.1 range still allows.
+    (tmp_path / "pnpm-workspace.yaml").unlink()
+    lock = tmp_path / "pnpm-lock.yaml"
+    lock.write_text(re.sub(r"overrides:\n(  .*\n)+\n", "", lock.read_text(), count=1))
+    assert "source-map-js@1.2.3" in lock.read_text()
+
+    apply_pnpm(
+        Workspace(path=tmp_path, ecosystem="node", manager="pnpm", git_repo=tmp_path, label="d")
+    )
+
+    assert "source-map-js@1.2.3" not in lock.read_text()

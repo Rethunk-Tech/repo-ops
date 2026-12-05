@@ -336,7 +336,7 @@ def test_apply_pnpm_targets_catalog_drift(tmp_path: Path, monkeypatch, make_work
         behind = apply_pnpm(ws)
 
     assert behind == []
-    assert calls == [["pnpm", "install"]]
+    assert calls == [["pnpm", "update", "-r"], ["pnpm", "install"], ["pnpm", "install"]]
     assert "^19.0.0" in (tmp_path / "pnpm-workspace.yaml").read_text(encoding="utf-8")
 
 
