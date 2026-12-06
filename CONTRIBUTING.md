@@ -15,7 +15,7 @@ Thank you for contributing. Install and usage: [README.md](README.md). Layout, g
 
 ## Git for agents
 
-Commit tooling and git routing are fleet canon — see `~/.claude/CLAUDE.md` § Git & GitHub.
+Commit tooling and git routing are fleet canon — see `~/.claude/CLAUDE.md` § Git.
 
 Repo-local only: run [verification](docs/testing.md) before committing.
 
