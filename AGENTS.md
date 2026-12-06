@@ -8,7 +8,7 @@ One wheel; every `src/repo_ops_*` package ships in it (`module-name` in `pyproje
 
 ## Gate
 
-`gate` runs `.gate.toml`: ruff, pyrefly, pytest, deptry, `uv audit`, actionlint. Run `uv run ruff format .` before it. Integration lane: `uv run pytest -q -m integration`. Detail: [docs/testing.md](docs/testing.md).
+`gate` runs detection plus `.gate.toml` (deps, test, build, typecheck); `gate --list` shows the set. Run `uv run ruff format .` before it. Integration lane: `uv run pytest -q -m integration`. Detail: [docs/testing.md](docs/testing.md).
 
 ## Invariants
 
