@@ -19,8 +19,6 @@ Commit tooling and git routing are fleet canon — see `~/.claude/CLAUDE.md` § 
 
 Repo-local only: run [verification](docs/testing.md) before committing.
 
-- **Push:** `push: "never"` unless the user requests a push.
-
 ## Commit conventions
 
 - [Conventional Commits](https://www.conventionalcommits.org/).
