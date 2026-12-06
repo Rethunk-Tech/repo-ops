@@ -82,8 +82,8 @@ def test_run_without_network_has_only_loopback(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("dev", ["/dev/net/tun", "/dev/kvm"])
 def test_run_exposes_host_devices(tmp_path: Path, dev: str) -> None:
-    if not Path(dev).exists():
-        pytest.skip(f"host has no {dev}")
+    if not (Path(dev).is_char_device() and os.access(dev, os.W_OK)):
+        pytest.skip(f"host has no writable {dev}")
     proc = run(["test", "-c", dev, "-a", "-w", dev], cwd=tmp_path)
     assert proc.returncode == 0, proc.stderr
 
