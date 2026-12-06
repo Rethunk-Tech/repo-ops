@@ -10,6 +10,8 @@ One wheel; every `src/repo_ops_*` package ships in it (`module-name` in `pyproje
 
 `gate` runs detection plus `.gate.toml` (deps, test, build, typecheck); `gate --list` shows the set. Run `uv run ruff format .` before it. Integration lane: `uv run pytest -q -m integration`. Detail: [docs/testing.md](docs/testing.md).
 
+pytest runs under xdist with `--maxprocesses=8` in `addopts`: `-n auto` alone spawns a worker per core and costs several times the CPU for barely less wall time, so keep the cap. Coverage (floor: `fail_under` in `pyproject.toml`) runs in the gate and in `verify.yml`; no step is duplicated between `.gate.toml` and the project.
+
 ## Invariants
 
 - `plan` writes nothing to lockfiles, manifests or workflows; Yarn checks may run `corepack prepare`.
@@ -22,7 +24,3 @@ One wheel; every `src/repo_ops_*` package ships in it (`module-name` in `pyproje
 ## Release
 
 Tag `v*` on `main`; [release.yml](.github/workflows/release.yml) builds and attaches the wheel. After changing the CLI, reinstall from committed HEAD: `uv tool install --reinstall "git+file://$PWD@$(git rev-parse HEAD)"`.
-
-## Gate budget
-
-pytest runs under xdist with `--maxprocesses=8` in `addopts`: `-n auto` alone spawns a worker per core and costs several times the CPU for barely less wall time, so keep the cap. Coverage (floor: `fail_under` in `pyproject.toml`) runs in the gate and in `verify.yml`; no step is duplicated between `.gate.toml` and the project.
