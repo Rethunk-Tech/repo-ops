@@ -199,6 +199,11 @@ def _timed_run(
 _SCAN_GATE = "vuln"
 
 
+def _is_scan_gate(name: str) -> bool:
+    """``vuln``, or a nested project's ``<dir>-vuln``: both fetch an advisory database."""
+    return name == _SCAN_GATE or name.endswith(f"-{_SCAN_GATE}")
+
+
 def _needing(names: list[str], needs: dict[str, list[str]], targets: set[str]) -> list[str]:
     """*targets* and every gate that needs one, directly or through another gate."""
     found = set(targets)
@@ -213,6 +218,21 @@ def _needing(names: list[str], needs: dict[str, list[str]], targets: set[str]) -
 
 
 _PREFETCH = {"go": ["go", "mod", "download"], "rust": ["cargo", "fetch", "--locked"]}
+_DOTNET_PROJECTS = ("*.csproj", "*.fsproj", "*.vbproj")
+
+
+def _nuget_restores(root: Path) -> list[list[str]]:
+    """``dotnet restore`` commands: the root's solution, else each project under it."""
+    sols = sorted([*root.glob("*.sln"), *root.glob("*.slnx")])
+    targets = sols or sorted(p for pat in _DOTNET_PROJECTS for p in root.rglob(pat))
+    return [["dotnet", "restore", str(t)] for t in targets]
+
+
+def _prefetch_commands(ws: Workspace) -> list[list[str]]:
+    if ws.manager == "nuget":
+        return _nuget_restores(ws.path)
+    fetch = _PREFETCH.get(ws.manager)
+    return [fetch] if fetch else []
 
 
 def _gate_verify(ws: Workspace, *, timeout: int, source: str = "default") -> str | None:
@@ -229,18 +249,18 @@ def _gate_verify(ws: Workspace, *, timeout: int, source: str = "default") -> str
     # JSON, not the --list text: a multi-line inline gate script prints lines
     # indented like gate names, and scraping them ran ``gate run git``.
     net = _load_verify_profile(ws).get("network") is True
-    fetch = _PREFETCH.get(ws.manager)
-    if fetch and not net:
+    if not net:
         # The gates below run offline: what they build and test with must already be local.
-        proc = _timed_run(
-            fetch,
-            ws.path,
-            timeout=timeout,
-            source=source,
-            env=GO_MODULE_MODE_ENV if ws.manager == "go" else None,
-        )
-        if proc.returncode != 0:
-            return (proc.stderr or proc.stdout).strip() or f"{' '.join(fetch)} failed"
+        for fetch in _prefetch_commands(ws):
+            proc = _timed_run(
+                fetch,
+                ws.path,
+                timeout=timeout,
+                source=source,
+                env=GO_MODULE_MODE_ENV if ws.manager == "go" else None,
+            )
+            if proc.returncode != 0:
+                return (proc.stderr or proc.stdout).strip() or f"{' '.join(fetch)} failed"
     listing = _timed_run(
         ["gate", "--json"], ws.path, timeout=timeout, source=source, network=net, scrub_auth=True
     )
@@ -268,7 +288,7 @@ def _gate_verify(ws: Workspace, *, timeout: int, source: str = "default") -> str
     unknown = [n for n in extra if n not in names]
     if unknown and not net:
         logger.warning("verify.online_gates names no gate in %s: %s", ws.path, ", ".join(unknown))
-    online_set = {_SCAN_GATE, *extra}.intersection(names)
+    online_set = {n for n in names if _is_scan_gate(n)} | set(extra).intersection(names)
     bare = net or not online_set
     if bare:
         # A bare run, not ``run NAME...``, so the record gate writes is a full one.

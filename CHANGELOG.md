@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Verify runs a nested project's `<dir>-vuln` gate in the online pass, and restores NuGet packages online before the offline gates.
 - A scrubbed verify no longer fails `dotnet restore` with "unauthorized access": it reads a copy of `~/.nuget/NuGet/NuGet.Config` with its credential blocks removed.
 
 ## [0.28.0] - 2026-12-05

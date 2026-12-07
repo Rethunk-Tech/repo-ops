@@ -1034,6 +1034,54 @@ def test_online_gates_join_the_vuln_scan_in_the_online_pass(tmp_path: Path, make
     log.warning.assert_called_once()
 
 
+def test_nested_vuln_gate_runs_in_the_online_pass(tmp_path: Path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, manager="rust", ecosystem="rust", label="demo")
+    runs: list[tuple[list[str], bool]] = []
+    listing = json.dumps({"gates": [{"name": "interop"}, {"name": "interop-vuln"}]})
+
+    def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
+        if "run" in cmd:
+            runs.append((cmd[cmd.index("run") + 1 :], kw["network"]))
+        return _ok(stdout=listing)
+
+    with (
+        patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
+        patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
+    ):
+        assert verify_workspace(ws) is None
+
+    assert runs == [(["interop"], False), (["interop-vuln"], True)]
+
+
+def test_nuget_restore_prefetch_precedes_offline_gates(tmp_path: Path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, manager="nuget", ecosystem="dotnet", label="demo")
+    (tmp_path / "App.sln").write_text("")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "App.csproj").write_text("<Project/>")
+    calls: list[list[str]] = []
+
+    def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
+        calls.append(cmd)
+        return _ok(stdout=_GATE_LIST)
+
+    with (
+        patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
+        patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
+    ):
+        assert verify_workspace(ws) is None
+
+    assert calls[0] == ["dotnet", "restore", str(tmp_path / "App.sln")]
+    assert calls[1][:2] == ["gate", "--json"]
+
+
+def test_nuget_restore_without_a_solution_restores_each_project(tmp_path: Path) -> None:
+    from repo_ops_upgrade.verify import _nuget_restores
+
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "A.csproj").write_text("<Project/>")
+    assert _nuget_restores(tmp_path) == [["dotnet", "restore", str(tmp_path / "a" / "A.csproj")]]
+
+
 def test_timed_run_sweeps_stale_empty_runtime_dirs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_run: Any
 ) -> None:
