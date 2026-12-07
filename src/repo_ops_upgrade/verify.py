@@ -228,6 +228,11 @@ def _nuget_restores(root: Path) -> list[list[str]]:
     return [["dotnet", "restore", str(t)] for t in targets]
 
 
+# The offline restore cannot query advisories (NU1900 is an error under warnings-as-errors);
+# the online prefetch restore keeps NuGetAudit on, so the audit stays a real online check.
+_NUGET_OFFLINE_ENV = {"NuGetAudit": "false"}
+
+
 def _prefetch_commands(ws: Workspace) -> list[list[str]]:
     if ws.manager == "nuget":
         return _nuget_restores(ws.path)
@@ -306,6 +311,7 @@ def _gate_verify(ws: Workspace, *, timeout: int, source: str = "default") -> str
             ws.path,
             timeout=timeout,
             source=source,
+            env=_NUGET_OFFLINE_ENV if ws.manager == "nuget" and not online else None,
             network=online,
             scrub_auth=True,
         )

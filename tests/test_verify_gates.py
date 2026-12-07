@@ -1059,9 +1059,11 @@ def test_nuget_restore_prefetch_precedes_offline_gates(tmp_path: Path, make_work
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "App.csproj").write_text("<Project/>")
     calls: list[list[str]] = []
+    envs: list[dict[str, str] | None] = []
 
     def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
         calls.append(cmd)
+        envs.append(kw.get("env"))
         return _ok(stdout=_GATE_LIST)
 
     with (
@@ -1072,6 +1074,10 @@ def test_nuget_restore_prefetch_precedes_offline_gates(tmp_path: Path, make_work
 
     assert calls[0] == ["dotnet", "restore", str(tmp_path / "App.sln")]
     assert calls[1][:2] == ["gate", "--json"]
+    # The restore is the audited one; the offline gates then skip the advisory query.
+    assert envs[0].get("NuGetAudit") != "false"
+    offline = envs[calls.index(next(c for c in calls if "--force" in c))]
+    assert offline is not None and offline["NuGetAudit"] == "false"
 
 
 def test_nuget_restore_without_a_solution_restores_each_project(tmp_path: Path) -> None:
