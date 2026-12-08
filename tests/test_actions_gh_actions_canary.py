@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -48,8 +49,10 @@ def _run_for_tags(cmd: list[str], *_args: object, **_kwargs: object) -> MagicMoc
 
 
 @pytest.fixture(autouse=True)
-def _isolate_canary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def _isolate_canary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
+    actions_mod._reset_canary_sweep()
+    yield
     actions_mod._reset_canary_sweep()
 
 
@@ -235,6 +238,60 @@ def test_non_canary_repo_advances_to_highest_proven_tag_below_unproven_newest(
         scan_actions(tmp_path / "beta", apply=True)
     assert new in wfs["alpha"].read_text(encoding="utf-8")
     assert mid in wfs["beta"].read_text(encoding="utf-8")
+
+
+def _held_setup(
+    tmp_path: Path, pins: dict[str, str]
+) -> tuple[dict[str, Path], Callable[..., MagicMock]]:
+    state = tmp_path / "xdg-state" / "repo-ops"
+    state.mkdir(parents=True)
+    (state / "gh-actions-proven.json").write_text(
+        json.dumps({"proven": ["v1.30", "v1.31"]}), encoding="utf-8"
+    )
+    mid = "cccccccccccccccccccccccccccccccccccccccc"
+    new = "dddddddddddddddddddddddddddddddddddddddd"
+    shas = {"v1.30": _OLD, "v1.31": mid}
+
+    def run_tags(cmd: list[str], *_a: object, **_k: object) -> MagicMock:
+        if f"repos/{_GH}/tags" in " ".join(cmd):
+            return _make_tags_proc(f"v1.32 {new}", f"v1.31 {mid}", f"v1.30 {_OLD}")
+        return MagicMock(returncode=0, stdout="", stderr="")
+
+    repos = {}
+    for name, tag in pins.items():
+        _wf(
+            tmp_path / name,
+            f"jobs:\n  ci:\n    steps:\n      - uses: {_GH}@{shas[tag]}  # {tag}\n",
+        )
+        repos[name] = tmp_path / name
+    return repos, run_tags
+
+
+def test_single_clone_non_canary_reports_unproven_tag_held(tmp_path: Path) -> None:
+    repos, run_tags = _held_setup(tmp_path, {"beta": "v1.31"})
+    with (
+        patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
+        patch("repo_ops_upgrade.actions.run", side_effect=run_tags),
+        patch("repo_ops_upgrade.actions._gate_policy_findings", return_value={}),
+    ):
+        actions_mod._designate_canary([repos["beta"]], fleet=False)
+        bumps, _ = scan_actions(repos["beta"], apply=False)
+    assert [b.latest for b in bumps] == ["v1.32"]
+    assert "v1.32 held for canary" in (bumps[0].detail or "")
+
+
+def test_fleet_apply_names_hold_for_non_canary_on_proven_tag(tmp_path: Path) -> None:
+    repos, run_tags = _held_setup(tmp_path, {"alpha": "v1.30", "beta": "v1.31"})
+    with (
+        patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
+        patch("repo_ops_upgrade.actions.run", side_effect=run_tags),
+        patch("repo_ops_upgrade.actions._gate_policy_findings", return_value={}),
+    ):
+        actions_mod._designate_canary(list(repos.values()), fleet=True)
+        scan_actions(repos["alpha"], apply=True)
+        bumps, _ = scan_actions(repos["beta"], apply=True)
+    assert [b.detail for b in bumps if b.detail and "held for canary (" in b.detail]
+    assert not [b for b in bumps if b.detail == "SHA-pinned; report only"]
 
 
 def test_state_dir_follows_gate_rule(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

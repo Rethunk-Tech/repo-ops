@@ -872,10 +872,10 @@ def _run_upgrade_body(
                 or (rollback_on_veto and _bundle.any_fail())
             )
             if _repo_uses_gh and not _scan_skipped:
-                actions._note_gh_actions_user(_bundle.git_repo)
                 _gh_actions_repos.append(_bundle.git_repo)
         if _all_uses:
             actions.prefetch_tag_info(_all_uses, run_tag_cache)
+        actions._designate_canary(_gh_actions_repos, fleet=not args.roots)
         actions._prove_latest_gh_actions_tag(_gh_actions_repos)
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as _actions_pool:

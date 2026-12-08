@@ -153,6 +153,7 @@ def _new_canary_sweep() -> dict[str, Any]:
     return {"canary_slug": None, "ci_checks": 0, "proven": None}
 
 
+_NO_CANARY = ""
 _CANARY_SWEEP: dict[str, Any] = _new_canary_sweep()
 _CANARY_LOCK = threading.Lock()
 
@@ -327,8 +328,7 @@ def _tree_gh_actions_tags(repo: Path) -> set[str]:
     return tags
 
 
-def _prove_latest_gh_actions_tag(repos: list[Path]) -> None:
-    """Prove tags from the repos pinning the highest unproven gh-actions tags."""
+def _pinned_unproven_tags(repos: list[Path]) -> dict[Path, str]:
     proven = _proven_tags()
     floor = max((_tag_version(t) for t in proven), default=())
     pinned: dict[Path, str] = {}
@@ -338,6 +338,30 @@ def _prove_latest_gh_actions_tag(repos: list[Path]) -> None:
         ]
         if fresh:
             pinned[repo] = max(fresh, key=_tag_version)
+    return pinned
+
+
+def _designate_canary(repos: list[Path], *, fleet: bool) -> None:
+    """The canary pins the highest unproven tag; else the first repo of a fleet sweep.
+
+    A single-clone run that is neither holds: it must not canary an unproven tag.
+    """
+    if not repos:
+        return
+    pinned = _pinned_unproven_tags(repos)
+    if pinned:
+        pick = max(pinned, key=lambda r: _tag_version(pinned[r]))
+    elif fleet and repos:
+        pick = repos[0]
+    else:
+        pick = None
+    with _CANARY_LOCK:
+        _CANARY_SWEEP["canary_slug"] = _repo_slug(pick) if pick else _NO_CANARY
+
+
+def _prove_latest_gh_actions_tag(repos: list[Path]) -> None:
+    """Prove tags from the repos pinning the highest unproven gh-actions tags."""
+    pinned = _pinned_unproven_tags(repos)
     for repo in sorted(pinned, key=lambda r: _tag_version(pinned[r]), reverse=True):
         _maybe_prove_gh_actions_tag(repo, pinned[repo])
 
@@ -383,10 +407,10 @@ def _gh_actions_hold(
     if tag in _proven_tags():
         return None
     _note_gh_actions_user(repo)
-    canary = _CANARY_SWEEP.get("canary_slug") or _repo_slug(repo)
+    canary = _CANARY_SWEEP.get("canary_slug")
     if _repo_slug(repo) == canary:
         return None
-    return f"{tag} held for canary ({canary}); report only"
+    return f"{tag} held for canary ({canary or 'none this run'}); report only"
 
 
 _MAJOR_TAG_RE = re.compile(r"^v(\d+)(?:\.|$)")
@@ -1300,6 +1324,7 @@ def scan_actions(
                     if info is not None and target_major is not None
                     else None
                 )
+                newest = digest
                 if info is not None:
                     digest = _prefer_proven_gh_actions(repo, action, info, digest)
                 if digest is not None:
@@ -1360,6 +1385,28 @@ def scan_actions(
                                     comment_rewrite=_comment_rewrite_for(uses.comment, tag),
                                 )
                             )
+                        continue
+                if newest is not None and newest != digest and info is not None:
+                    # Pinned at the newest proven tag while a newer one waits for the canary.
+                    carried = _pin_version(pin, uses.comment, info)
+                    if (
+                        carried is not None
+                        and carried < _tag_version(newest[1])
+                        and (
+                            hold := _gh_actions_hold(
+                                repo, action, newest[1], pin=pin, comment=uses.comment
+                            )
+                        )
+                    ):
+                        bumps.append(
+                            ActionBump(
+                                workflow=rel,
+                                action=action,
+                                pin=pin,
+                                latest=newest[1],
+                                detail=hold,
+                            )
+                        )
                         continue
                 # Unresolvable major / no newer digest → report only below.
                 info = action_tag_info(action, cache=_cache)
