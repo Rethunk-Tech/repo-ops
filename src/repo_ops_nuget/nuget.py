@@ -13,6 +13,7 @@ import gzip
 import json
 import os
 import re
+import subprocess
 import urllib.error
 from functools import cache
 from pathlib import Path
@@ -177,6 +178,35 @@ def _sdk_target(current: str) -> str | None:
     return best
 
 
+@cache
+def installed_sdks() -> tuple[str, ...]:
+    """SDK versions this machine's ``dotnet`` lists; empty when it has none or no ``dotnet``."""
+    try:
+        proc = run(["dotnet", "--list-sdks"], Path.home(), timeout=TIMEOUT_CHECK)
+    except (OSError, subprocess.TimeoutExpired):
+        return ()
+    if proc.returncode != 0:
+        return ()
+    return tuple(
+        v for line in proc.stdout.splitlines() if _SDK_VERSION_RE.match(v := line.split(" ", 1)[0])
+    )
+
+
+def _installable(current: str, target: str) -> str | None:
+    """*target* when this machine can restore it, else the newest installed patch above *current*.
+
+    A pin above every installed SDK cannot restore or verify here; with no SDK
+    listed at all the index alone decides.
+    """
+    installed = installed_sdks()
+    if not installed or target in installed:
+        return target
+    band = _sdk_band(current)
+    low, high = nuget_version_key(current), nuget_version_key(target)
+    usable = [v for v in installed if _sdk_band(v) == band and low < nuget_version_key(v) <= high]
+    return max(usable, key=nuget_version_key, default=None)
+
+
 def _sdk_candidates(
     ws: Workspace,
 ) -> tuple[list[Change], list[Change], list[tuple[Path, str, str]]]:
@@ -204,6 +234,12 @@ def _sdk_candidates(
         if not target_within_hold(target, resolve_package_hold(ws, "dotnet")):
             held.append(change)
             continue
+        usable = _installable(current, target)
+        if usable is None:
+            held.append(change)
+            continue
+        target = usable
+        change = Change(SDK_NAME, current, target)
         seen.add(target)
         allowed.append(change)
         rewrites.append((path, current, target))

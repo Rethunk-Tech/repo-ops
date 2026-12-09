@@ -44,6 +44,7 @@ def _index(monkeypatch: pytest.MonkeyPatch) -> None:
     documents = {nuget._SDK_INDEX: INDEX, **RELEASES}
     monkeypatch.setattr(nuget, "_get_json", documents.__getitem__)
     nuget.sdk_versions.cache_clear()
+    monkeypatch.setattr(nuget, "installed_sdks", lambda: ())
     clear_hold_caches()
 
 
@@ -120,3 +121,36 @@ def test_sdk_version_sees_older_band_patches_listed_only_in_sdks(tmp_path: Path)
         changes, _ = nuget.check_nuget(_ws(tmp_path))
 
     assert [(c.name, c.to) for c in changes] == [(nuget.SDK_NAME, "9.0.124")]
+
+
+@pytest.mark.parametrize(
+    ("installed", "to", "held_to"),
+    [
+        # The machine's newest patch above the pin is as far as a verified bump can go.
+        (("10.0.102", "10.0.203"), "10.0.102", None),
+        # Nothing installed above the pin: the index's patch is held, never written.
+        (("10.0.100",), None, "10.0.104"),
+    ],
+)
+def test_sdk_bump_stops_at_the_newest_installed_patch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    installed: tuple[str, ...],
+    to: str | None,
+    held_to: str | None,
+) -> None:
+    monkeypatch.setattr(nuget, "installed_sdks", lambda: installed)
+    global_json = tmp_path / "global.json"
+    global_json.write_text(json.dumps({"sdk": {"version": "10.0.100"}}, indent=2) + "\n")
+    _project(tmp_path)
+
+    with (
+        patch.object(nuget, "_feed_versions", return_value=("1.0.4",)),
+        patch.object(nuget, "_restore", return_value=None),
+    ):
+        changes, held = nuget.check_nuget(_ws(tmp_path))
+        nuget.apply_nuget(_ws(tmp_path))
+
+    assert [c.to for c in changes] == ([to] if to else [])
+    assert [h.to for h in held] == ([held_to] if held_to else [])
+    assert json.loads(global_json.read_text())["sdk"]["version"] == (to or "10.0.100")
