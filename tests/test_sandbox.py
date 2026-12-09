@@ -161,8 +161,9 @@ def test_tool_cache_dirs_cover_gate_isolate_caches(tmp_path: Path, monkeypatch) 
         assert str(want.resolve()) in dirs
 
 
-def test_tool_cache_dirs_cover_sumdb_playwright_ccache(tmp_path: Path, monkeypatch) -> None:
+def test_tool_cache_dirs_cover_sumdb_playwright_ccache_nuget(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("NUGET_PACKAGES", raising=False)
     monkeypatch.setenv("PATH", str(tmp_path))
     monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
     monkeypatch.delenv("CCACHE_DIR", raising=False)
@@ -174,6 +175,7 @@ def test_tool_cache_dirs_cover_sumdb_playwright_ccache(tmp_path: Path, monkeypat
         gopath / "pkg" / "sumdb",
         tmp_path / ".cache" / "ms-playwright",
         tmp_path / ".cache" / "ccache",
+        tmp_path / ".nuget" / "packages",
     ):
         assert str(want.resolve()) in dirs
 

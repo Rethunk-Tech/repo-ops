@@ -304,6 +304,8 @@ def _tool_cache_dirs(cwd: Path | None = None) -> list[str]:
         # node_modules records the store; bind the `.pnpm-store` parent so version subdirs work.
         add(str(store.parent if store.parent.name == ".pnpm-store" else store))
     home = Path(os.environ.get("HOME") or Path.home())
+    # The $HOME overlay is throwaway: an online restore must leave its packages for the offline build.
+    add(os.environ.get("NUGET_PACKAGES") or str(home / ".nuget" / "packages"))
     # The cgo compiler cache is not one of gate's isolate caches.
     add(os.environ.get("CCACHE_DIR") or str(home / ".cache" / "ccache"))
     return found
