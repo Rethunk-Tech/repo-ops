@@ -13,6 +13,7 @@ from repo_ops_core.table import column_width, format_cell
 from repo_ops_core.text import first_error_line
 from repo_ops_js.holds import resolve_package_hold
 from repo_ops_models import DIRTY_SKIP_MARKER, Change, RepoBundle, WorkspaceResult
+from repo_ops_nuget.nuget import installed_sdk_hold
 from repo_ops_upgrade.discovery import DiscoveryDiagnostics
 
 if TYPE_CHECKING:
@@ -105,13 +106,14 @@ def _holds(wr: WorkspaceResult, changes: list[Change]) -> list[HoldRule | None]:
     ws = wr.workspace
     return [
         resolve_package_hold(replace(ws, path=ws.path / c.member) if c.member else ws, c.name)
+        or installed_sdk_hold(ws, c)
         for c in changes
     ]
 
 
 def _expo_reason(rule: HoldRule | None) -> str | None:
-    """Why an Expo-derived hold applies; configured holds keep their reason out of the report."""
-    return rule.reason if rule is not None and rule.source == "expo" else None
+    """Why a derived hold (Expo, installed SDK) applies; configured holds keep their reason out of the report."""
+    return rule.reason if rule is not None and rule.source in ("expo", "sdk") else None
 
 
 def _format_behind_latest_annotation(rule: HoldRule | None) -> str:

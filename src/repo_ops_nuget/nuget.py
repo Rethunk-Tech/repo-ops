@@ -26,7 +26,7 @@ from repo_ops_core.filesystem import (
     restore_file,
     snapshot_file,
 )
-from repo_ops_core.holds import resolve_package_hold, target_within_hold
+from repo_ops_core.holds import HoldRule, resolve_package_hold, target_within_hold, workspace_rel
 from repo_ops_core.http import open_url
 from repo_ops_core.process import run
 from repo_ops_models import Change, Workspace
@@ -189,6 +189,31 @@ def installed_sdks() -> tuple[str, ...]:
         return ()
     return tuple(
         v for line in proc.stdout.splitlines() if _SDK_VERSION_RE.match(v := line.split(" ", 1)[0])
+    )
+
+
+def installed_sdk_hold(ws: Workspace, change: Change) -> HoldRule | None:
+    """A ceiling at the newest installed SDK of the pin's band, for an SDK bump past every installed one.
+
+    It lifts itself once the machine's package manager installs the target.
+    """
+    if change.name != SDK_NAME or not _SDK_VERSION_RE.match(change.from_ver or ""):
+        return None
+    installed = installed_sdks()
+    if not installed or change.to in installed:
+        return None
+    band = _sdk_band(change.from_ver)
+    newest = max(
+        (v for v in installed if _sdk_band(v) == band), key=nuget_version_key, default=None
+    )
+    if newest is None or nuget_version_key(newest) >= nuget_version_key(change.to):
+        return None
+    return HoldRule(
+        package=SDK_NAME,
+        max_version=newest,
+        workspace=workspace_rel(ws),
+        reason=f"SDK {change.to} is not installed here; the newest in its band is {newest}",
+        source="sdk",
     )
 
 

@@ -154,3 +154,6 @@ def test_sdk_bump_stops_at_the_newest_installed_patch(
     assert [c.to for c in changes] == ([to] if to else [])
     assert [h.to for h in held] == ([held_to] if held_to else [])
     assert json.loads(global_json.read_text())["sdk"]["version"] == (to or "10.0.100")
+    # A held bump carries a derived hold, so the report marks it held instead of asking for a move.
+    hold = next((nuget.installed_sdk_hold(_ws(tmp_path), h) for h in held), None)
+    assert (hold.max_version if hold else None) == ("10.0.100" if held_to else None)
