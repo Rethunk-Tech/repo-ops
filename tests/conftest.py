@@ -232,6 +232,8 @@ def _isolate_state_store(
     cfg.write_text(f"owned_orgs = {OWNED_ORGS!r}\n".replace("'", '"'))
     # Every plan/apply writes a run dir under XDG_STATE_HOME.
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
+    # gate exports its own state dir, which outranks XDG_STATE_HOME and is shared by every test.
+    monkeypatch.delenv("GATE_STATE_DIR", raising=False)
 
 
 @pytest.fixture

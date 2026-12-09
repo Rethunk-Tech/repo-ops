@@ -469,6 +469,7 @@ def test_apply_bun_audit_ignores_dash_prefixed_names() -> None:
     assert ["bun", "update", "--ignore-scripts", "--", "node-forge"] in calls
 
 
+@pytest.mark.integration
 def test_apply_bun_refreshes_transitives_in_same_run_as_direct_bump(tmp_path: Path) -> None:
     """Real bun: a stale transitive lock entry moves in the apply that bumps a direct dep."""
     import re
