@@ -71,11 +71,25 @@ class TestVerifyExtraManagers:
         assert fake_run.calls[0] == ["deno", "install", "--frozen"]
         assert fake_run.calls[-2] == ["gate", "--timeout", "0", "--force"]
 
-    def test_pdm_missing_binary_fails(self, tmp_path: Path, make_workspace) -> None:
-        ws = make_workspace(tmp_path, manager="pdm", ecosystem=None, label="demo")
+    @pytest.mark.parametrize("manager", ["uv", "poetry", "pdm", "pipenv", "deno"])
+    def test_missing_binary_fails(self, tmp_path: Path, make_workspace, manager: str) -> None:
+        ws = make_workspace(tmp_path, manager=manager, ecosystem=None, label="demo")
         with patch("repo_ops_upgrade.verify.shutil.which", return_value=None):
             err = verify_workspace(ws)
-        assert err == "pdm not on PATH"
+        assert err == f"{manager} not on PATH"
+
+    @pytest.mark.parametrize("lock", [True, False])
+    def test_failed_precheck_reports_stdout_when_stderr_is_empty(
+        self, tmp_path: Path, make_workspace, make_proc, lock: bool
+    ) -> None:
+        if lock:
+            (tmp_path / "deno.lock").write_text("{}\n", encoding="utf-8")
+        ws = make_workspace(tmp_path, manager="deno", ecosystem=None, label="demo")
+        with (
+            patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/deno"),
+            patch("repo_ops_upgrade.verify.run", return_value=make_proc(1, stdout="boom\n")),
+        ):
+            assert verify_workspace(ws) == "boom"
 
 
 # ══════════════════════════════════════════════════════════════════════════════

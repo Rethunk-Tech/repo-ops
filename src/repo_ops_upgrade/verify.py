@@ -457,6 +457,23 @@ def verify_node(ws: Workspace) -> str | None:
     return None
 
 
+_PRECHECKS = {
+    "uv": ["uv", "sync", "--locked"],
+    "poetry": ["poetry", "check"],
+    "pdm": ["pdm", "sync", "--clean"],
+    "pipenv": ["pipenv", "verify"],
+}
+
+
+def _precheck_argv(ws: Workspace) -> list[str] | None:
+    if ws.manager == "deno":
+        # Frozen install from deno.lock when present; otherwise type-check.
+        if (ws.path / "deno.lock").is_file():
+            return ["deno", "install", "--frozen"]
+        return ["deno", "check", "."]
+    return _PRECHECKS.get(ws.manager)
+
+
 def verify_workspace(
     ws: Workspace,
     *,
@@ -499,56 +516,18 @@ def verify_workspace(
         return _gate_verify(ws, timeout=timeout, source=source)
     if mgr in ("rust", "nuget"):
         return _gate_verify(ws, timeout=timeout, source=source)
-    if mgr == "uv":
-        if not shutil.which("uv"):
-            return "uv not on PATH"
+    precheck = _precheck_argv(ws)
+    if precheck is not None:
+        if not shutil.which(precheck[0]):
+            return f"{precheck[0]} not on PATH"
         # gate does not check that a lockfile is frozen-installable, so this
         # runs whether or not the declared gates take over below.
-        proc = _timed_run(["uv", "sync", "--locked"], ws.path, timeout=timeout, source=source)
+        proc = _timed_run(precheck, ws.path, timeout=timeout, source=source)
         if proc.returncode != 0:
-            return proc.stderr.strip() or "uv sync --locked failed"
-        return _gate_verify(ws, timeout=timeout, source=source)
-    if mgr == "poetry":
-        if not shutil.which("poetry"):
-            return "poetry not on PATH"
-        proc = _timed_run(["poetry", "check"], ws.path, timeout=timeout, source=source)
-        if proc.returncode != 0:
-            return proc.stderr.strip() or "poetry check failed"
-        return _gate_verify(ws, timeout=timeout, source=source)
-    if mgr == "pdm":
-        if not shutil.which("pdm"):
-            return "pdm not on PATH"
-        proc = _timed_run(["pdm", "sync", "--clean"], ws.path, timeout=timeout, source=source)
-        if proc.returncode != 0:
-            return (proc.stderr or proc.stdout).strip() or "pdm sync --clean failed"
-        return _gate_verify(ws, timeout=timeout, source=source)
-    if mgr == "pipenv":
-        if not shutil.which("pipenv"):
-            return "pipenv not on PATH"
-        proc = _timed_run(["pipenv", "verify"], ws.path, timeout=timeout, source=source)
-        if proc.returncode != 0:
-            return (proc.stderr or proc.stdout).strip() or "pipenv verify failed"
+            return (proc.stderr or proc.stdout).strip() or f"{' '.join(precheck)} failed"
         return _gate_verify(ws, timeout=timeout, source=source)
     if mgr == "pip-tools":
         return _verify_pip_tools(ws, timeout=timeout, source=source)
-    if mgr == "deno":
-        if not shutil.which("deno"):
-            return "deno not on PATH"
-        # Frozen install from deno.lock when present; otherwise type-check.
-        if (ws.path / "deno.lock").is_file():
-            proc = _timed_run(
-                ["deno", "install", "--frozen"],
-                ws.path,
-                timeout=timeout,
-                source=source,
-            )
-            if proc.returncode != 0:
-                return (proc.stderr or proc.stdout).strip() or "deno install --frozen failed"
-            return _gate_verify(ws, timeout=timeout, source=source)
-        proc = _timed_run(["deno", "check", "."], ws.path, timeout=timeout, source=source)
-        if proc.returncode != 0:
-            return (proc.stderr or proc.stdout).strip() or "deno check failed"
-        return _gate_verify(ws, timeout=timeout, source=source)
     if mgr == "container":
         from repo_ops_container.container import verify_container
 
