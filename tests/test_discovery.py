@@ -518,3 +518,9 @@ def test_cargo_metadata_invalid_or_foreign_root_falls_back_to_manifest(
     )
 
     assert cargo_workspace_members(repo) == {"crates/*"}
+
+
+def test_discover_all_warns_on_a_missing_root(tmp_path: Path) -> None:
+    diag = DiscoveryDiagnostics()
+    assert discover_all([str(tmp_path / "nope")], diagnostics=diag) == []
+    assert [w["message"] for w in diag.warnings] == ["root not found"]
