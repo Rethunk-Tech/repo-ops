@@ -280,3 +280,32 @@ def test_url_gate_pin_bump_refused_without_a_digest(
     assert wf.read_text() == body
     assert toolchains.failed_pin_count() == 1
     assert "FAIL toolchains" in capsys.readouterr().err
+
+
+_DIGEST_HEX = "ab" * 32
+
+
+@pytest.mark.parametrize(
+    ("stdout", "returncode", "expected"),
+    [
+        (
+            json.dumps({"assets": [{"name": "gate", "digest": f"sha256:{_DIGEST_HEX}"}]}),
+            0,
+            _DIGEST_HEX,
+        ),
+        (json.dumps({"assets": [{"name": "other", "digest": f"sha256:{_DIGEST_HEX}"}]}), 0, None),
+        (json.dumps({"assets": [{"name": "gate", "digest": "sha256:xyz"}]}), 0, None),
+        ("not json", 0, None),
+        ("", 1, None),
+    ],
+)
+def test_gate_asset_digest_reads_matching_asset_only(
+    monkeypatch: pytest.MonkeyPatch, make_proc, stdout: str, returncode: int, expected: str | None
+) -> None:
+    toolchains._gate_asset_digest.cache_clear()
+    monkeypatch.setattr(toolchains.shutil, "which", lambda _: "/usr/bin/gh")
+    monkeypatch.setattr(toolchains, "run", lambda *a, **k: make_proc(returncode, stdout))
+    try:
+        assert toolchains._gate_asset_digest("v1", "gate") == expected
+    finally:
+        toolchains._gate_asset_digest.cache_clear()
