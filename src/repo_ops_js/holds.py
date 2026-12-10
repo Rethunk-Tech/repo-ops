@@ -25,6 +25,7 @@ from repo_ops_core.holds import HoldRule, target_within_hold, workspace_rel
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import semver_precedence, version_satisfies_ceiling
 from repo_ops_js.expo import expo_hold
+from repo_ops_lockfiles.constants import DEP_SECTIONS, DIRECT_DEP_SECTIONS
 from repo_ops_lockfiles.snapshots import resolved_version_from_node_modules
 from repo_ops_models import Change, Workspace
 
@@ -146,7 +147,7 @@ def hold_install_spec(ws: Workspace, name: str, rule: HoldRule) -> str:
 def dep_section(
     pkg_data: dict[str, object],
     name: str,
-    sections: tuple[str, ...] = ("dependencies", "devDependencies", "optionalDependencies"),
+    sections: tuple[str, ...] = DIRECT_DEP_SECTIONS,
 ) -> tuple[str, str] | None:
     """(section, current spec) of the first of *sections* declaring *name*, else None."""
     for section in sections:
@@ -210,12 +211,7 @@ def direct_dependency_names(pkg_data: dict[str, object]) -> set[str]:
     dependency set.
     """
     names: set[str] = set()
-    for section in (
-        "dependencies",
-        "devDependencies",
-        "optionalDependencies",
-        "peerDependencies",
-    ):
+    for section in DEP_SECTIONS:
         deps = pkg_data.get(section)
         if isinstance(deps, dict):
             names.update(str(k) for k in deps)
@@ -240,7 +236,7 @@ def _declared(ws: Workspace, name: str) -> str | None:
     the installed copy can sit under a ceiling the manifest already crosses.
     """
     data = read_json_file(ws.path / "package.json") or {}
-    for section in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+    for section in DEP_SECTIONS:
         deps = data.get(section)
         spec = deps.get(name) if isinstance(deps, dict) else None
         match = re.search(r"\d+\.\d+\.\d+", spec) if isinstance(spec, str) else None

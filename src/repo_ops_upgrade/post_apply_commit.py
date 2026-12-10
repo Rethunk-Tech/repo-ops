@@ -20,6 +20,7 @@ from repo_ops_lockfiles.constants import (
     DENO_LOCKFILES,
     GO_LOCKFILES,
     NODE_LOCKFILES,
+    NODE_MANAGERS,
     PY_LOCKFILES,
     RUST_LOCKFILES,
 )
@@ -106,7 +107,7 @@ def is_forbidden_commit_path(path: str) -> bool:
 
 
 def _lockfile_names_for_manager(manager: str) -> frozenset[str]:
-    if manager in ("yarn", "npm", "pnpm", "bun"):
+    if manager in NODE_MANAGERS:
         return frozenset(NODE_LOCKFILES)
     if manager in ("uv", "pip-tools", "poetry", "pdm", "pipenv"):
         return frozenset(PY_LOCKFILES)
@@ -211,7 +212,7 @@ def upgrade_scoped_paths(
         # side effect of the lockfile bump without recording that path in
         # owned_edits. Register declared members before the owned_edits skip so
         # those nested manifests still commit with the lockfile.
-        if rel == Path(".") and wr.workspace.manager in ("yarn", "npm", "pnpm", "bun"):
+        if rel == Path(".") and wr.workspace.manager in NODE_MANAGERS:
             members = yarn_workspace_members(wr.workspace.path)
             if members:
                 node_workspace_roots.append((wr.workspace.path.resolve(), members))

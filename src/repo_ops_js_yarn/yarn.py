@@ -41,6 +41,7 @@ from repo_ops_js.workspaces import (
     corepack_prepare,
     pm_run,
 )
+from repo_ops_lockfiles.constants import DIRECT_DEP_SECTIONS
 from repo_ops_lockfiles.parsers import versions_yarn_lock
 from repo_ops_lockfiles.snapshots import (
     diff_workspace_snapshots,
@@ -236,11 +237,7 @@ def _direct_dep_names(ws_path: Path) -> set[str]:
     names: set[str] = set()
     for pkg_json in package_json_paths(ws_path):
         data = read_json_file(pkg_json) or {}
-        for section in (
-            "dependencies",
-            "devDependencies",
-            "optionalDependencies",
-        ):
+        for section in DIRECT_DEP_SECTIONS:
             deps = data.get(section)
             if isinstance(deps, dict):
                 names.update(k for k in deps if isinstance(k, str))

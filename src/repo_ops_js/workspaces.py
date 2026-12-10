@@ -16,9 +16,10 @@ from repo_ops_core.process import run
 from repo_ops_core.version_utils import semver_tuple
 from repo_ops_js.holds import resolve_package_hold
 from repo_ops_js.overrides import package_json_paths, write_manifest_json
+from repo_ops_lockfiles.constants import DIRECT_DEP_SECTIONS, NODE_MANAGERS
 from repo_ops_models import Change, Workspace
 
-KNOWN_PACKAGE_MANAGERS = frozenset({"npm", "pnpm", "yarn", "bun"})
+KNOWN_PACKAGE_MANAGERS = NODE_MANAGERS
 
 # Managers Corepack ships shims for. Anything else (notably bun) is a hard
 # "Unsupported package manager specification" Usage Error, so Corepack is
@@ -256,7 +257,7 @@ def peer_lockstep(ws: Workspace, planned: list[Change], *, write: bool) -> list[
             continue
         rel = member.path.relative_to(ws.path).as_posix()
         deps: dict[str, object] = {}
-        for section in ("optionalDependencies", "devDependencies", "dependencies"):
+        for section in reversed(DIRECT_DEP_SECTIONS):
             if isinstance(pkg.get(section), dict):
                 deps.update(pkg[section])
         member_moved: list[Change] = []

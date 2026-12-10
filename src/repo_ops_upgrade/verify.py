@@ -57,6 +57,7 @@ from repo_ops_core.process import run
 from repo_ops_core.walk import iter_scanned_dirs
 from repo_ops_gates.record import ndjson_failures
 from repo_ops_js.workspaces import pm_ignore_scripts_env, pm_run_prefix, with_ignore_scripts
+from repo_ops_lockfiles.constants import NODE_MANAGERS
 from repo_ops_models import OwnedEdit, Workspace
 from repo_ops_py.requirements import parse_requirements_lines
 from repo_ops_py_pip_tools.pip_tools import uv_compile_command
@@ -464,7 +465,7 @@ def verify_workspace(
 
     mgr = ws.manager
     timeout, source = _resolve_verify_timeout_with_profile(profile)
-    if mgr in ("yarn", "npm", "bun", "pnpm"):
+    if mgr in NODE_MANAGERS:
         return verify_node(ws)
     if mgr == "go":
         proc = _timed_run(

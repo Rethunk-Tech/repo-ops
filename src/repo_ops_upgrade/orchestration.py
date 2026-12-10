@@ -31,6 +31,7 @@ from repo_ops_core.state import (
 from repo_ops_core.text import first_error_line
 from repo_ops_js.holds import hold_for_run, release_run_hold, resolve_package_hold
 from repo_ops_js.overrides import overrides_audit
+from repo_ops_lockfiles.constants import NODE_MANAGERS
 from repo_ops_lockfiles.snapshots import (
     diff_workspace_snapshots,
     snapshot_workspace_files,
@@ -184,7 +185,7 @@ def _is_managed_dirty_path(ws: Workspace, repo: Path, norm: str) -> bool:
         return False
     if rel.parent == Path("."):
         return rel.name in names
-    if ws.manager not in ("yarn", "npm", "pnpm", "bun") or rel.name not in names:
+    if ws.manager not in NODE_MANAGERS or rel.name not in names:
         return False
     # A root-scanned node monorepo's install rewrites member manifests too, and
     # the commit scope stages them, so a leftover there is still this upgrade's.

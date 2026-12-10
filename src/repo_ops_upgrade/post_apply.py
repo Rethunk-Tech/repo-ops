@@ -14,6 +14,7 @@ from repo_ops_core.process import run
 from repo_ops_core.version_utils import normalize_version
 from repo_ops_lockfiles.constants import (
     DENO_LOCKFILES,
+    DEP_SECTIONS,
     GO_LOCKFILES,
     NODE_LOCKFILES,
     PY_LOCKFILES,
@@ -59,9 +60,7 @@ _STATE_BYTE_BUDGET = 8 * 1024 * 1024
 
 WorktreeState = dict[str, bytes | FileDigest | None]
 
-_NODE_DEP_SECTIONS = frozenset(
-    ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
-)
+_NODE_DEP_SECTIONS = frozenset(DEP_SECTIONS)
 _DENO_IMPORT_SECTIONS = frozenset(("imports", "scopes"))
 # Manifests apply rewrites that are not lockfile snapshot members.
 _POST_APPLY_MANIFESTS = ("deno.json", "deno.jsonc", "Cargo.toml")

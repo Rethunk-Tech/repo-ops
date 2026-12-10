@@ -16,9 +16,12 @@ from repo_ops_core.git import git_repo_for
 from repo_ops_core.version_utils import normalize_version, semver_tuple
 from repo_ops_lockfiles.constants import (
     DENO_LOCKFILES,
+    DEP_SECTIONS,
     GO_LOCKFILES,
     NODE_LOCKFILES,
+    NODE_MANAGERS,
     PY_LOCKFILES,
+    PY_MANAGERS,
     RUST_LOCKFILES,
     manifest_names_for_manager,
 )
@@ -202,9 +205,9 @@ def snapshot_workspace_files(mdir: Path, manager: str) -> dict[Path, bytes]:
 
         return {p: p.read_bytes() for p in find_nuget_files(mdir)}
     names: tuple[str, ...]
-    if manager in ("yarn", "npm", "pnpm", "bun"):
+    if manager in NODE_MANAGERS:
         names = NODE_LOCKFILES
-    elif manager in ("uv", "pip-tools", "poetry", "pdm", "pipenv"):
+    elif manager in PY_MANAGERS:
         names = PY_LOCKFILES
     elif manager == "go":
         names = GO_LOCKFILES
@@ -229,7 +232,7 @@ def snapshot_workspace_files(mdir: Path, manager: str) -> dict[Path, bytes]:
         for p in cargo_manifests(mdir):
             if p.is_file():
                 out[p] = p.read_bytes()
-    if manager in ("yarn", "npm", "pnpm", "bun"):
+    if manager in NODE_MANAGERS:
         # Workspace-member manifests: a monorepo apply edits them, and a revert
         # that skipped them would leave a bumped range beside a restored lockfile.
         for p in package_json_paths(mdir)[1:]:
@@ -265,12 +268,7 @@ def _pkg_json_dep_changes(before: bytes, after: bytes) -> list[Change]:
     except json.JSONDecodeError:
         return []
     changes: list[Change] = []
-    for section in (
-        "dependencies",
-        "devDependencies",
-        "peerDependencies",
-        "optionalDependencies",
-    ):
+    for section in DEP_SECTIONS:
         b_sec = (b_pkg.get(section) or {}) if isinstance(b_pkg, dict) else {}
         a_sec = (a_pkg.get(section) or {}) if isinstance(a_pkg, dict) else {}
         for name in set(b_sec) | set(a_sec):
