@@ -116,20 +116,12 @@ def _catalog_specs(ws: Workspace) -> dict[str, list[str]]:
     return specs
 
 
-def _catalog_version_key(spec: str) -> tuple[int, tuple[int, ...] | str]:
-    normalized = normalize_version(spec)
-    try:
-        return (0, semver_tuple(normalized))
-    except (TypeError, ValueError):
-        return (1, normalized)
+def _catalog_version_key(spec: str) -> tuple[int, ...]:
+    return semver_tuple(normalize_version(spec))
 
 
 def _catalog_spec_is_behind(spec: str, target: str) -> bool:
-    spec_key = _catalog_version_key(spec)
-    target_key = _catalog_version_key(target)
-    if spec_key[0] == target_key[0] == 0:
-        return spec_key < target_key
-    return spec != target
+    return _catalog_version_key(spec) < _catalog_version_key(target)
 
 
 def _catalog_spec_from_version(spec: str) -> str:
