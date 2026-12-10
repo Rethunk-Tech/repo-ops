@@ -241,19 +241,8 @@ def _versions_toml_lock(p: Path) -> set[str]:
     return {f"{name}@{ver}" for name, ver in toml_lock_versions(p).items()}
 
 
-def versions_pdm_lock(p: Path) -> set[str]:
-    """pdm.lock (TOML) → set of name@version."""
-    return _versions_toml_lock(p)
-
-
-def versions_poetry_lock(p: Path) -> set[str]:
-    """poetry.lock (TOML) → set of name@version."""
-    return _versions_toml_lock(p)
-
-
-def versions_uv_lock(p: Path) -> set[str]:
-    """uv.lock (TOML) → set of name@version (PEP 503-normalized names)."""
-    return _versions_toml_lock(p)
+# Separate names so dependabot can monkeypatch each lockfile kind independently.
+versions_pdm_lock = versions_poetry_lock = versions_uv_lock = _versions_toml_lock
 
 
 def versions_pipenv_lock(p: Path) -> set[str]:
