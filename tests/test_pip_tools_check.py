@@ -12,8 +12,10 @@ from repo_ops_core.holds import HoldRule
 from repo_ops_models import Workspace
 from repo_ops_py_pip_tools.pip_tools import (
     _compile_requirements,
+    _hold_constraints_file,
     _pip_tools_bumped_requirement,
     _pip_tools_latest_direct_changes,
+    _run_uv_compile,
     apply_pip_tools,
     check_pip_tools,
 )
@@ -444,3 +446,41 @@ def test_apply_targeted_bump_that_lands_another_version_is_restored(tmp_path: Pa
     assert [c.name for c in remaining] == ["torch"]
     assert (tmp_path / "requirements.in").read_text() == "torch==2.14.1\n"
     assert (tmp_path / "requirements.txt").read_text() == "torch==2.14.1\n"
+
+
+def test_hold_constraints_file_restores_an_existing_file(tmp_path: Path, make_workspace) -> None:
+    (tmp_path / "requirements.in").write_text("foo\n")
+    holds = tmp_path / ".repo-ops-holds.txt"
+    holds.write_text("operator==1\n")
+    ws = make_workspace(tmp_path, ecosystem="python", manager="pip-tools", label="demo")
+    rule = HoldRule(package="foo", max_version="2")
+    with (
+        patch("repo_ops_py_pip_tools.pip_tools.resolve_package_hold", return_value=rule),
+        _hold_constraints_file(ws, tmp_path / "requirements.in") as path,
+    ):
+        assert path == holds
+        assert "foo<=" in holds.read_text()
+    assert holds.read_text() == "operator==1\n"
+
+
+def test_unsolvable_retry_restores_or_removes_the_constraints_file(
+    tmp_path: Path, make_workspace
+) -> None:
+    holds = tmp_path / ".repo-ops-holds.txt"
+    ws = make_workspace(tmp_path, ecosystem="python", manager="pip-tools", label="demo")
+    seen: list[str] = []
+
+    def fake_run(cmd, cwd, timeout=None):
+        if "-c" not in cmd:
+            return _proc(1, stderr=_NO_SOLUTION)
+        seen.append(holds.read_text())
+        return _proc(0)
+
+    for before in ("operator==1\n", None):
+        holds.unlink(missing_ok=True)
+        if before is not None:
+            holds.write_text(before)
+        with patch("repo_ops_py_pip_tools.pip_tools.run", side_effect=fake_run):
+            _run_uv_compile(ws, ["uv"], None, timeout=1, current={"torch": "2.14.0"})
+        assert (holds.read_text() if holds.exists() else None) == before
+    assert seen == ["operator==1\ntorch==2.14.0\n", "torch==2.14.0\n"]
