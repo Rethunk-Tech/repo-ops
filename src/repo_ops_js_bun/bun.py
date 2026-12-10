@@ -238,7 +238,11 @@ def _update_advised(ws: Workspace, skip: set[str]) -> list[Change]:
             installed = resolved(ws, name) or "unknown"
             held.append(Change(name, installed, rule.max_version))
     if names:
-        run(with_ignore_scripts(["bun", "update", "--", *names]), ws.path, timeout=TIMEOUT_APPLY)
+        proc = run(
+            with_ignore_scripts(["bun", "update", "--", *names]), ws.path, timeout=TIMEOUT_APPLY
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(proc.stderr.strip() or "bun update failed")
     return held
 
 

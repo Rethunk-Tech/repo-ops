@@ -428,6 +428,23 @@ def test_apply_bun_audit_held_reads_hoisted_version_and_skips_enforced(tmp_path:
         assert _update_advised(ws, {"lodash"}) == []
 
 
+def test_update_advised_raises_when_bun_update_fails(tmp_path: Path) -> None:
+    from repo_ops_js_bun.bun import _update_advised
+
+    ws = Workspace(path=tmp_path, ecosystem="node", manager="bun", git_repo=tmp_path, label="a")
+
+    def fake_run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:2] == ["bun", "audit"]:
+            return subprocess.CompletedProcess(list(cmd), 1, stdout='{"lodash": [{}]}', stderr="")
+        return subprocess.CompletedProcess(list(cmd), 1, stdout="", stderr="update boom")
+
+    with (
+        patch("repo_ops_js_bun.bun.run", fake_run),
+        pytest.raises(RuntimeError, match="update boom"),
+    ):
+        _update_advised(ws, set())
+
+
 def test_exact_flag_only_for_a_pinned_dependency() -> None:
     pkg = {"dependencies": {"a": "1.2.3", "b": "^1.2.3"}}
     assert _exact_flag("a", pkg) == ["--exact"]
