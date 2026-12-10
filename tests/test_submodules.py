@@ -39,19 +39,13 @@ def test_parse_gitmodules_and_discover(tmp_path: Path, init_git_repo) -> None:
     assert "parent" in payload[0]
 
 
-def test_sort_bundles_children_first(tmp_path: Path) -> None:
+def test_sort_bundles_children_first(tmp_path: Path, make_submodule_link) -> None:
     parent = tmp_path / "parent"
     child = parent / "sub"
     child.mkdir(parents=True)
     parent_p = parent.resolve()
     child_p = child.resolve()
-    links = [
-        submodules.SubmoduleLink(
-            path="sub",
-            git_repo=child_p,
-            parent=parent_p,
-        )
-    ]
+    links = [make_submodule_link(parent_p)]
     ordered = submodules.sort_bundles_children_first(
         [parent_p, child_p],
         links,

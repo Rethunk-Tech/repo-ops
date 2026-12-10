@@ -397,12 +397,10 @@ def test_worker_that_returns_no_result_marks_workspace_failed(
 
 
 def test_held_submodule_clamp_failure_is_reported_not_raised(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, upgrade_args
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, upgrade_args, make_submodule_link
 ) -> None:
     repo, bundle = _single_bundle(tmp_path, monkeypatch)
-    link = sub_mod.SubmoduleLink(
-        path="sub", git_repo=(repo / "sub").resolve(), parent=repo.resolve(), url="https://x/s.git"
-    )
+    link = make_submodule_link(repo, url="https://x/s.git")
     monkeypatch.setattr(sub_mod, "discover_submodules_under_roots", lambda *a, **kw: [link])
 
     def _clamp_fails(*a: object, **kw: object) -> list:

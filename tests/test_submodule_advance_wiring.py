@@ -76,7 +76,7 @@ def _make_bundle(git_repo: Path, *, with_change: bool = False) -> RepoBundle:
 
 
 def test_apply_submodule_tag_advances_invoked_via_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, init_git_repo
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, init_git_repo, make_submodule_link
 ) -> None:
     """apply_submodule_tag_advances is reachable from the normal apply flow."""
     import repo_ops_upgrade.run as run_mod
@@ -115,12 +115,7 @@ def test_apply_submodule_tag_advances_invoked_via_run(
     monkeypatch.setattr(disc, "merge_action_only_bundles", _fake_merge)
 
     # Submodule discovery returns a link so the advance path is entered
-    fake_link = sub_mod.SubmoduleLink(
-        path="sub",
-        git_repo=(repo / "sub").resolve(),
-        parent=repo.resolve(),
-        url="https://example.com/sub.git",
-    )
+    fake_link = make_submodule_link(repo)
     monkeypatch.setattr(sub_mod, "discover_submodules_under_roots", lambda *a, **kw: [fake_link])
 
     import contextlib
@@ -138,7 +133,7 @@ def test_apply_submodule_tag_advances_invoked_via_run(
 
 
 def test_apply_filter_node_skips_actions_and_submodules(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, init_git_repo
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, init_git_repo, make_submodule_link
 ) -> None:
     """``apply --filter node`` must not rewrite Actions pins or checkout submodule tags."""
     import repo_ops_upgrade.discovery as disc
@@ -168,12 +163,7 @@ def test_apply_filter_node_skips_actions_and_submodules(
         "apply_submodule_tag_advances",
         lambda *a, **kw: sub_calls.append(a) or [],
     )
-    fake_link = sub_mod.SubmoduleLink(
-        path="sub",
-        git_repo=(repo / "sub").resolve(),
-        parent=repo.resolve(),
-        url="https://example.com/sub.git",
-    )
+    fake_link = make_submodule_link(repo)
     monkeypatch.setattr(sub_mod, "discover_submodules_under_roots", lambda *a, **kw: [fake_link])
 
     import contextlib
@@ -354,6 +344,7 @@ def test_failed_submodule_bump_fails_the_run(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     init_git_repo,
+    make_submodule_link,
     capsys: pytest.CaptureFixture[str],
     reason: str,
 ) -> None:
@@ -364,12 +355,7 @@ def test_failed_submodule_bump_fails_the_run(
     repo = (root / "myrepo").resolve()
     repo.mkdir(parents=True)
     init_git_repo(repo, commit=True, filename="file.txt", content="v1\n")
-    link = sub_mod.SubmoduleLink(
-        path="sub",
-        git_repo=repo / "sub",
-        parent=repo,
-        url="https://example.com/sub.git",
-    )
+    link = make_submodule_link(repo)
     failed = sub_mod.SubmoduleTagBump(
         path="sub",
         url=link.url,
