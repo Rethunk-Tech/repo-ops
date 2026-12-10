@@ -20,12 +20,7 @@ def test_timeout_apply_covers_install() -> None:
     assert TIMEOUT_APPLY >= 300
 
 
-_RESOLVER_PATH = "repo_ops_js.guards.resolved_version_from_node_modules"
 _OUTDATED = "repo_ops_js_npm.npm._npm_outdated"
-
-
-def _fake_run_ok(cmd, cwd, timeout=600, env=None):
-    return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
 
 def test_apply_npm_noop_when_nothing_outdated(

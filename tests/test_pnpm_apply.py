@@ -16,7 +16,6 @@ from repo_ops_js_pnpm.pnpm import (
 )
 from repo_ops_models import Change
 
-_RESOLVER_PATH = "repo_ops_js.guards.resolved_version_from_node_modules"
 _OUTDATED = "repo_ops_js_pnpm.pnpm._pnpm_outdated"
 
 
