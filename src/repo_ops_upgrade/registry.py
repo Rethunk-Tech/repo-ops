@@ -100,10 +100,10 @@ def check_workspace(ws: Workspace) -> WorkspaceResult:
 
 def apply_workspace(ws: Workspace) -> list[Change]:
     """Apply upgrades; return the applier's behind_latest gaps (yarn) or []."""
-    if ws.ecosystem == "node":
-        corepack_prepare(ws.manager, ws.path)
     applier = APPLIERS.get(ws.manager)
     if not applier:
-        raise RuntimeError(f"no applier for {ws.manager}")
+        raise WorkspaceSkip(f"unsupported manager {ws.manager}")
+    if ws.ecosystem == "node":
+        corepack_prepare(ws.manager, ws.path)
     behind = applier(ws)
     return behind or []

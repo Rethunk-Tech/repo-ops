@@ -127,12 +127,12 @@ def test_remediations_not_run_after_apply_fail(tmp_path: Path, make_workspace) -
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# missing applier RuntimeError → workspace fail
+# manager without an applier → workspace skip
 # ══════════════════════════════════════════════════════════════════════════════
 
 
-def test_missing_applier_maps_to_workspace_fail(tmp_path: Path, make_workspace) -> None:
-    ws = make_workspace(tmp_path, manager="npm", ecosystem="node", label="demo")
+def test_unsupported_manager_maps_to_workspace_skip(tmp_path: Path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, manager="pdm", ecosystem="py", label="demo")
     wr = WorkspaceResult(workspace=ws)
 
     with (
@@ -144,11 +144,6 @@ def test_missing_applier_maps_to_workspace_fail(tmp_path: Path, make_workspace) 
             return_value={},
         ),
         patch("repo_ops_upgrade.orchestration.dispatch_remediations"),
-        # Call through orchestration so RuntimeError is classified as fail.
-        patch(
-            "repo_ops_upgrade.orchestration.ecosystems.apply_workspace",
-            side_effect=RuntimeError("no applier for npm"),
-        ),
     ):
         out = orchestration.process_workspace(
             wr,
@@ -157,18 +152,8 @@ def test_missing_applier_maps_to_workspace_fail(tmp_path: Path, make_workspace) 
             allow_dirty=False,
         )
 
-    assert out.status == "fail"
-    assert "no applier" in (out.error or "")
-
-
-def test_registry_apply_workspace_raises_without_applier(tmp_path: Path, make_workspace) -> None:
-    ws = make_workspace(tmp_path, manager="npm", ecosystem="node", label="demo")
-    with (
-        patch.dict(registry.APPLIERS, {}, clear=True),
-        patch("repo_ops_upgrade.registry.corepack_prepare"),
-        pytest.raises(RuntimeError, match="no applier for npm"),
-    ):
-        registry.apply_workspace(ws)
+    assert out.status == "skip"
+    assert "unsupported manager pdm" in (out.error or "")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
