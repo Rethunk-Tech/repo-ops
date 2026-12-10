@@ -69,16 +69,12 @@ def _has_actionable_work(bundles: dict[Path, RepoBundle]) -> bool:
         for wr in bundle.workspaces:
             if wr.changes or wr.remediations or wr.status not in ("ok", "skip"):
                 return True
-        for ab in bundle.actions:
-            # A ``warn`` row is actionlint's shellcheck note and ``policy`` is an
-            # org-policy observation: neither is drift plan can act on, and
-            # counting them turns every plan into a permanent exit 1.
-            if ab.status not in ("ok", "warn", "policy"):
-                return True
-            if ab.report_only:
-                continue
-            if ab.pin != ab.latest:
-                return True
+        # ``warn`` (actionlint's shellcheck note), ``policy`` observations and
+        # report-only "newer major" rows are not drift plan can act on; counting
+        # them would turn every plan into a permanent exit 1.
+        summary = bundle.actions_summary()
+        if summary["failures"] or summary["bumps"]:
+            return True
     return False
 
 
