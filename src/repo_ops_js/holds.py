@@ -29,7 +29,11 @@ from repo_ops_core.holds import (
     workspace_rel,
 )
 from repo_ops_core.process import run
-from repo_ops_core.version_utils import semver_precedence, version_satisfies_ceiling
+from repo_ops_core.version_utils import (
+    ceiling_width,
+    semver_precedence,
+    version_satisfies_ceiling,
+)
 from repo_ops_js.expo import expo_hold
 from repo_ops_lockfiles.constants import DEP_SECTIONS, DIRECT_DEP_SECTIONS
 from repo_ops_lockfiles.snapshots import resolved_version_from_node_modules
@@ -146,7 +150,7 @@ def hold_install_spec(ws: Workspace, name: str, rule: HoldRule) -> str:
     release = ceiling_version(ws, name, rule)
     if release is None:
         return hold_version_spec(rule)
-    width = len(rule.max_version.split("."))
+    width = ceiling_width(rule.max_version)
     return f"^{release}" if width == 1 else f"~{release}" if width == 2 else release
 
 

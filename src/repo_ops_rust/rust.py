@@ -38,7 +38,12 @@ from repo_ops_core.holds import (
 )
 from repo_ops_core.process import failure_text, run
 from repo_ops_core.requirement import requirement_satisfied
-from repo_ops_core.version_utils import semver_tuple, version_parts, version_satisfies_ceiling
+from repo_ops_core.version_utils import (
+    ceiling_width,
+    semver_tuple,
+    version_parts,
+    version_satisfies_ceiling,
+)
 from repo_ops_models import Change, Workspace
 
 
@@ -103,9 +108,8 @@ def _cargo_registry_versions(crate_name: str) -> tuple[str, ...]:
 
 def _cargo_precise_version(crate_name: str, max_version: str) -> str:
     """Resolve a hold ceiling to an exact published Cargo version."""
-    parts = [part for part in max_version.strip().lstrip("v").split(".") if part]
-    if len(parts) == 3:
-        return ".".join(parts)
+    if ceiling_width(max_version) == 3:
+        return max_version.strip().lstrip("vV")
 
     try:
         candidates = [

@@ -90,9 +90,18 @@ def pep440_precedence(version: str) -> tuple:
     return semver_precedence(re.sub(r"^([\d.]*\d)\.?((?:a|b|rc|dev)\d*)", r"\1-\2", version))
 
 
+def _ceiling_parts(max_version: str) -> list[str]:
+    return [p for p in max_version.strip().lstrip("vV").split(".") if p]
+
+
+def ceiling_width(max_version: str) -> int:
+    """How many components a hold ceiling pins: 1 major, 2 minor, 3 exact."""
+    return len(_ceiling_parts(max_version))
+
+
 def hold_ceiling_spec(max_version: str) -> str:
     """Return a PEP 440 upper-bound constraint for a hold ceiling."""
-    parts = [p for p in max_version.strip().split(".") if p]
+    parts = _ceiling_parts(max_version)
     padded = (parts + ["999999"] * 3)[:3]
     return "<=" + ".".join(padded)
 

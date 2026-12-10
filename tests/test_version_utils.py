@@ -71,3 +71,9 @@ def test_pep440_precedence_orders_post_extra_component_and_prerelease():
 
 def test_version_parts_without_digits_sorts_lowest() -> None:
     assert version_parts("latest") == (0, 0, 0, 1)
+
+
+def test_ceiling_width_ignores_v_prefix_and_empty_parts() -> None:
+    from repo_ops_core.version_utils import ceiling_width
+
+    assert [ceiling_width(c) for c in ("5", "v5.4", "5.", "1.2.3")] == [1, 2, 1, 3]
