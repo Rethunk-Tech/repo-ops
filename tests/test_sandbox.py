@@ -366,6 +366,17 @@ def test_memory_scope_is_empty_for_memory_zero_even_with_a_user_manager(
         ("go.env", "GOAUTH=netrc\n", "GOFLAGS=-mod=mod\n"),
         ("pip.conf", "index-url = https://user:pass@host/simple/\n", "timeout = 5\n"),
         ("gitconfig", "[credential]\n\thelper = store\n", "[user]\n\tname = A\n"),
+        (
+            "gitconfig",
+            "\textraheader = Authorization: basic QUJD\n",
+            "\tsslverify = true\n",
+        ),
+        (
+            "gitconfig",
+            '[url "https://u:tok@github.com/"]\n\tinsteadOf = https://github.com/\n',
+            "[user]\n\tname = A\n",
+        ),
+        ("npmrc", "registry=https://user:pw@host/\n", "fund=false\n"),
     ],
 )
 def test_scrub_drops_credential_lines_and_keeps_neighbours(name: str, line: str, keep: str) -> None:

@@ -72,6 +72,7 @@ _GOAUTH = re.compile(r"^\s*GOAUTH\s*=")
 # Signing keys live under the masked ~/.ssh, so a commit the run makes would fail to sign.
 _GIT_SIGNING = re.compile(r"^\s*(signingkey|gpgsign)\s*=", re.I)
 # An https->ssh rewrite sends every fetch through the masked ~/.ssh, which has no known_hosts.
+_GIT_EXTRAHEADER = re.compile(r"^\s*extraheader\s*=", re.I)
 _GIT_SSH_REWRITE = re.compile(r'^\s*\[url\s+"(git@|ssh://)', re.I)
 
 
@@ -92,13 +93,16 @@ def _scrub_credentials(name: str, text: str) -> str:
             in_credential = (
                 line.lstrip().lower().startswith("[credential")
                 or _GIT_SSH_REWRITE.match(line) is not None
+                or _URL_CREDENTIAL.search(line) is not None
             )
         if in_credential:
             continue
-        if name == "gitconfig" and _GIT_SIGNING.match(line):
+        if name == "gitconfig" and (_GIT_SIGNING.match(line) or _GIT_EXTRAHEADER.match(line)):
             continue
         if name == "npmrc":
-            bad = _NPMRC_AUTH.search(line.split("=", 1)[0].strip()) is not None and "=" in line
+            bad = (
+                _NPMRC_AUTH.search(line.split("=", 1)[0].strip()) is not None and "=" in line
+            ) or _URL_CREDENTIAL.search(line) is not None
         elif name == "go.env":
             bad = _GOAUTH.match(line) is not None
         else:
