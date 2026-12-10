@@ -191,9 +191,11 @@ def _gomod_require_paths(ws: Workspace) -> set[str] | None:
     return None if requires is None else set(requires)
 
 
-def _gomod_requires(ws: Workspace) -> dict[str, str] | None:
-    """Map each go.mod ``require`` path to its recorded version (``""`` if absent)."""
-    proc = _go(["mod", "edit", "-json"], ws.path, timeout=TIMEOUT_CHECK)
+def _gomod_requires(ws: Workspace, gomod: str | None = None) -> dict[str, str] | None:
+    """Map each ``require`` path of the workspace's go.mod (or *gomod*) to its recorded version (``""`` if absent)."""
+    proc = _go(
+        ["mod", "edit", "-json", *([gomod] if gomod else [])], ws.path, timeout=TIMEOUT_CHECK
+    )
     if proc.returncode != 0:
         return None
     try:
@@ -474,17 +476,12 @@ def _requires_held_module_over_ceiling(ws: Workspace, path: str, version: str) -
         return False
     if not gomod:
         return False
-    proc = _go(["mod", "edit", "-json", gomod], ws.path, timeout=TIMEOUT_CHECK)
-    if proc.returncode != 0:
-        return False
-    try:
-        requires = json.loads(proc.stdout).get("Require") or []
-    except (json.JSONDecodeError, AttributeError):
+    requires = _gomod_requires(ws, gomod)
+    if requires is None:
         return False
     return any(
-        not target_within_hold(str(r.get("Version") or ""), _resolve_module_hold(ws, r["Path"]))
-        for r in requires
-        if isinstance(r, dict) and isinstance(r.get("Path"), str)
+        not target_within_hold(version, _resolve_module_hold(ws, module))
+        for module, version in requires.items()
     )
 
 

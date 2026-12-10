@@ -176,6 +176,10 @@ def test_structured_lockfiles_name_the_packages_that_moved(tmp_path: Path) -> No
     assert moves("go.mod", go_before, go_after, "go") == [
         ("github.com/spf13/cobra", "v1.5.0", "v1.7.0")
     ]
+    crate = b'[[package]]\nname = "syn"\nversion = "%s"\n'
+    assert moves("Cargo.lock", crate % b"1.0.0" + crate % b"2.0.0", crate % b"2.0.0", "rust") == [
+        ("syn", "1.0.0, 2.0.0", "2.0.0")
+    ]
     assert moves("go.sum", b"a\n", b"b\n", "go") == []
     assert moves("package-lock.json", npm_before, npm_after, "npm") == [
         ("semver", "6.0.0", "7.8.6")

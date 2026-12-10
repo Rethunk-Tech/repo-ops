@@ -77,8 +77,10 @@ from repo_ops_core.git import is_git_dirty, repo_label, run_git
 from repo_ops_core.version_utils import pep440_precedence, semver_tuple
 from repo_ops_core.walk import iter_scanned_dirs
 from repo_ops_lockfiles.parsers import (
+    parse_go_mod_requires,
     split_name_version,
     versions_bun_lock,
+    versions_cargo_lock,
     versions_deno_lock,
     versions_npm_lock,
     versions_pdm_lock,
@@ -377,12 +379,9 @@ def _cargo_lock_entries(root: Path):
     """Yield (name, version) for every ``[[package]]`` in every Cargo.lock under *root*."""
     for cargo_lock in _find_files(root, "Cargo.lock"):
         with contextlib.suppress(Exception):
-            text = cargo_lock.read_text(encoding="utf-8", errors="replace")
-            for block in re.split(r"\[\[package\]\]", text)[1:]:
-                name_m = re.search(r'name\s*=\s*"([^"]+)"', block)
-                ver_m = re.search(r'version\s*=\s*"([^"]+)"', block)
-                if name_m and ver_m:
-                    yield name_m.group(1), ver_m.group(1)
+            for entry in versions_cargo_lock(cargo_lock):
+                name, _, ver = entry.rpartition("@")
+                yield name, ver
 
 
 def _read_container_pins(directory: Path, result: dict[str, str]) -> None:
@@ -444,7 +443,7 @@ def _manifest_versions(repo: str) -> dict[str, str]:
     for go_mod in _find_files(root, "go.mod"):
         with contextlib.suppress(Exception):
             text = go_mod.read_text(encoding="utf-8", errors="replace")
-            result.update(_go_mod_requires(text))
+            result.update((mod, _strip_v(ver)) for mod, ver in parse_go_mod_requires(text).items())
 
     # Rust: Cargo.lock may hold one crate at several versions; keep the highest.
     for name, ver in _cargo_lock_entries(root):
@@ -460,36 +459,6 @@ def _manifest_versions(repo: str) -> dict[str, str]:
             _read_actions_pins(mdir, filenames, result)
 
     return result
-
-
-def _go_mod_requires(text: str) -> dict[str, str]:
-    """Module -> version from go.mod ``require`` directives only.
-
-    exclude, replace and retract directives name versions too; none of them is
-    what the module builds with.
-    """
-    requires: dict[str, str] = {}
-    directive = ""
-    for raw in text.splitlines():
-        line = raw.split("//", 1)[0].strip()
-        if directive:
-            if line == ")":
-                directive = ""
-                continue
-            fields = line.split()
-        else:
-            fields = line.split()
-            if not fields:
-                continue
-            if fields[-1] == "(":
-                directive = fields[0]
-                continue
-            if fields[0] != "require":
-                continue
-            fields = fields[1:]
-        if directive in ("", "require") and len(fields) == 2 and fields[1].startswith("v"):
-            requires[fields[0]] = _strip_v(fields[1])
-    return requires
 
 
 def _version_gte(current: str, target: str) -> bool:

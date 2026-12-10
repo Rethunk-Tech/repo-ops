@@ -241,6 +241,45 @@ def _versions_toml_lock(p: Path) -> set[str]:
     return {f"{name}@{ver}" for name, ver in toml_lock_versions(p).items()}
 
 
+def versions_cargo_lock(p: Path) -> set[str]:
+    """Cargo.lock → set of crate@version; a crate locked at several versions yields each."""
+    return {
+        f"{pkg['name']}@{pkg['version']}"
+        for pkg in (read_toml_file(p) or {}).get("package", [])
+        if isinstance(pkg, dict) and pkg.get("name") and pkg.get("version")
+    }
+
+
+def parse_go_mod_requires(text: str) -> dict[str, str]:
+    """Module -> version (``v`` kept) from go.mod ``require`` directives only.
+
+    exclude, replace and retract directives name versions too; none of them is
+    what the module builds with.
+    """
+    requires: dict[str, str] = {}
+    directive = ""
+    for raw in text.splitlines():
+        line = raw.split("//", 1)[0].strip()
+        if directive:
+            if line == ")":
+                directive = ""
+                continue
+            fields = line.split()
+        else:
+            fields = line.split()
+            if not fields:
+                continue
+            if fields[-1] == "(":
+                directive = fields[0]
+                continue
+            if fields[0] != "require":
+                continue
+            fields = fields[1:]
+        if directive in ("", "require") and len(fields) == 2 and fields[1].startswith("v"):
+            requires[fields[0]] = fields[1]
+    return requires
+
+
 # Separate names so dependabot can monkeypatch each lockfile kind independently.
 versions_pdm_lock = versions_poetry_lock = versions_uv_lock = _versions_toml_lock
 

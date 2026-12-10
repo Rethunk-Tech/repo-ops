@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -25,7 +24,11 @@ from repo_ops_lockfiles.constants import (
     RUST_LOCKFILES,
     manifest_names_for_manager,
 )
-from repo_ops_lockfiles.parsers import split_name_version, yarn_lock_descriptor_versions
+from repo_ops_lockfiles.parsers import (
+    parse_go_mod_requires,
+    split_name_version,
+    yarn_lock_descriptor_versions,
+)
 from repo_ops_models import Change
 
 # Coarse Change entries for lockfiles that lack structured per-package diffs.
@@ -41,15 +44,10 @@ _COARSE_DIFF_LOCKFILES = frozenset(
     - {"package.json", "yarn.lock", "go.mod", "go.sum"}
 )
 
-_GO_REQUIRE_RE = re.compile(r"^\s*(?:require\s+)?([^\s()/]+\.[^\s()]+)\s+(v\S+)", re.MULTILINE)
-
 
 def _go_mod_versions(data: bytes) -> dict[str, set[str]]:
-    text = data.decode("utf-8", errors="replace")
-    out: dict[str, set[str]] = {}
-    for module, version in _GO_REQUIRE_RE.findall(text):
-        out.setdefault(module, set()).add(version)
-    return out
+    requires = parse_go_mod_requires(data.decode("utf-8", errors="replace"))
+    return {module: {version} for module, version in requires.items()}
 
 
 def _versions_via_parser(parser: Callable[[Path], set[str]], name: str, data: bytes):
@@ -83,6 +81,7 @@ def _lockfile_moves(name: str, before: bytes, after: bytes) -> list[Change] | No
         "pdm.lock": parsers.versions_pdm_lock,
         "poetry.lock": parsers.versions_poetry_lock,
         "deno.lock": parsers.versions_deno_lock,
+        "Cargo.lock": parsers.versions_cargo_lock,
     }
     try:
         if name == "go.mod":
@@ -240,27 +239,6 @@ def snapshot_workspace_files(mdir: Path, manager: str) -> dict[Path, bytes]:
     return out
 
 
-def _cargo_lock_changes(before: bytes, after: bytes) -> list[Change] | None:
-    """Per-crate moves between two ``Cargo.lock`` texts; None when either fails to parse."""
-    import tomllib
-
-    def versions(data: bytes) -> dict[str, set[str]]:
-        out: dict[str, set[str]] = {}
-        for pkg in tomllib.loads(data.decode("utf-8")).get("package", []):
-            out.setdefault(str(pkg.get("name")), set()).add(str(pkg.get("version")))
-        return out
-
-    try:
-        b_map, a_map = versions(before), versions(after)
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
-        return None
-    return [
-        Change(name, ", ".join(sorted(b_map.get(name, ()))) or "?", ", ".join(sorted(a_map[name])))
-        for name in sorted(a_map)
-        if a_map[name] != b_map.get(name)
-    ]
-
-
 def _pkg_json_dep_changes(before: bytes, after: bytes) -> list[Change]:
     try:
         b_pkg = json.loads(before.decode("utf-8", errors="replace"))
@@ -333,9 +311,7 @@ def diff_workspace_snapshots(
             # the post-apply fallback, which reports the workspace's lockfiles.
             seen.add(path.name)
             changes.append(Change(path.name, "changed", "changed"))
-        elif (path.name == "Cargo.lock" and (moves := _cargo_lock_changes(b, a)) is not None) or (
-            moves := _lockfile_moves(path.name, b, a)
-        ) is not None:
+        elif (moves := _lockfile_moves(path.name, b, a)) is not None:
             for c in moves:
                 if c.name not in seen:
                     seen.add(c.name)
