@@ -102,7 +102,7 @@ def test_workspace_dependency_targeted_bump_checks_and_rewrites(
     assert isinstance(result, tuple)
     assert [(change.name, change.to) for change in result[0]] == [("serde", "2.0.0")]
 
-    def fake_run(cmd, cwd, timeout=0):
+    def fake_run(cmd, cwd, timeout=0, env=None):
         if cmd == ["cargo", "update", "-p", "serde", "--precise", "2.0.0"]:
             lockfile.write_text("serde 2.0.0\n", encoding="utf-8")
         return make_proc()
@@ -135,7 +135,7 @@ def test_apply_rust_reuses_check_registry_lookup(
         registry_calls.append(crate_name)
         return ("2.0.0",)
 
-    def fake_run(cmd, cwd, timeout=0):
+    def fake_run(cmd, cwd, timeout=0, env=None):
         if cmd == ["cargo", "update", "-p", "serde", "--precise", "2.0.0"]:
             lockfile.write_text("serde 2.0.0\n", encoding="utf-8")
         return make_proc()
@@ -217,7 +217,7 @@ def test_apply_rust_bumps_manifest_and_precise_updates_lock(
     lockfile.write_text("serde 1.0.0\n", encoding="utf-8")
     calls: list[list[str]] = []
 
-    def fake_run(cmd, cwd, timeout=0):
+    def fake_run(cmd, cwd, timeout=0, env=None):
         calls.append(list(cmd))
         if cmd == ["cargo", "update", "-p", "serde", "--precise", "2.0.0"]:
             lockfile.write_text("serde 2.0.0\n", encoding="utf-8")
@@ -258,7 +258,7 @@ def test_apply_rust_restores_manifest_and_lock_on_precise_failure(
     manifest.write_text(original_manifest, encoding="utf-8")
     lockfile.write_text(original_lock, encoding="utf-8")
 
-    def fake_run(cmd, cwd, timeout=0):
+    def fake_run(cmd, cwd, timeout=0, env=None):
         if cmd == ["cargo", "update", "-p", "serde", "--precise", "2.0.0"]:
             return make_proc(1, stderr="constraint conflict")
         return make_proc()
@@ -346,7 +346,7 @@ def test_apply_rust_falls_back_when_old_major_is_still_required(
     )
     lockfile.write_text("serde 1.0.0\n", encoding="utf-8")
 
-    def fake_run(cmd, cwd, timeout=0):
+    def fake_run(cmd, cwd, timeout=0, env=None):
         if cmd == ["cargo", "update", "-p", "serde", "--precise", "2.0.0"]:
             return make_proc(101, stderr='failed to select a version for `serde = "^1"`')
         if cmd == ["cargo", "update", "-p", "serde"]:
@@ -420,7 +420,7 @@ def test_workspace_members_are_scanned_and_bumped(
     lockfile.write_text("old\n", encoding="utf-8")
     ws = make_workspace(tmp_path, ecosystem="rust", manager="rust", label="crate")
 
-    def fake_run(cmd, cwd, timeout=0):
+    def fake_run(cmd, cwd, timeout=0, env=None):
         if cmd[:3] == ["cargo", "update", "-p"] and "--precise" in cmd:
             lockfile.write_text(f"{lockfile.read_text()}{cmd[3]}\n", encoding="utf-8")
         return make_proc()
