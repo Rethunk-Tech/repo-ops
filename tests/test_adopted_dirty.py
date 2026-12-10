@@ -9,7 +9,6 @@ from unittest.mock import patch
 
 import pytest
 
-from repo_ops_core import state as state_mod
 from repo_ops_models import DIRTY_SKIP_MARKER, RepoBundle, Workspace, WorkspaceResult
 from repo_ops_upgrade import inflight, orchestration
 from repo_ops_upgrade.post_apply_commit import plan_repo_commit
@@ -23,10 +22,6 @@ def _git(repo: Path, *args: str) -> str:
 
 @pytest.fixture
 def repo(tmp_path: Path, init_git_repo, monkeypatch: pytest.MonkeyPatch) -> Path:
-    state_mod._CACHE = None
-    state_mod._DIRTY = False
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     work = tmp_path / "repo"
     work.mkdir()
     init_git_repo(work)
@@ -259,10 +254,6 @@ def test_go_work_rewritten_by_two_members_still_commits(
     tmp_path: Path, init_git_repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A go.work member a rewrote and member b then rewrote is still a commit."""
-    state_mod._CACHE = None
-    state_mod._DIRTY = False
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     work = tmp_path / "repo"
     init_git_repo(work)
     for name in ("a", "b"):
@@ -335,10 +326,6 @@ def test_named_root_sibling_manifest_is_not_foreign_dirt(
     tmp_path: Path, init_git_repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Workspace b is not refused because sibling a's package.json is dirty."""
-    state_mod._CACHE = None
-    state_mod._DIRTY = False
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     work = tmp_path / "multi"
     work.mkdir()
     init_git_repo(work)

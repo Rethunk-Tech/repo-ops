@@ -24,23 +24,16 @@ from repo_ops_upgrade.report import (
 )
 
 
-def _reset_module_cache() -> None:
-    """Reset the module-level lazy cache and per-run rotation guard."""
+def _new_run() -> None:
+    """Simulate a fresh repo-ops process: persist, drop cache, new rotation."""
+    state_mod._flush_cache()
     state_mod._CACHE = None
     state_mod._DIRTY = False
     state_mod._BEHIND_RUN_SEEN.clear()
     state_mod._TOUCHED.clear()
 
 
-def _new_run() -> None:
-    """Simulate a fresh repo-ops process: persist, drop cache, new rotation."""
-    state_mod._flush_cache()
-    _reset_module_cache()
-
-
 def test_first_run_records_and_second_run_scores_delta(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    _reset_module_cache()
     repo = tmp_path / "repo"
     d0 = date(2026, 7, 1)
 
@@ -73,12 +66,9 @@ def test_first_run_records_and_second_run_scores_delta(tmp_path, monkeypatch):
     assert info["new_behind_since_last_run"] == 2  # max(0, 5 - 3)
     assert info["first_behind"] == "2026-07-01"
     assert info["runs"] == 2
-    _reset_module_cache()
 
 
 def test_zero_behind_run_resets_aging_and_prunes(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    _reset_module_cache()
     repo = tmp_path / "repo"
     d0 = date(2026, 7, 1)
 
@@ -111,12 +101,9 @@ def test_zero_behind_run_resets_aging_and_prunes(tmp_path, monkeypatch):
     cache_record_behind_latest(repo, "npm", 0, d10 + timedelta(days=4))
     assert cache_get_staleness(repo, d10 + timedelta(days=4)) is None
     assert str(repo) not in state_mod._ensure_loaded().get("behind_latest", {})
-    _reset_module_cache()
 
 
 def test_report_surfaces_score_delta_and_footer_top3(tmp_path, monkeypatch, make_workspace):
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    _reset_module_cache()
     repo = tmp_path / "repo"
     # Seed the store as if the repo was first seen behind 10 days ago, so the
     # report layer's real date.today() yields a deterministic score.
@@ -145,12 +132,9 @@ def test_report_surfaces_score_delta_and_footer_top3(tmp_path, monkeypatch, make
     with patch("sys.stdout", buf):
         print_run_footer(summary=build_run_summary({repo: bundle}), failures=[], exit_code=0)
     assert "  staleness: test-repo 40.0 (behind-count x days-behind)" in buf.getvalue()
-    _reset_module_cache()
 
 
 def test_process_workspace_records_plan_behind_latest(tmp_path, monkeypatch, make_workspace):
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    _reset_module_cache()
     ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="test-repo")
     checked = WorkspaceResult(
         workspace=ws,
@@ -176,7 +160,6 @@ def test_process_workspace_records_plan_behind_latest(tmp_path, monkeypatch, mak
     assert info is not None
     assert info["total_behind"] == 1
     assert info["by_manager"] == {"npm": 1}
-    _reset_module_cache()
 
 
 def test_state_cache_survives_corrupt_non_dict_and_unwritable_files(tmp_path, monkeypatch, caplog):
@@ -204,15 +187,12 @@ def test_state_cache_survives_corrupt_non_dict_and_unwritable_files(tmp_path, mo
 
 
 def test_concurrent_processes_keep_each_others_records(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    _reset_module_cache()
     today = date(2026, 7, 1)
     # Process 1 and 2 both load the empty file before either exits.
     state_mod._ensure_loaded()
     cache_record_behind_latest("/repo/A", "npm", 1, today)
     first_cache = state_mod._CACHE
     first_touched = set(state_mod._TOUCHED)
-    _reset_module_cache()
     state_mod._ensure_loaded()
     cache_record_behind_latest("/repo/B", "npm", 1, today)
     second_cache = state_mod._CACHE
@@ -230,12 +210,9 @@ def test_concurrent_processes_keep_each_others_records(tmp_path, monkeypatch):
 
 
 def test_flush_removes_a_key_this_run_cleared_and_keeps_a_siblings(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    _reset_module_cache()
     today = date(2026, 7, 1)
     state_mod.cache_record_dirty_skip("/repo/A", today)
     state_mod._flush_cache()
-    _reset_module_cache()
 
     state_mod._ensure_loaded()
     state_mod.cache_clear_dirty_skip("/repo/A")
@@ -251,8 +228,6 @@ def test_flush_removes_a_key_this_run_cleared_and_keeps_a_siblings(tmp_path, mon
 def test_skipped_workspace_leaves_the_staleness_record_untouched(
     tmp_path, monkeypatch, make_workspace
 ):
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    _reset_module_cache()
     ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="test-repo")
     d0 = date(2026, 7, 1)
     cache_record_behind_latest(tmp_path, "npm", 3, d0)
@@ -274,4 +249,3 @@ def test_skipped_workspace_leaves_the_staleness_record_untouched(
 
     assert out.status == "skip"
     assert cache_get_staleness(tmp_path, d0 + timedelta(days=5)) == before
-    _reset_module_cache()

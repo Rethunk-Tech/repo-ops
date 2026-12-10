@@ -17,17 +17,6 @@ from repo_ops_core.state import (
 )
 
 # ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def _reset_module_cache() -> None:
-    """Reset the module-level lazy cache between tests."""
-    state_mod._CACHE = None
-    state_mod._DIRTY = False
-
-
-# ---------------------------------------------------------------------------
 # state.py — explicit dict API
 # ---------------------------------------------------------------------------
 
@@ -72,7 +61,6 @@ def test_clear_dirty_skip_noop_when_absent() -> None:
 
 
 def test_cache_record_and_get(tmp_path: Path) -> None:
-    _reset_module_cache()
     with patch.dict(os.environ, {"XDG_CACHE_HOME": str(tmp_path / "cache")}):
         first_seen = state_mod.cache_record_dirty_skip("/repo/beta", date(2026, 6, 10))
     assert first_seen == date(2026, 6, 10)
@@ -80,16 +68,13 @@ def test_cache_record_and_get(tmp_path: Path) -> None:
     entry = state_mod.cache_get_dirty_skip("/repo/beta")
     assert entry is not None
     assert entry["runs"] == 1
-    _reset_module_cache()
 
 
 def test_cache_clear_removes_entry(tmp_path: Path) -> None:
-    _reset_module_cache()
     with patch.dict(os.environ, {"XDG_CACHE_HOME": str(tmp_path / "cache")}):
         state_mod.cache_record_dirty_skip("/repo/gamma", date(2026, 6, 1))
         state_mod.cache_clear_dirty_skip("/repo/gamma")
     assert state_mod.cache_get_dirty_skip("/repo/gamma") is None
-    _reset_module_cache()
 
 
 # ---------------------------------------------------------------------------
@@ -116,22 +101,14 @@ def _make_ws(tmp_path: Path, *, manager: str = "npm"):
 
 def test_human_report_skip_shows_aging(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Human report skip line includes dirty-since + runs when state has an entry."""
-    _reset_module_cache()
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     # Seed the module cache
     state_mod.cache_record_dirty_skip(str(tmp_path), date(2026, 5, 1))
     state_mod.cache_record_dirty_skip(str(tmp_path), date(2026, 5, 2))
 
-    from repo_ops_models import RepoBundle, Workspace, WorkspaceResult
+    from repo_ops_models import RepoBundle, WorkspaceResult
     from repo_ops_upgrade.report import print_human_report
 
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="npm",
-        git_repo=tmp_path,
-        label="test-repo",
-    )
+    ws = _make_ws(tmp_path)
     bundle = RepoBundle(
         git_repo=tmp_path,
         label="test-repo",
@@ -153,27 +130,18 @@ def test_human_report_skip_shows_aging(tmp_path: Path, monkeypatch: pytest.Monke
     out = buf.getvalue()
     assert "dirty since 2026-05-01" in out
     assert "2 run(s)" in out
-    _reset_module_cache()
 
 
 def test_human_report_skip_no_aging_without_history(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Human report skip line shows plain error when no state entry exists."""
-    _reset_module_cache()
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     # No cache entry for this path
 
-    from repo_ops_models import RepoBundle, Workspace, WorkspaceResult
+    from repo_ops_models import RepoBundle, WorkspaceResult
     from repo_ops_upgrade.report import print_human_report
 
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="npm",
-        git_repo=tmp_path,
-        label="test-repo",
-    )
+    ws = _make_ws(tmp_path)
     bundle = RepoBundle(
         git_repo=tmp_path,
         label="test-repo",
@@ -196,7 +164,6 @@ def test_human_report_skip_no_aging_without_history(
     # Plain error, no aging annotation
     assert "dirty git worktree" in out
     assert "dirty since" not in out
-    _reset_module_cache()
 
 
 # ---------------------------------------------------------------------------
@@ -206,20 +173,12 @@ def test_human_report_skip_no_aging_without_history(
 
 def test_json_payload_dirty_skip_fields(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """JSON workspace entry gains dirty_since + dirty_skip_runs on dirty skip."""
-    _reset_module_cache()
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     state_mod.cache_record_dirty_skip(str(tmp_path), date(2026, 6, 1))
 
-    from repo_ops_models import RepoBundle, Workspace, WorkspaceResult
+    from repo_ops_models import RepoBundle, WorkspaceResult
     from repo_ops_upgrade.report import build_json_payload
 
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="npm",
-        git_repo=tmp_path,
-        label="test-repo",
-    )
+    ws = _make_ws(tmp_path)
     bundle = RepoBundle(
         git_repo=tmp_path,
         label="test-repo",
@@ -235,26 +194,17 @@ def test_json_payload_dirty_skip_fields(tmp_path: Path, monkeypatch: pytest.Monk
     ws_entry = payload["repos"][0]["workspaces"][0]
     assert ws_entry.get("dirty_since") == "2026-06-01"
     assert ws_entry.get("dirty_skip_runs") == 1
-    _reset_module_cache()
 
 
 def test_json_payload_no_dirty_fields_for_clean_workspace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Clean workspace entries must not have dirty_since / dirty_skip_runs."""
-    _reset_module_cache()
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
 
-    from repo_ops_models import RepoBundle, Workspace, WorkspaceResult
+    from repo_ops_models import RepoBundle, WorkspaceResult
     from repo_ops_upgrade.report import build_json_payload
 
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="npm",
-        git_repo=tmp_path,
-        label="test-repo",
-    )
+    ws = _make_ws(tmp_path)
     bundle = RepoBundle(
         git_repo=tmp_path,
         label="test-repo",
@@ -264,13 +214,10 @@ def test_json_payload_no_dirty_fields_for_clean_workspace(
     ws_entry = payload["repos"][0]["workspaces"][0]
     assert "dirty_since" not in ws_entry
     assert "dirty_skip_runs" not in ws_entry
-    _reset_module_cache()
 
 
 def test_dirty_skip_records_in_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Dirty-skip in process_workspace records an entry in the module cache."""
-    _reset_module_cache()
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     from repo_ops_models import WorkspaceResult
     from repo_ops_upgrade.orchestration import process_workspace
 
@@ -294,7 +241,6 @@ def test_dirty_skip_records_in_cache(tmp_path: Path, monkeypatch: pytest.MonkeyP
     entry = state_mod.cache_get_dirty_skip(tmp_path)
     assert entry is not None
     assert entry["runs"] == 1
-    _reset_module_cache()
 
 
 def test_repo_started_dirty_override_skips_even_when_live_check_is_clean(
@@ -303,8 +249,6 @@ def test_repo_started_dirty_override_skips_even_when_live_check_is_clean(
     """An explicit repo_started_dirty=True is authoritative over a live-clean
     is_git_dirty check — this is what lets the caller snapshot dirty state once
     per bundle."""
-    _reset_module_cache()
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     from repo_ops_models import WorkspaceResult
     from repo_ops_upgrade.orchestration import process_workspace
 
@@ -326,7 +270,6 @@ def test_repo_started_dirty_override_skips_even_when_live_check_is_clean(
 
     assert out.status == "skip"
     assert out.error is not None and "dirty git worktree" in out.error
-    _reset_module_cache()
 
 
 def test_repo_started_dirty_override_proceeds_even_when_live_check_is_dirty(
@@ -336,8 +279,6 @@ def test_repo_started_dirty_override_proceeds_even_when_live_check_is_dirty(
     is_git_dirty check — this is the actual bug fix: a later sibling workspace
     must not be skipped just because an earlier sibling in the same bundle
     already applied its own (not yet committed) changes."""
-    _reset_module_cache()
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     from repo_ops_models import WorkspaceResult
     from repo_ops_upgrade.orchestration import process_workspace
 
@@ -369,13 +310,10 @@ def test_repo_started_dirty_override_proceeds_even_when_live_check_is_dirty(
 
     assert out.status == "ok"
     assert out.started_dirty is False
-    _reset_module_cache()
 
 
 def test_clean_run_clears_cache_entry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A clean (non-dirty) apply run removes any existing dirty-skip entry."""
-    _reset_module_cache()
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     # Pre-populate cache entry
     state_mod.cache_record_dirty_skip(str(tmp_path), date(2026, 6, 1))
     assert state_mod.cache_get_dirty_skip(str(tmp_path)) is not None
@@ -408,4 +346,3 @@ def test_clean_run_clears_cache_entry(tmp_path: Path, monkeypatch: pytest.Monkey
 
     assert out.status == "ok"
     assert state_mod.cache_get_dirty_skip(str(tmp_path)) is None
-    _reset_module_cache()
