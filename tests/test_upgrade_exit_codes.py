@@ -13,23 +13,14 @@ from repo_ops_models import DIRTY_SKIP_MARKER, WorkspaceResult
 from repo_ops_upgrade.run import main_apply, main_plan
 
 
-def _npm_workspace(tmp_path: Path, init_git_repo) -> None:
-    init_git_repo(tmp_path)
-    (tmp_path / "package.json").write_text(
-        '{"name":"root","packageManager":"npm@10.0.0"}',
-        encoding="utf-8",
-    )
-    (tmp_path / "package-lock.json").write_text("{}", encoding="utf-8")
-
-
 def _fail_verify(wr: WorkspaceResult, **_kwargs) -> WorkspaceResult:
     wr.status = "fail"
     wr.verify_error = "simulated verify failure"
     return wr
 
 
-def test_apply_verify_failure_exits_nonzero(tmp_path: Path, init_git_repo) -> None:
-    _npm_workspace(tmp_path, init_git_repo=init_git_repo)
+def test_apply_verify_failure_exits_nonzero(tmp_path: Path, root_npm_repo) -> None:
+    root_npm_repo(tmp_path)
     register_all()
     with patch(
         "repo_ops_upgrade.run.orchestration.process_workspace",
@@ -44,13 +35,13 @@ def test_apply_verify_failure_exits_nonzero(tmp_path: Path, init_git_repo) -> No
 
 
 def test_apply_worker_exception_reports_fail_not_clean(
-    tmp_path: Path, init_git_repo, run_dir: Path
+    tmp_path: Path, root_npm_repo, run_dir: Path
 ) -> None:
     """A worker that raises must surface as a FAILED workspace, not a silent
     clean exit 0. Exit code alone is insufficient: the defensive
     fallthrough would also yield rc=1, so the error text ("boom") pins that the
     guard path in _process_one actually ran and recorded the exception."""
-    _npm_workspace(tmp_path, init_git_repo=init_git_repo)
+    root_npm_repo(tmp_path)
     register_all()
     with patch(
         "repo_ops_upgrade.run.orchestration.process_workspace",
@@ -72,8 +63,8 @@ def test_apply_worker_exception_reports_fail_not_clean(
     assert any("boom" in (ws["error"] or "") for ws in workspaces)
 
 
-def test_apply_run_log_captures_transcript(tmp_path: Path, init_git_repo, run_dir: Path) -> None:
-    _npm_workspace(tmp_path, init_git_repo=init_git_repo)
+def test_apply_run_log_captures_transcript(tmp_path: Path, root_npm_repo, run_dir: Path) -> None:
+    root_npm_repo(tmp_path)
     log_path = run_dir / "log"
     register_all()
     with patch(
@@ -93,8 +84,8 @@ def test_apply_run_log_captures_transcript(tmp_path: Path, init_git_repo, run_di
     assert "workspaces fail" in transcript
 
 
-def test_plan_run_log_includes_footer(tmp_path: Path, capsys, init_git_repo, run_dir: Path) -> None:
-    _npm_workspace(tmp_path, init_git_repo=init_git_repo)
+def test_plan_run_log_includes_footer(tmp_path: Path, capsys, root_npm_repo, run_dir: Path) -> None:
+    root_npm_repo(tmp_path)
     log_path = run_dir / "log"
     register_all()
 
@@ -122,9 +113,9 @@ def _dirty_skip(wr: WorkspaceResult, **_kwargs) -> WorkspaceResult:
     return wr
 
 
-def test_apply_verify_failure_still_scans_actions(tmp_path: Path, init_git_repo) -> None:
+def test_apply_verify_failure_still_scans_actions(tmp_path: Path, root_npm_repo) -> None:
     """A named-root verify fail must not skip Actions; only a fleet dirty-skip does."""
-    _npm_workspace(tmp_path, init_git_repo=init_git_repo)
+    root_npm_repo(tmp_path)
     (tmp_path / ".github" / "workflows").mkdir(parents=True)
     (tmp_path / ".github" / "workflows" / "ci.yml").write_text(
         "jobs:\n  x:\n    steps:\n      - uses: actions/checkout@v3\n",
@@ -150,8 +141,8 @@ def test_apply_verify_failure_still_scans_actions(tmp_path: Path, init_git_repo)
     assert scan_calls[0][1] is True
 
 
-def test_apply_dirty_skip_does_not_scan_actions(tmp_path: Path, init_git_repo) -> None:
-    _npm_workspace(tmp_path, init_git_repo=init_git_repo)
+def test_apply_dirty_skip_does_not_scan_actions(tmp_path: Path, root_npm_repo) -> None:
+    root_npm_repo(tmp_path)
     (tmp_path / ".github" / "workflows").mkdir(parents=True)
     (tmp_path / ".github" / "workflows" / "ci.yml").write_text(
         "jobs:\n  x:\n    steps:\n      - uses: actions/checkout@v3\n",
@@ -176,13 +167,13 @@ def test_apply_dirty_skip_does_not_scan_actions(tmp_path: Path, init_git_repo) -
     assert scan_calls == []
 
 
-def test_apply_snapshots_repo_dirty_state_once_per_bundle(tmp_path: Path, init_git_repo) -> None:
+def test_apply_snapshots_repo_dirty_state_once_per_bundle(tmp_path: Path, root_npm_repo) -> None:
     """Two sibling workspaces in the same repo must share one dirty snapshot,
     not each re-check the live git tree — otherwise an earlier sibling's own
     applied-but-uncommitted changes make every later sibling look dirty and get
     skipped outright, even though the repo was clean at run-start.
     """
-    _npm_workspace(tmp_path, init_git_repo=init_git_repo)
+    root_npm_repo(tmp_path)
     (tmp_path / "Dockerfile").write_text("FROM alpine:3\n", encoding="utf-8")
     register_all()
 
@@ -210,13 +201,13 @@ def test_apply_snapshots_repo_dirty_state_once_per_bundle(tmp_path: Path, init_g
     assert all(c["repo_started_dirty"] is False for c in calls)
 
 
-def test_apply_crash_still_records_owned_edits_for_rollback(tmp_path: Path, init_git_repo) -> None:
+def test_apply_crash_still_records_owned_edits_for_rollback(tmp_path: Path, root_npm_repo) -> None:
     """An apply that dies with a non-listed exception after writing the lockfile
     must still leave its edits recorded, or a fleet rollback cannot undo them."""
     from repo_ops_models import Workspace
     from repo_ops_upgrade.orchestration import process_workspace
 
-    _npm_workspace(tmp_path, init_git_repo=init_git_repo)
+    root_npm_repo(tmp_path)
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
     subprocess.run(["git", "commit", "-qm", "init"], cwd=tmp_path, check=True)
     ws = Workspace(path=tmp_path, ecosystem="node", manager="npm", git_repo=tmp_path, label="t")
@@ -277,9 +268,9 @@ def test_fleet_sweep_leaves_a_dirty_actions_only_repo_alone(tmp_path: Path, init
     assert all(not applied for _, applied in _fleet_scan_calls(tmp_path))
 
 
-def test_fleet_sweep_does_not_pin_actions_in_a_vetoed_repo(tmp_path: Path, init_git_repo) -> None:
+def test_fleet_sweep_does_not_pin_actions_in_a_vetoed_repo(tmp_path: Path, root_npm_repo) -> None:
     """The repo's commit is vetoed and its workspaces rolled back; new pins would be left dirty."""
-    _npm_workspace(tmp_path, init_git_repo=init_git_repo)
+    root_npm_repo(tmp_path)
     _workflow(tmp_path)
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
     subprocess.run(

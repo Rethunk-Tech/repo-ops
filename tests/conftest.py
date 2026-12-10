@@ -160,6 +160,20 @@ def make_workspace() -> Any:
 
 
 @pytest.fixture
+def root_npm_repo(init_git_repo: Any) -> Any:
+    """Factory fixture: a git repo whose root is a bare npm package (uncommitted)."""
+
+    def _factory(path: Path) -> None:
+        init_git_repo(path)
+        (path / "package.json").write_text(
+            '{"name":"root","packageManager":"npm@10.0.0"}', encoding="utf-8"
+        )
+        (path / "package-lock.json").write_text("{}", encoding="utf-8")
+
+    return _factory
+
+
+@pytest.fixture
 def isolated_hold_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Point the global hold config at ``tmp_path`` and drop the process cache.
 

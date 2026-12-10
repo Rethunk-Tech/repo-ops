@@ -11,13 +11,8 @@ from repo_ops_upgrade.discovery import DiscoveryDiagnostics, discover_all
 from repo_ops_upgrade.run import main_plan
 
 
-def test_discover_all_json_diagnostics_no_stderr(tmp_path: Path, capsys, init_git_repo) -> None:
-    init_git_repo(tmp_path)
-    (tmp_path / "package.json").write_text(
-        '{"name":"root","packageManager":"npm@10.0.0"}',
-        encoding="utf-8",
-    )
-    (tmp_path / "package-lock.json").write_text("{}", encoding="utf-8")
+def test_discover_all_json_diagnostics_no_stderr(tmp_path: Path, capsys, root_npm_repo) -> None:
+    root_npm_repo(tmp_path)
 
     skip_dir = tmp_path / "skip-pkg"
     skip_dir.mkdir()
@@ -43,14 +38,9 @@ def test_discover_all_json_diagnostics_no_stderr(tmp_path: Path, capsys, init_gi
 
 
 def test_plan_report_records_skips_and_warnings(
-    tmp_path: Path, capsys, init_git_repo, run_dir: Path
+    tmp_path: Path, capsys, root_npm_repo, run_dir: Path
 ) -> None:
-    init_git_repo(tmp_path)
-    (tmp_path / "package.json").write_text(
-        '{"name":"root","packageManager":"npm@10.0.0"}',
-        encoding="utf-8",
-    )
-    (tmp_path / "package-lock.json").write_text("{}", encoding="utf-8")
+    root_npm_repo(tmp_path)
 
     skip_dir = tmp_path / "skip-pkg"
     skip_dir.mkdir()
