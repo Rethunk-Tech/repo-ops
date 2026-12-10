@@ -267,3 +267,13 @@ def test_first_error_line_prefers_bun_error_over_env_noise() -> None:
     )
     want = 'error: No version matching "^0.1.1" found for specifier "@react-pdf/hyphenate" (but package exists)'
     assert first_error_line(text) == want
+
+
+def test_commit_failure_counts_in_summary_failures(tmp_path: Path) -> None:
+    from repo_ops_upgrade.post_apply_commit import CommitOutcome
+
+    bundles = {tmp_path: _bundle(tmp_path)}
+    outcomes = [CommitOutcome(tmp_path, "demo", "failed", detail="x")]
+    summary = build_run_summary(bundles, commits=outcomes)
+    assert summary["failure_count"] == 1
+    assert build_run_summary(bundles)["failure_count"] == 0

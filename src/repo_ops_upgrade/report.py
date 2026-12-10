@@ -138,6 +138,7 @@ def build_run_summary(
     diagnostics: DiscoveryDiagnostics | None = None,
     excluded_count: int = 0,
     foreign_skipped: list[str] | None = None,
+    commits: list[Any] | None = None,
 ) -> dict[str, Any]:
     """Aggregate end-of-run counters for human footer and JSON ``summary``."""
     workspaces_ok = 0
@@ -224,7 +225,8 @@ def build_run_summary(
         "packages_held": packages_held,
         "packages_held_by_manager": held_by_manager_counts,
         "actions_behind_latest": actions_behind_latest,
-        "failure_count": count_failures(bundles),
+        "failure_count": count_failures(bundles)
+        + sum(1 for o in commits or () if o.status == "failed"),
         "excluded": excluded_count,
         "foreign_skipped": foreign_skipped or [],
     }
