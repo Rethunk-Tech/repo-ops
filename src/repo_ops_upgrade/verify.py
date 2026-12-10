@@ -535,16 +535,12 @@ def verify_workspace(
     return None
 
 
-def _verify_pip_tools(
-    ws: Workspace, *, timeout: int | None = None, source: str = "default"
-) -> str | None:
+def _verify_pip_tools(ws: Workspace, *, timeout: int, source: str = "default") -> str | None:
     """Verify pip-tools workspace by recompiling requirements.in and checking for drift."""
     req_in = ws.path / "requirements.in"
     req_txt = ws.path / "requirements.txt"
     if not req_in.exists():
         return None
-    if timeout is None:
-        timeout = TIMEOUT_VERIFY
     if shutil.which("uv"):
         proc = _timed_run(
             [*uv_compile_command(req_txt, req_in, "-", upgrade=False), "--quiet"],
