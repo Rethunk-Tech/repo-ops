@@ -21,7 +21,7 @@ from typing import Protocol
 from repo_ops_core import holds as core_holds
 from repo_ops_core.constants import TIMEOUT_CHECK
 from repo_ops_core.filesystem import read_json_file
-from repo_ops_core.holds import HoldRule, workspace_rel
+from repo_ops_core.holds import HoldRule, target_within_hold, workspace_rel
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import semver_precedence, version_satisfies_ceiling
 from repo_ops_js.expo import expo_hold
@@ -160,13 +160,13 @@ def plan_held_changes(
     out: list[Change] = []
     for change in changes:
         rule = resolve_package_hold(ws, change.name)
-        if rule is None or version_satisfies_ceiling(change.to.lstrip("v"), rule.max_version):
+        if rule is not None and not target_within_hold(change.to, rule):
+            out.extend(_clamped(ws, change, rule))
+        else:
             out.append(change)
-            continue
-        out.extend(_clamped(ws, change, rule))
     for change in behind:
         rule = resolve_package_hold(ws, change.name)
-        if rule is None or version_satisfies_ceiling(change.to.lstrip("v"), rule.max_version):
+        if rule is None or target_within_hold(change.to, rule):
             continue
         if not any(c.name == change.name for c in out):
             out.extend(_clamped(ws, change, rule))
