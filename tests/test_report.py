@@ -496,3 +496,9 @@ def test_report_without_runs_dir_exits_1(tmp_path: Path, monkeypatch, capsys) ->
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     assert main_report([]) == 1
     assert "no runs directory" in capsys.readouterr().err
+
+
+def test_report_without_a_runs_directory_exits_1(tmp_path: Path, monkeypatch, capsys) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "empty-state"))
+    assert main_report([]) == 1
+    assert "no runs directory" in capsys.readouterr().err
