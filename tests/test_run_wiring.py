@@ -7,7 +7,8 @@ from unittest.mock import patch
 
 def test_jobs_default_resolves_to_gate_sized_pool():
     """--jobs default None resolves to the gate-sized default in run_upgrade."""
-    from repo_ops_upgrade.run import _default_jobs, run_upgrade
+    from repo_ops_core.cli import default_jobs
+    from repo_ops_upgrade.run import run_upgrade
 
     called_with_jobs: list[int] = []
 
@@ -19,7 +20,7 @@ def test_jobs_default_resolves_to_gate_sized_pool():
         run_upgrade(apply=False, argv=["/tmp"])
 
     assert len(called_with_jobs) == 1
-    expected = _default_jobs()
+    expected = default_jobs()
     assert called_with_jobs[0] == expected
 
 

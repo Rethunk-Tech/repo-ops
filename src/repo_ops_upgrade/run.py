@@ -19,6 +19,7 @@ from typing import IO
 from repo_ops_core import archived, owned
 from repo_ops_core.cli import (
     build_upgrade_parser,
+    default_jobs,
     resolve_scan_roots,
     wire_verbose,
 )
@@ -1014,19 +1015,6 @@ def _run_upgrade_body(
     return exit_code
 
 
-def _default_jobs() -> int:
-    """Workers for the repo pool, picked at the knee of the throughput curve.
-
-    Total CPU time is near-flat from 2 to 16 workers, so this only decides how
-    fast that work is spent. Wall clock falls steeply up to 8 and flattens
-    after: on a 32-thread host, 2 workers ran 80% slower than 8 and 4 ran 17%
-    slower, while 16 bought 6% for a third more load. The floor matters more
-    than the divisor, because gates are mostly serial and too few workers leave
-    cores idle.
-    """
-    return max(4, min(8, (os.cpu_count() or 4) // 4))
-
-
 def _cap_child_cpu(jobs: int) -> None:
     """Give each worker an equal share of the CPUs via the child environment.
 
@@ -1083,7 +1071,7 @@ def run_upgrade(*, apply: bool, argv: list[str] | None = None) -> int:
         # and archived repos, and revert a failed verify, as the run it retries did.
         fleet = True
     if args.jobs is None:
-        args.jobs = _default_jobs()
+        args.jobs = default_jobs()
     _cap_child_cpu(args.jobs)
     # The global exclude list joins --exclude here; each repo's own
     # .repo-ops.toml exclude is added per repo in the body.

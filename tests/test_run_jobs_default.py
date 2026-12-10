@@ -2,14 +2,15 @@
 
 import os
 
-from repo_ops_upgrade.run import _cap_child_cpu, _default_jobs
+from repo_ops_core.cli import default_jobs
+from repo_ops_upgrade.run import _cap_child_cpu
 
 
 def test_default_jobs_leaves_headroom_for_gate_parallelism(monkeypatch):
     monkeypatch.setattr(os, "cpu_count", lambda: 32)
-    assert _default_jobs() == 8
+    assert default_jobs() == 8
     monkeypatch.setattr(os, "cpu_count", lambda: 4)
-    assert _default_jobs() == 4
+    assert default_jobs() == 4
 
 
 def test_cap_child_cpu_divides_the_machine_and_respects_an_explicit_value(monkeypatch):

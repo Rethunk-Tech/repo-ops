@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 from repo_ops_core.constants import default_roots
@@ -150,6 +151,19 @@ def add_scan_arguments(parser: argparse.ArgumentParser) -> None:
         help="Parallel workers (default: max(4, min(8, cpus/4))).",
     )
     parser.add_argument("--verbose", "-v", action="store_true", help="Echo subprocesses.")
+
+
+def default_jobs() -> int:
+    """Workers for the repo pool, picked at the knee of the throughput curve.
+
+    Total CPU time is near-flat from 2 to 16 workers, so this only decides how
+    fast that work is spent. Wall clock falls steeply up to 8 and flattens
+    after: on a 32-thread host, 2 workers ran 80% slower than 8 and 4 ran 17%
+    slower, while 16 bought 6% for a third more load. The floor matters more
+    than the divisor, because gates are mostly serial and too few workers leave
+    cores idle.
+    """
+    return max(4, min(8, (os.cpu_count() or 4) // 4))
 
 
 def wire_verbose(args: argparse.Namespace) -> None:
