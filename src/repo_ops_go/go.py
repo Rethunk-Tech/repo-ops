@@ -289,6 +289,8 @@ def _enforce_version_ceilings(ws: Workspace) -> None:
     changes).
     """
     candidates = _gomod_require_paths(ws)
+    if candidates is None and has_active_holds(ws):
+        raise RuntimeError("hold: could not read go.mod requirements to verify ceilings (go)")
     if not candidates:
         return
     corrected_any = False

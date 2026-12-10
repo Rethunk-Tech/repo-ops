@@ -260,6 +260,18 @@ def test_enforce_version_ceilings_raises_when_corrective_get_command_fails(
         _enforce_version_ceilings(ws)
 
 
+def test_enforce_version_ceilings_raises_when_go_mod_unreadable_under_a_hold(
+    tmp_path, make_workspace, make_proc
+) -> None:
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
+    with (
+        patch(_GLOBAL_HOLDS_CACHE, return_value=(_held_rule(),)),
+        patch("repo_ops_go.go.run", return_value=make_proc(returncode=1)),
+        pytest.raises(RuntimeError, match=r"could not read go\.mod"),
+    ):
+        _enforce_version_ceilings(ws)
+
+
 def test_no_hold_means_no_go_commands_for_the_ceiling_check(tmp_path) -> None:
     from repo_ops_go.go import _requires_held_module_over_ceiling
     from repo_ops_models import Workspace

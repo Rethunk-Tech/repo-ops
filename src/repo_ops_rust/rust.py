@@ -24,7 +24,13 @@ from repo_ops_core.filesystem import (
     restore_file,
     snapshot_file,
 )
-from repo_ops_core.holds import HoldRule, promote_unheld, resolve_package_hold, target_within_hold
+from repo_ops_core.holds import (
+    HoldRule,
+    has_active_holds,
+    promote_unheld,
+    resolve_package_hold,
+    target_within_hold,
+)
 from repo_ops_core.process import run
 from repo_ops_core.requirement import requirement_satisfied
 from repo_ops_core.version_utils import semver_tuple, version_parts, version_satisfies_ceiling
@@ -118,25 +124,28 @@ def _cargo_precise_version(crate_name: str, max_version: str) -> str:
 
 def _cargo_resolved_versions(
     ws: Workspace, *, timeout: int | None = None
-) -> dict[str, tuple[str, ...]]:
-    """Return resolved Cargo package versions grouped by crate name."""
+) -> dict[str, tuple[str, ...]] | None:
+    """Return resolved Cargo package versions grouped by crate name.
+
+    None when ``cargo metadata`` fails or returns an unusable document.
+    """
     proc = run(
         ["cargo", "metadata", "--format-version", "1"],
         ws.path,
         timeout=TIMEOUT_CHECK if timeout is None else timeout,
     )
     if proc.returncode != 0:
-        return {}
+        return None
     try:
         document = json.loads(proc.stdout)
     except json.JSONDecodeError:
-        return {}
+        return None
     if not isinstance(document, dict):
-        return {}
+        return None
 
     packages = document.get("packages")
     if not isinstance(packages, list):
-        return {}
+        return None
     resolved_ids: set[str] | None = None
     resolve = document.get("resolve")
     if isinstance(resolve, dict) and isinstance(resolve.get("nodes"), list):
@@ -176,6 +185,10 @@ def _enforce_version_ceilings(ws: Workspace) -> None:
     """Clamp resolved Cargo crates that exceed active hold ceilings."""
     timeout = TIMEOUT_APPLY
     resolved = _cargo_resolved_versions(ws, timeout=timeout)
+    if resolved is None:
+        if has_active_holds(ws):
+            raise RuntimeError("hold: could not read cargo metadata to verify ceilings (rust)")
+        return
     for crate_name, versions in sorted(resolved.items()):
         rule = _resolve_crate_hold(ws, crate_name)
         if rule is None:
@@ -215,7 +228,7 @@ def _enforce_version_ceilings(ws: Workspace) -> None:
                     f"hold: failed to clamp {crate_name}@{resolved_version} "
                     f"back to {ceiling_label} (cargo): {proc.stderr.strip()}"
                 )
-        landed = _cargo_resolved_versions(ws, timeout=timeout).get(crate_name, ())
+        landed = (_cargo_resolved_versions(ws, timeout=timeout) or {}).get(crate_name, ())
         still_invalid = not landed or any(
             not version_satisfies_ceiling(version, rule.max_version) for version in landed
         )
