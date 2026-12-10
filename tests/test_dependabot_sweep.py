@@ -5,7 +5,9 @@ All subprocess and git calls are mocked — no network traffic, no real gh/git.
 
 from __future__ import annotations
 
+import contextlib
 import json
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -28,6 +30,39 @@ from repo_ops_dependabot.dependabot import (
     scan_repos,
 )
 from repo_ops_lockfiles.parsers import split_name_version
+
+
+@contextlib.contextmanager
+def _sweep(
+    repo: str,
+    prs: list[dict],
+    *,
+    body: tuple[str, str] | None = None,
+    resolved: dict[str, str] | None = None,
+    versions: set[str] | frozenset[str] = frozenset(),
+    git_result: MagicMock | None = None,
+    blocker: str | None = None,
+) -> Iterator[MagicMock]:
+    """Stub every external call a dependabot sweep of ``repo`` makes; yields the ``gh pr close`` mock."""
+    mod = "repo_ops_dependabot.dependabot."
+    patches = {
+        "discover_repos": {"return_value": {"c": repo}},
+        "_github_remote": {"return_value": "https://github.com/owner/repo"},
+        "_gh_list_dependabot_prs": {"return_value": (prs, "")},
+        "_lockfile_resolved": {"return_value": resolved or {}},
+        "_lockfile_versions": {"return_value": set(versions)},
+        "_manifest_versions": {"return_value": {}},
+        "run_git": {"return_value": git_result or MagicMock(returncode=0, stdout="origin/main\n")},
+    }
+    if body is not None:
+        patches["_gh_pr_body"] = {"return_value": body}
+    if blocker is not None:
+        patches["_close_blocker"] = {"return_value": blocker}
+    with contextlib.ExitStack() as stack:
+        for name, kwargs in patches.items():
+            stack.enter_context(patch(mod + name, **kwargs))
+        yield stack.enter_context(patch(mod + "_gh_close_pr", return_value=""))
+
 
 # ---------------------------------------------------------------------------
 # Version helpers
@@ -349,36 +384,13 @@ def test_grouped_pr_not_closed_when_row_low_confidence(tmp_path: Path) -> None:
 
     mock_git = MagicMock(returncode=0, stdout="origin/main\n")
 
-    with (
-        patch(
-            "repo_ops_dependabot.dependabot.discover_repos",
-            return_value={"c": fake_repo},
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._github_remote",
-            return_value="https://github.com/owner/repo",
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._gh_list_dependabot_prs",
-            return_value=(group_pr_data, ""),
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._gh_pr_body",
-            return_value=(group_body, ""),
-        ),
-        # lockfile_resolved is empty → falls back to text search (low confidence)
-        patch(
-            "repo_ops_dependabot.dependabot._lockfile_resolved",
-            return_value={},
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._lockfile_versions",
-            return_value={"lodash@4.17.21", "express@4.19.0"},
-        ),
-        patch("repo_ops_dependabot.dependabot._manifest_versions", return_value={}),
-        patch("repo_ops_dependabot.dependabot.run_git", return_value=mock_git),
-        patch("repo_ops_dependabot.dependabot._gh_close_pr", return_value="") as mock_close,
-    ):
+    with _sweep(
+        fake_repo,
+        group_pr_data,
+        body=(group_body, ""),
+        versions={"lodash@4.17.21", "express@4.19.0"},
+        git_result=mock_git,
+    ) as mock_close:
         main(["--close", fake_repo])
         # Low-confidence rows → grouped PR must NOT be closed
         mock_close.assert_not_called()
@@ -398,29 +410,12 @@ def test_unparseable_grouped_pr_never_closed(tmp_path: Path) -> None:
 
     mock_git = MagicMock(returncode=0, stdout="origin/main\n")
 
-    with (
-        patch(
-            "repo_ops_dependabot.dependabot.discover_repos",
-            return_value={"c": fake_repo},
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._github_remote",
-            return_value="https://github.com/owner/repo",
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._gh_list_dependabot_prs",
-            return_value=(group_pr_data, ""),
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._gh_pr_body",
-            return_value=("", "gh error: not found"),
-        ),
-        patch("repo_ops_dependabot.dependabot._lockfile_resolved", return_value={}),
-        patch("repo_ops_dependabot.dependabot._lockfile_versions", return_value=set()),
-        patch("repo_ops_dependabot.dependabot._manifest_versions", return_value={}),
-        patch("repo_ops_dependabot.dependabot.run_git", return_value=mock_git),
-        patch("repo_ops_dependabot.dependabot._gh_close_pr", return_value="") as mock_close,
-    ):
+    with _sweep(
+        fake_repo,
+        group_pr_data,
+        body=("", "gh error: not found"),
+        git_result=mock_git,
+    ) as mock_close:
         main(["--close", fake_repo])
         mock_close.assert_not_called()
 
@@ -663,30 +658,13 @@ def test_dependabot_close_calls_gh_pr_close(tmp_path: Path) -> None:
         return {"common": fake_repo}
 
     mock_git_result = MagicMock(returncode=0, stdout="origin/main\n")
-    with (
-        patch("repo_ops_dependabot.dependabot.discover_repos", side_effect=mock_discover),
-        patch(
-            "repo_ops_dependabot.dependabot._github_remote",
-            return_value="https://github.com/owner/repo",
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._gh_list_dependabot_prs",
-            return_value=(mock_pr_data, ""),
-        ),
-        # High-confidence via lockfile_resolved
-        patch(
-            "repo_ops_dependabot.dependabot._lockfile_resolved",
-            return_value={"lodash": "4.17.21"},
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._lockfile_versions",
-            return_value=set(),
-        ),
-        patch("repo_ops_dependabot.dependabot._manifest_versions", return_value={}),
-        patch("repo_ops_dependabot.dependabot.run_git", return_value=mock_git_result),
-        patch("repo_ops_dependabot.dependabot._close_blocker", return_value=""),
-        patch("repo_ops_dependabot.dependabot._gh_close_pr", return_value="") as mock_close,
-    ):
+    with _sweep(
+        fake_repo,
+        mock_pr_data,
+        resolved={"lodash": "4.17.21"},
+        git_result=mock_git_result,
+        blocker="",
+    ) as mock_close:
         main(["--close", fake_repo])
         mock_close.assert_called_once()
         call_args = mock_close.call_args
@@ -767,32 +745,13 @@ def test_dependabot_close_comment_when_default_branch_unresolved(
 
     # symbolic-ref resolution fails (e.g. detached / no origin/HEAD ref)
     mock_git_result = MagicMock(returncode=1, stdout="")
-    with (
-        patch(
-            "repo_ops_dependabot.dependabot.discover_repos",
-            return_value={"c": fake_repo},
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._github_remote",
-            return_value="https://github.com/owner/repo",
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._gh_list_dependabot_prs",
-            return_value=(mock_pr_data, ""),
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._lockfile_resolved",
-            return_value={"lodash": "4.17.21"},
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._lockfile_versions",
-            return_value=set(),
-        ),
-        patch("repo_ops_dependabot.dependabot._manifest_versions", return_value={}),
-        patch("repo_ops_dependabot.dependabot.run_git", return_value=mock_git_result),
-        patch("repo_ops_dependabot.dependabot._close_blocker", return_value=""),
-        patch("repo_ops_dependabot.dependabot._gh_close_pr", return_value="") as mock_close,
-    ):
+    with _sweep(
+        fake_repo,
+        mock_pr_data,
+        resolved={"lodash": "4.17.21"},
+        git_result=mock_git_result,
+        blocker="",
+    ) as mock_close:
         main(["--close", fake_repo])
         mock_close.assert_called_once()
         comment = mock_close.call_args[0][2]
@@ -813,33 +772,13 @@ def test_dependabot_low_confidence_never_closed(tmp_path: Path) -> None:
     ]
 
     mock_git_result = MagicMock(returncode=0, stdout="origin/main\n")
-    with (
-        patch(
-            "repo_ops_dependabot.dependabot.discover_repos",
-            return_value={"c": fake_repo},
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._github_remote",
-            return_value="https://github.com/owner/repo",
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._gh_list_dependabot_prs",
-            return_value=(mock_pr_data, ""),
-        ),
-        # No lockfile_resolved → text-search fallback (low confidence)
-        patch(
-            "repo_ops_dependabot.dependabot._lockfile_resolved",
-            return_value={},
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._lockfile_versions",
-            return_value={"lodash@4.17.21"},
-        ),
-        patch("repo_ops_dependabot.dependabot._manifest_versions", return_value={}),
-        patch("repo_ops_dependabot.dependabot.run_git", return_value=mock_git_result),
-        patch("repo_ops_dependabot.dependabot._close_blocker", return_value=""),
-        patch("repo_ops_dependabot.dependabot._gh_close_pr", return_value="") as mock_close,
-    ):
+    with _sweep(
+        fake_repo,
+        mock_pr_data,
+        versions={"lodash@4.17.21"},
+        git_result=mock_git_result,
+        blocker="",
+    ) as mock_close:
         main(["--close", fake_repo])
         mock_close.assert_not_called()
 
@@ -893,24 +832,7 @@ def test_dependabot_security_pr_is_flagged(tmp_path: Path) -> None:
     ]
 
     mock_git = MagicMock(returncode=0, stdout="origin/main\n")
-    with (
-        patch(
-            "repo_ops_dependabot.dependabot.discover_repos",
-            return_value={"c": fake_repo},
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._github_remote",
-            return_value="https://github.com/owner/repo",
-        ),
-        patch(
-            "repo_ops_dependabot.dependabot._gh_list_dependabot_prs",
-            return_value=(mock_pr_data, ""),
-        ),
-        patch("repo_ops_dependabot.dependabot._lockfile_resolved", return_value={}),
-        patch("repo_ops_dependabot.dependabot._lockfile_versions", return_value=set()),
-        patch("repo_ops_dependabot.dependabot._manifest_versions", return_value={}),
-        patch("repo_ops_dependabot.dependabot.run_git", return_value=mock_git),
-    ):
+    with _sweep(fake_repo, mock_pr_data, git_result=mock_git):
         from repo_ops_dependabot.dependabot import scan_repos
 
         results = scan_repos([fake_repo])
