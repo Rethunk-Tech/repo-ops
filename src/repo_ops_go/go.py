@@ -28,6 +28,7 @@ from repo_ops_core.process import run
 from repo_ops_core.version_utils import (
     hold_ceiling_spec,
     is_go_pseudo_version,
+    is_prerelease,
     semver_precedence,
     semver_tuple,
     version_satisfies_ceiling,
@@ -443,7 +444,7 @@ def _held_target(ws: Workspace, path: str, current: str, proposed: str) -> str |
     within = [
         v
         for v in _released_go_versions(ws, path)
-        if "-" not in v and version_satisfies_ceiling(v, rule.max_version)
+        if not is_prerelease(v) and version_satisfies_ceiling(v, rule.max_version)
     ]
     best = max(within, key=semver_precedence, default=None)
     if best is None or semver_precedence(best) <= semver_precedence(current):

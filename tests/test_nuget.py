@@ -367,3 +367,14 @@ def test_a_stable_pin_ignores_a_newer_prerelease(tmp_path: Path) -> None:
         patch.object(nuget, "_feed_versions", return_value=("1.0.0", "2.0.0-beta.1")),
     ):
         assert nuget._latest(_workspace(tmp_path), "Pkg", "1.0.0") == "1.0.0"
+
+
+def test_a_hyphen_in_build_metadata_is_not_a_prerelease(tmp_path: Path) -> None:
+    with (
+        patch.object(nuget, "_feeds", return_value=["feed"]),
+        patch.object(
+            nuget, "_feed_versions", return_value=("1.0.0", "1.1.0+build-7", "2.0.0-beta.1")
+        ),
+    ):
+        # A stable pin takes the build-metadata release, not the beta.
+        assert nuget._latest(_workspace(tmp_path), "Pkg", "1.0.0+ci-1") == "1.1.0+build-7"

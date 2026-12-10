@@ -31,6 +31,7 @@ from repo_ops_core.holds import (
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import (
     ceiling_width,
+    is_prerelease,
     semver_precedence,
     version_satisfies_ceiling,
 )
@@ -131,7 +132,7 @@ def ceiling_version(ws: Workspace, name: str, rule: HoldRule) -> str | None:
     except json.JSONDecodeError:
         return None
     found = [data] if isinstance(data, str) else data if isinstance(data, list) else []
-    releases = [v for v in found if isinstance(v, str) and "-" not in v]
+    releases = [v for v in found if isinstance(v, str) and not is_prerelease(v)]
     return max(releases, key=semver_precedence, default=None)
 
 

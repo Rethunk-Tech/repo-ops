@@ -41,6 +41,7 @@ from repo_ops_core.process import failure_text, run
 from repo_ops_core.requirement import requirement_satisfied
 from repo_ops_core.version_utils import (
     ceiling_width,
+    is_prerelease,
     semver_tuple,
     version_parts,
     version_satisfies_ceiling,
@@ -330,9 +331,9 @@ def _cargo_latest_direct_changes_cached(
     for crate_name, entries in sorted(dependencies.items()):
         # A prerelease is only a target for a requirement that already opts into
         # one: crates.io lists libc 1.0.0-alpha above every stable 0.2.
-        opted_in = any("-" in requirement for _, requirement in entries)
+        opted_in = any(is_prerelease(requirement) for _, requirement in entries)
         latest = max(
-            (v for v in _cargo_registry_versions(crate_name) if opted_in or "-" not in v),
+            (v for v in _cargo_registry_versions(crate_name) if opted_in or not is_prerelease(v)),
             key=semver_tuple,
             default=None,
         )
@@ -379,7 +380,7 @@ def _clamp_to_hold(ws: Workspace, manifests: list[Path], change: Change) -> Chan
         (
             v
             for v in _cargo_registry_versions(change.name)
-            if "-" not in v and version_satisfies_ceiling(v, rule.max_version)
+            if not is_prerelease(v) and version_satisfies_ceiling(v, rule.max_version)
         ),
         key=semver_tuple,
         default=None,

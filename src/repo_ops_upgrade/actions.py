@@ -30,7 +30,7 @@ from repo_ops_core.filesystem import (
 from repo_ops_core.git import github_owner_repo, github_remote, run_git
 from repo_ops_core.holds import HoldRule, clamp_failed, resolve_package_hold, target_within_hold
 from repo_ops_core.process import run
-from repo_ops_core.version_utils import semver_tuple, version_satisfies_ceiling
+from repo_ops_core.version_utils import is_prerelease, semver_tuple, version_satisfies_ceiling
 from repo_ops_core.walk import git_ignored_dirs, iter_scanned_dirs
 from repo_ops_models import ActionBump
 from repo_ops_upgrade.tags import padded_semver as _tag_version
@@ -394,7 +394,7 @@ def _prefer_proven_gh_actions(
     best: tuple[tuple[int, ...], str, str] | None = None
     for sha, tags in info.get("sha_to_tags", {}).items():
         for t in tags:
-            if t in _proven_tags() and _exact_tag_major(t) == major and "-" not in t:
+            if t in _proven_tags() and _exact_tag_major(t) == major and not is_prerelease(t):
                 cand = (_tag_version(t), sha, t)
                 if best is None or cand[0] > best[0]:
                     best = cand
@@ -831,7 +831,7 @@ def _highest_exact_digest_in_major(info: dict, major: int) -> tuple[str, str] | 
     for sha, tags in info.get("sha_to_tags", {}).items():
         for t in tags:
             # A prerelease is not a release to pin, even when it is the newest tag.
-            if _exact_tag_major(t) != major or "-" in t:
+            if _exact_tag_major(t) != major or is_prerelease(t):
                 continue
             tup = _tag_version(t)
             if tup > best_tup:
@@ -939,7 +939,7 @@ def _resolve_hold_action_tag_target(current_ref: str, tags: set[str], rule: Hold
     for tag in tags:
         tag_version = _action_tag_version(tag)
         # A prerelease is a target only for a pin already on one.
-        if tag_version is None or ("-" in tag and "-" not in current_ref):
+        if tag_version is None or (is_prerelease(tag) and not is_prerelease(current_ref)):
             continue
         if version_satisfies_ceiling(tag, rule.max_version):
             candidates.append((tag_version, tag))
@@ -976,7 +976,9 @@ def _resolve_hold_action_sha_target(
     candidates: list[tuple[tuple[int, ...], str, str]] = []
     for sha, tags in info.get("sha_to_tags", {}).items():
         for tag in tags:
-            if _exact_tag_major(tag) is None or ("-" in tag and "-" not in current_tag):
+            if _exact_tag_major(tag) is None or (
+                is_prerelease(tag) and not is_prerelease(current_tag)
+            ):
                 continue
             if version_satisfies_ceiling(tag, rule.max_version):
                 candidates.append((_tag_version(tag), tag, sha))

@@ -78,6 +78,11 @@ def _pad3(parts: list[str]) -> list[str]:
     return parts + ["0"] * (3 - len(parts))
 
 
+def is_prerelease(version: str) -> bool:
+    """Whether *version* carries a SemVer prerelease; a hyphen after ``+`` is build metadata."""
+    return "-" in version.split("+", 1)[0]
+
+
 def pep440_precedence(version: str) -> tuple:
     """:func:`semver_precedence` that also reads a PEP 440 ``a``/``b``/``rc``/``dev`` suffix as a prerelease."""
     # shortcut: a/b/rc/dev map to SemVer prerelease ids, so dev orders above a/b/rc

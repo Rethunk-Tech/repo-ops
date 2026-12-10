@@ -31,7 +31,7 @@ from repo_ops_core.filesystem import (
 from repo_ops_core.holds import HoldRule, resolve_package_hold, target_within_hold, workspace_rel
 from repo_ops_core.http import open_url
 from repo_ops_core.process import run
-from repo_ops_core.version_utils import semver_precedence
+from repo_ops_core.version_utils import is_prerelease, semver_precedence
 from repo_ops_core.walk import iter_scanned_dirs
 from repo_ops_models import Change, Workspace
 
@@ -431,9 +431,12 @@ def nuget_version_key(
 
 def _latest(ws: Workspace, package: str, current: str) -> str | None:
     # A prerelease is only a target for a pin that already is one.
-    opted_in = "-" in current
+    opted_in = is_prerelease(current)
     versions = {
-        v for feed in _feeds(ws) for v in _feed_versions(feed, package) if opted_in or "-" not in v
+        v
+        for feed in _feeds(ws)
+        for v in _feed_versions(feed, package)
+        if opted_in or not is_prerelease(v)
     }
     return max(versions, key=nuget_version_key, default=None)
 
@@ -455,7 +458,7 @@ def _plan(ws: Workspace) -> tuple[list[Change], list[Change], list[tuple[Path, s
             v
             for feed in _feeds(ws)
             for v in _feed_versions(feed, package)
-            if ("-" in current or "-" not in v) and target_within_hold(v, rule)
+            if (is_prerelease(current) or not is_prerelease(v)) and target_within_hold(v, rule)
         ]
         best = max(within, key=nuget_version_key, default=None)
         if best is not None and nuget_version_key(best) > nuget_version_key(current):
