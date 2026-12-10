@@ -11,7 +11,7 @@ import os
 import subprocess
 import sys
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from itertools import groupby
 from pathlib import Path
 from typing import IO
@@ -148,12 +148,19 @@ def _drop_archived(
     scan = archived.scan_archived(repos, lister)
     archived.print_archive_report(scan, checked=len(repos))
     refused = False
-    for path in [p for p, b in bundles.items() if b.git_repo in scan.archived]:
-        repo = bundles.pop(path).git_repo
+    for _, bundle in _pop_repos(bundles, lambda repo: repo in scan.archived):
+        repo = bundle.git_repo
         if not fleet and repo.resolve() in named_roots:
             print(archived.archived_message(repo, scan.archived[repo]), file=sys.stderr)
             refused = True
     return refused
+
+
+def _pop_repos(
+    bundles: dict[Path, RepoBundle], pred: Callable[[Path], bool]
+) -> list[tuple[Path, RepoBundle]]:
+    """Remove and return every bundle whose git repo satisfies *pred*."""
+    return [(p, bundles.pop(p)) for p in [p for p, b in bundles.items() if pred(b.git_repo)]]
 
 
 def _try_lock(repo: Path) -> IO[str] | None:
@@ -191,8 +198,7 @@ def _drop_locked(
         try:
             handle = _try_lock(repo)
         except BlockingIOError:
-            for key in [k for k, b in bundles.items() if b.git_repo == repo]:
-                del bundles[key]
+            _pop_repos(bundles, repo.__eq__)
             print(f"[skip] {repo}: another repo-ops apply is working in it", file=sys.stderr)
             refused = refused or (not fleet and repo.resolve() in named_roots)
             continue
@@ -221,8 +227,7 @@ def _load_repo_configs(
             bad[repo] = f"unreadable .repo-ops.toml: {exc.detail}"
             print(f"[fail] {repo}: {bad[repo]}", file=sys.stderr)
     failed: dict[Path, RepoBundle] = {}
-    for path in [p for p, b in bundles.items() if b.git_repo in bad]:
-        bundle = bundles.pop(path)
+    for path, bundle in _pop_repos(bundles, lambda repo: repo in bad):
         for wr in bundle.workspaces:
             wr.status, wr.error = "fail", bad[bundle.git_repo]
         failed[path] = bundle
@@ -232,10 +237,8 @@ def _load_repo_configs(
 def _drop_foreign(bundles: dict[Path, RepoBundle]) -> list[str]:
     """Remove repos outside our orgs and forks, however they were reached; return their paths."""
     kept = set(owned.filter_owned(sorted({b.git_repo for b in bundles.values()})))
-    dropped = [p for p, b in bundles.items() if b.git_repo not in kept]
-    for path in dropped:
-        del bundles[path]
-    return sorted({str(p) for p in dropped})
+    dropped = _pop_repos(bundles, lambda repo: repo not in kept)
+    return sorted({str(p) for p, _ in dropped})
 
 
 def _filter_submodule_parents(
