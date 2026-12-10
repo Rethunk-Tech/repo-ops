@@ -204,7 +204,7 @@ def snapshot_workspace_files(mdir: Path, manager: str) -> dict[Path, bytes]:
     names: tuple[str, ...]
     if manager in ("yarn", "npm", "pnpm", "bun"):
         names = NODE_LOCKFILES
-    elif manager in ("uv", "hatch", "pip-tools", "poetry", "pdm", "pipenv"):
+    elif manager in ("uv", "pip-tools", "poetry", "pdm", "pipenv"):
         names = PY_LOCKFILES
     elif manager == "go":
         names = GO_LOCKFILES

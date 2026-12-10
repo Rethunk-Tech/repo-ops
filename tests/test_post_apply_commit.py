@@ -1103,34 +1103,6 @@ def test_pip_tools_root_lock_and_requirements_in_in_commit_scope(
     assert set(plan.files) == {"requirements.in", "requirements.txt"}
 
 
-def test_precommit_root_config_in_commit_scope(tmp_path: Path, init_git_repo) -> None:
-    """`.pre-commit-config.yaml` is staged for a root precommit workspace."""
-    init_git_repo(tmp_path)
-    (tmp_path / ".pre-commit-config.yaml").write_text(
-        "repos:\n- repo: https://example.com/hooks\n  rev: v1.0.0\n",
-        encoding="utf-8",
-    )
-    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
-    subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True)
-    (tmp_path / ".pre-commit-config.yaml").write_text(
-        "repos:\n- repo: https://example.com/hooks\n  rev: v1.1.0\n",
-        encoding="utf-8",
-    )
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="precommit",
-        manager="precommit",
-        git_repo=tmp_path,
-        label="demo",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("https://example.com/hooks", "v1.0.0", "v1.1.0")]
-    bundle = RepoBundle(git_repo=tmp_path, label="demo", workspaces=[wr])
-    plan = post_apply_commit.plan_repo_commit(bundle)
-    assert plan.skipped_reason is None
-    assert plan.files == [".pre-commit-config.yaml"]
-
-
 def test_deno_root_lock_and_manifest_in_commit_scope(tmp_path: Path, init_git_repo) -> None:
     """deno.lock + deno.json are staged for root Deno workspaces."""
     init_git_repo(tmp_path)

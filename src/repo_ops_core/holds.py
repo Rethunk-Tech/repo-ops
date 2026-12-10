@@ -158,21 +158,18 @@ _KNOWN_ECOSYSTEMS = {
     "deno",
     "dotnet",
     "container",
-    "precommit",
     "actions",
     "submodule",
 }
 _KNOWN_MANAGERS = {
     "actions",
     "bun",
-    "cargo",
     "container",
     "deno",
     "go",
     "npm",
     "nuget",
     "pnpm",
-    "precommit",
     "rust",
     "submodule",
     "yarn",
@@ -181,7 +178,6 @@ _KNOWN_MANAGERS = {
     "pipenv",
     "pip-tools",
     "poetry",
-    "hatch",
 }
 
 _warned_dead_filter: set[str] = set()

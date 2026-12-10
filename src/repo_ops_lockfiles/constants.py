@@ -35,7 +35,7 @@ def manifest_names_for_manager(manager: str) -> frozenset[str]:
         if manager == "pnpm":
             names.add("pnpm-workspace.yaml")
         return frozenset(names)
-    if manager in ("uv", "hatch", "poetry", "pdm"):
+    if manager in ("uv", "poetry", "pdm"):
         return frozenset({"pyproject.toml"})
     if manager == "pip-tools":
         return frozenset({"requirements.in"})
@@ -47,6 +47,4 @@ def manifest_names_for_manager(manager: str) -> frozenset[str]:
         return frozenset({"Cargo.toml"})
     if manager == "deno":
         return frozenset({"deno.json", "deno.jsonc"})
-    if manager == "precommit":
-        return frozenset({".pre-commit-config.yaml", ".pre-commit-config.yml"})
     return frozenset()
