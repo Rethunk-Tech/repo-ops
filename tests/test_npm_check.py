@@ -37,30 +37,26 @@ def test_latest_below_an_installed_prerelease_is_not_behind(tmp_path: Path, make
     assert result == ([], [])
 
 
-def _proc(*, returncode: int = 1, stdout: str = "{}", stderr: str = "") -> object:
-    return type("Proc", (), {"returncode": returncode, "stdout": stdout, "stderr": stderr})()
-
-
-def test_check_npm_outdated_nonzero_raises(tmp_path: Path, make_workspace) -> None:
+def test_check_npm_outdated_nonzero_raises(tmp_path: Path, make_workspace, make_proc) -> None:
     with (
-        patch("repo_ops_js_npm.npm.run", return_value=_proc(returncode=2, stdout="", stderr="")),
+        patch("repo_ops_js_npm.npm.run", return_value=make_proc(2)),
         pytest.raises(RuntimeError, match="npm outdated failed"),
     ):
         check_npm(make_workspace(tmp_path, ecosystem="node", manager="npm", label="d"))
 
 
-def test_check_npm_outdated_empty_stdout(tmp_path: Path, make_workspace) -> None:
-    with patch("repo_ops_js_npm.npm.run", return_value=_proc(returncode=0, stdout="  \n")):
+def test_check_npm_outdated_empty_stdout(tmp_path: Path, make_workspace, make_proc) -> None:
+    with patch("repo_ops_js_npm.npm.run", return_value=make_proc(0, stdout="  \n")):
         result = check_npm(make_workspace(tmp_path, ecosystem="node", manager="npm", label="d"))
     assert result == ([], [])
 
 
 def test_check_npm_malformed_json_warns_and_returns_empty(
-    capsys, tmp_path: Path, make_workspace
+    capsys, tmp_path: Path, make_workspace, make_proc
 ) -> None:
     with patch(
         "repo_ops_js_npm.npm.run",
-        return_value=_proc(stdout="not valid json { at all }"),
+        return_value=make_proc(1, stdout="not valid json { at all }"),
     ):
         result = check_npm(make_workspace(tmp_path, ecosystem="node", manager="npm", label="d"))
     assert result == ([], [])
@@ -69,7 +65,9 @@ def test_check_npm_malformed_json_warns_and_returns_empty(
     assert "not valid json" in err
 
 
-def test_check_npm_parses_in_range_behind_and_skips_junk(tmp_path: Path, make_workspace) -> None:
+def test_check_npm_parses_in_range_behind_and_skips_junk(
+    tmp_path: Path, make_workspace, make_proc
+) -> None:
     """Root outdated lists every member dep; only root directs are kept, and a
     name already in-range is not re-promoted from a second workspace entry."""
     (tmp_path / "package.json").write_text(
@@ -91,7 +89,7 @@ def test_check_npm_parses_in_range_behind_and_skips_junk(tmp_path: Path, make_wo
 
     def fake_run(cmd, cwd, timeout=None):
         stdout = out if Path(cwd) == tmp_path else "{}"
-        return _proc(returncode=1, stdout=stdout)
+        return make_proc(1, stdout=stdout)
 
     with patch("repo_ops_js_npm.npm.run", side_effect=fake_run):
         changes, behind = check_npm(
@@ -104,11 +102,11 @@ def test_check_npm_parses_in_range_behind_and_skips_junk(tmp_path: Path, make_wo
     assert behind == []
 
 
-def test_check_npm_leaves_held_behind_unpromoted(tmp_path: Path, make_workspace) -> None:
+def test_check_npm_leaves_held_behind_unpromoted(tmp_path: Path, make_workspace, make_proc) -> None:
     out = '{"lodash": {"current": "4.0.0", "wanted": "4.0.0", "latest": "4.17.21"}}'
     held = HoldRule(package="lodash", max_version="4.1")
     with (
-        patch("repo_ops_js_npm.npm.run", return_value=_proc(stdout=out)),
+        patch("repo_ops_js_npm.npm.run", return_value=make_proc(1, stdout=out)),
         patch("repo_ops_js_npm.npm.resolve_package_hold", return_value=held),
     ):
         changes, behind = check_npm(

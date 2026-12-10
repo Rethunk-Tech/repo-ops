@@ -24,13 +24,9 @@ def _manifest(path: Path, version: str) -> None:
     path.write_text(json.dumps({"packageManager": f"bun@{version}"}, indent=2) + "\n")
 
 
-def _proc(
-    returncode: int = 0, stdout: str = "", stderr: str = ""
-) -> subprocess.CompletedProcess[str]:
-    return subprocess.CompletedProcess([], returncode, stdout, stderr)
-
-
-def test_nested_manifests_outside_the_declared_workspaces_still_move(tmp_path: Path) -> None:
+def test_nested_manifests_outside_the_declared_workspaces_still_move(
+    tmp_path: Path, make_proc
+) -> None:
     """A fixture or app dir is nobody's workspace, so nothing else reaches its pin."""
     _manifest(tmp_path / "package.json", "1.4.2")
     fixtures = tmp_path / ".github" / "test-fixtures" / "a" / "package.json"
@@ -40,7 +36,7 @@ def test_nested_manifests_outside_the_declared_workspaces_still_move(tmp_path: P
     with (
         patch.object(remediations, "_pm_runtime_version", return_value="1.4.2"),
         patch.object(remediations, "_pm_registry_latest", return_value="1.4.4"),
-        patch.object(remediations, "run", return_value=_proc()),
+        patch.object(remediations, "run", return_value=make_proc()),
     ):
         assert remediations.detect_pm_pin(_ws(tmp_path), {}) is True
         ok, detail = remediations.apply_pm_pin(_ws(tmp_path), {})
@@ -76,7 +72,7 @@ def test_engines_bun_floor_is_a_minimum_not_a_pin(tmp_path: Path) -> None:
 
 
 def test_bun_upgrade_runs_once_per_sweep_and_logs_both_versions(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], make_proc
 ) -> None:
     _manifest(tmp_path / "package.json", "1.4.2")
     remediations._BUN_UPGRADE_DONE = False
@@ -89,8 +85,8 @@ def test_bun_upgrade_runs_once_per_sweep_and_logs_both_versions(
         calls.append(list(cmd))
         if cmd == ["bun", "upgrade"]:
             runtime["version"] = "1.4.4"
-            return _proc()
-        return _proc(stdout=runtime["version"])
+            return make_proc()
+        return make_proc(stdout=runtime["version"])
 
     try:
         with (
@@ -109,7 +105,9 @@ def test_bun_upgrade_runs_once_per_sweep_and_logs_both_versions(
     assert "bun upgrade: 1.4.2 → 1.4.4" in capsys.readouterr().err
 
 
-def test_bun_upgrade_is_skipped_when_the_local_runtime_is_current(tmp_path: Path) -> None:
+def test_bun_upgrade_is_skipped_when_the_local_runtime_is_current(
+    tmp_path: Path, make_proc
+) -> None:
     _manifest(tmp_path / "package.json", "1.4.3")
     remediations._BUN_UPGRADE_DONE = False
     calls: list[list[str]] = []
@@ -118,7 +116,7 @@ def test_bun_upgrade_is_skipped_when_the_local_runtime_is_current(tmp_path: Path
         cmd: list[str], *args: object, **kwargs: object
     ) -> subprocess.CompletedProcess[str]:
         calls.append(list(cmd))
-        return _proc(stdout="1.4.4")
+        return make_proc(stdout="1.4.4")
 
     try:
         with (
@@ -170,7 +168,7 @@ def test_workflow_literal_bun_version_is_bumped_and_expressions_are_not(tmp_path
     assert "bun-version: latest" in expression.read_text()
 
 
-def test_pin_rewrite_keeps_layout_and_non_ascii_text(tmp_path: Path) -> None:
+def test_pin_rewrite_keeps_layout_and_non_ascii_text(tmp_path: Path, make_proc) -> None:
     manifest = tmp_path / "package.json"
     manifest.write_text(
         '{\n\t"description": "A — B",\n\t"packageManager": "bun@1.4.2"\n}\n', encoding="utf-8"
@@ -179,7 +177,7 @@ def test_pin_rewrite_keeps_layout_and_non_ascii_text(tmp_path: Path) -> None:
     with (
         patch.object(remediations, "_pm_runtime_version", return_value="1.4.2"),
         patch.object(remediations, "_pm_registry_latest", return_value="1.4.4"),
-        patch.object(remediations, "run", return_value=_proc()),
+        patch.object(remediations, "run", return_value=make_proc()),
     ):
         remediations.apply_pm_pin(_ws(tmp_path), {})
 
@@ -224,7 +222,9 @@ def test_yarn_registry_latest_reads_the_berry_package() -> None:
     assert urls == ["https://registry.npmjs.org/@yarnpkg/cli-dist/latest"]
 
 
-def test_bun_upgrade_does_not_repeat_when_the_host_is_still_behind(tmp_path: Path) -> None:
+def test_bun_upgrade_does_not_repeat_when_the_host_is_still_behind(
+    tmp_path: Path, make_proc
+) -> None:
     remediations._BUN_UPGRADE_DONE = False
     calls: list[list[str]] = []
 
@@ -232,7 +232,7 @@ def test_bun_upgrade_does_not_repeat_when_the_host_is_still_behind(tmp_path: Pat
         cmd: list[str], *args: object, **kwargs: object
     ) -> subprocess.CompletedProcess[str]:
         calls.append(list(cmd))
-        return _proc(stdout="1.4.2")
+        return make_proc(stdout="1.4.2")
 
     try:
         with patch.object(remediations, "run", side_effect=fake_run):

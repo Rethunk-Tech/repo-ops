@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -258,7 +257,7 @@ def test_apply_pip_tools_derives_txt_path_when_no_existing_txt(
     assert args[1] == tmp_path / "requirements.txt"
 
 
-def test_apply_targeted_bump_unresolvable_on_index_keeps_old_pin(tmp_path: Path) -> None:
+def test_apply_targeted_bump_unresolvable_on_index_keeps_old_pin(tmp_path: Path, make_proc) -> None:
     """A bump the pinned index cannot resolve is reported behind-latest, not a workspace failure."""
     ws = Workspace(
         path=tmp_path, ecosystem="py", manager="pip-tools", git_repo=tmp_path, label="demo"
@@ -269,7 +268,7 @@ def test_apply_targeted_bump_unresolvable_on_index_keeps_old_pin(tmp_path: Path)
 
     def fake_run(cmd, cwd, timeout=None):
         rc = next(calls)
-        return SimpleNamespace(returncode=rc, stdout="", stderr="no version of torch==2.15.0")
+        return make_proc(returncode=rc, stdout="", stderr="no version of torch==2.15.0")
 
     with (
         patch(
@@ -288,6 +287,7 @@ def test_apply_targeted_bump_unresolvable_on_index_keeps_old_pin(tmp_path: Path)
 
 def test_apply_targeted_bump_symlinked_requirements_in_survives_failed_bump(
     tmp_path: Path,
+    make_proc,
 ) -> None:
     """A failed bump restores an in-repo symlink's target and leaves the link in place."""
     repo = tmp_path / "repo"
@@ -302,9 +302,7 @@ def test_apply_targeted_bump_symlinked_requirements_in_survives_failed_bump(
     calls = iter([0, 1])
 
     def fake_run(cmd, cwd, timeout=None):
-        return SimpleNamespace(
-            returncode=next(calls), stdout="", stderr="no version of torch==2.15.0"
-        )
+        return make_proc(returncode=next(calls), stdout="", stderr="no version of torch==2.15.0")
 
     with (
         patch(
@@ -329,11 +327,9 @@ _NO_SOLUTION = (
 )
 
 
-def _proc(returncode: int, stdout: str = "", stderr: str = "") -> SimpleNamespace:
-    return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
-
-
-def test_check_pip_tools_holds_unsolvable_pin_and_retries(tmp_path: Path, make_workspace) -> None:
+def test_check_pip_tools_holds_unsolvable_pin_and_retries(
+    tmp_path: Path, make_workspace, make_proc
+) -> None:
     (tmp_path / "requirements.in").write_text("torch==2.15.0\nrequests\n")
     (tmp_path / "requirements.txt").write_text("torch==2.14.0\nrequests==2.31.0\n")
     seen_constraints: list[str | None] = []
@@ -341,9 +337,9 @@ def test_check_pip_tools_holds_unsolvable_pin_and_retries(tmp_path: Path, make_w
     def fake_run(cmd, cwd, timeout=None):
         if "-c" not in cmd:
             seen_constraints.append(None)
-            return _proc(1, stderr=_NO_SOLUTION)
+            return make_proc(1, stderr=_NO_SOLUTION)
         seen_constraints.append(Path(cmd[cmd.index("-c") + 1]).read_text())
-        return _proc(0, stdout="torch==2.14.0\nrequests==2.32.0\n")
+        return make_proc(0, stdout="torch==2.14.0\nrequests==2.32.0\n")
 
     with (
         patch("repo_ops_py_pip_tools.pip_tools.shutil.which", return_value="/usr/bin/uv"),
@@ -361,7 +357,9 @@ def test_check_pip_tools_holds_unsolvable_pin_and_retries(tmp_path: Path, make_w
     assert not (tmp_path / ".repo-ops-holds.txt").exists()
 
 
-def test_compile_requirements_error_carries_uv_stderr(tmp_path: Path, make_workspace) -> None:
+def test_compile_requirements_error_carries_uv_stderr(
+    tmp_path: Path, make_workspace, make_proc
+) -> None:
     req_in = tmp_path / "requirements.in"
     req_in.write_text("torch==2.15.0\n")
     ws = make_workspace(tmp_path, ecosystem="python", manager="pip-tools", label="demo")
@@ -373,7 +371,7 @@ def test_compile_requirements_error_carries_uv_stderr(tmp_path: Path, make_works
         patch("repo_ops_py_pip_tools.pip_tools.shutil.which", side_effect=fake_which),
         patch(
             "repo_ops_py_pip_tools.pip_tools.run",
-            return_value=_proc(1, stderr=_NO_SOLUTION),
+            return_value=make_proc(1, stderr=_NO_SOLUTION),
         ),
         pytest.raises(RuntimeError, match=r"no version of torch==2\.15\.0"),
     ):
@@ -418,7 +416,9 @@ def test_latest_direct_changes_match_a_mixed_case_name(tmp_path: Path, make_work
     assert [(c.name, c.from_ver, c.to) for c in changes] == [("Pillow", "10.0.0", "13.0.0")]
 
 
-def test_apply_targeted_bump_that_lands_another_version_is_restored(tmp_path: Path) -> None:
+def test_apply_targeted_bump_that_lands_another_version_is_restored(
+    tmp_path: Path, make_proc
+) -> None:
     ws = Workspace(
         path=tmp_path, ecosystem="py", manager="pip-tools", git_repo=tmp_path, label="demo"
     )
@@ -431,7 +431,7 @@ def test_apply_targeted_bump_that_lands_another_version_is_restored(tmp_path: Pa
         calls += 1
         if calls > 1:
             (tmp_path / "requirements.txt").write_text("torch==2.14.5\n", encoding="utf-8")
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
+        return make_proc(returncode=0, stdout="", stderr="")
 
     with (
         patch(
@@ -464,7 +464,7 @@ def test_hold_constraints_file_restores_an_existing_file(tmp_path: Path, make_wo
 
 
 def test_unsolvable_retry_restores_or_removes_the_constraints_file(
-    tmp_path: Path, make_workspace
+    tmp_path: Path, make_workspace, make_proc
 ) -> None:
     holds = tmp_path / ".repo-ops-holds.txt"
     ws = make_workspace(tmp_path, ecosystem="python", manager="pip-tools", label="demo")
@@ -472,9 +472,9 @@ def test_unsolvable_retry_restores_or_removes_the_constraints_file(
 
     def fake_run(cmd, cwd, timeout=None):
         if "-c" not in cmd:
-            return _proc(1, stderr=_NO_SOLUTION)
+            return make_proc(1, stderr=_NO_SOLUTION)
         seen.append(holds.read_text())
-        return _proc(0)
+        return make_proc(0)
 
     for before in ("operator==1\n", None):
         holds.unlink(missing_ok=True)
@@ -501,11 +501,11 @@ def test_pip_tools_direct_url_and_wildcard_requirements_are_not_direct_changes(
 
 
 def test_unsolvable_retry_holds_a_second_missing_pin_and_stops_on_a_repeat(
-    tmp_path: Path, make_workspace
+    tmp_path: Path, make_workspace, make_proc
 ) -> None:
     ws = make_workspace(tmp_path, ecosystem="python", manager="pip-tools", label="demo")
     other = _NO_SOLUTION.replace("torch", "numpy")
-    answers = iter([_proc(1, stderr=_NO_SOLUTION), _proc(1, stderr=other), _proc(0)])
+    answers = iter([make_proc(1, stderr=_NO_SOLUTION), make_proc(1, stderr=other), make_proc(0)])
     constraints: list[str] = []
 
     def fake_run(cmd, cwd, timeout=None):

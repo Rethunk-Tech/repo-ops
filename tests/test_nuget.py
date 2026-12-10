@@ -4,7 +4,6 @@ import gzip
 import json
 import urllib.error
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -309,17 +308,17 @@ def test_rewrite_skips_a_mismatched_version_and_restore_prefers_solutions(
     assert nuget._restore_targets(tmp_path) == [sln]
 
 
-def test_restore_returns_dotnet_output(tmp_path: Path) -> None:
+def test_restore_returns_dotnet_output(tmp_path: Path, make_proc) -> None:
     (tmp_path / ".git").mkdir()
     (tmp_path / "App.csproj").write_text("<Project />")
     ws = Workspace(path=tmp_path, ecosystem="dotnet", manager="nuget", git_repo=tmp_path, label="")
-    fail = SimpleNamespace(returncode=1, stdout="", stderr="")
+    fail = make_proc(returncode=1, stdout="", stderr="")
     with patch.object(nuget, "run", return_value=fail):
         assert nuget._restore(ws) == "dotnet restore App.csproj failed"
-    ok = SimpleNamespace(returncode=0, stdout="", stderr="")
+    ok = make_proc(returncode=0, stdout="", stderr="")
     with patch.object(nuget, "run", return_value=ok):
         assert nuget._restore(ws) is None
-    noisy = SimpleNamespace(returncode=1, stdout="out", stderr="err")
+    noisy = make_proc(returncode=1, stdout="out", stderr="err")
     with patch.object(nuget, "run", return_value=noisy):
         assert nuget._restore(ws) == "outerr"
 
