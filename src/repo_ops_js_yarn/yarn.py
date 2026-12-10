@@ -65,8 +65,8 @@ _extraction_sem_lock = threading.Lock()
 def _extraction_root() -> str | None:
     """Directory to hold isolated yarn copies, or None for the system default.
 
-    A full-fleet sweep extracts well over 100 GB of Yarn Berry cache across the
-    run, so the destination has to be disk-backed: the usual /tmp is a tmpfs
+    A full-fleet sweep of yarn-heavy repos extracts Yarn Berry caches by the
+    gigabyte (the fleet today has one yarn.lock, so the cap is not reached), so the destination has to be disk-backed: the usual /tmp is a tmpfs
     sized from RAM on many hosts, and filling it takes the whole machine down
     with it rather than just failing the run. An explicit TMPDIR is honored as
     the operator's stated choice; otherwise prefer /var/tmp, which is
@@ -82,8 +82,8 @@ def _extraction_root() -> str | None:
 def _yarn_extraction_slot() -> Iterator[None]:
     """Hold one extraction slot for the duration of an isolated-copy yarn run.
 
-    Lazily sized from the env on first use (set by ``run`` before the worker
-    pool starts), so the cap applies to the whole process.
+    The semaphore is created on first use with the fixed cap
+    ``_DEFAULT_YARN_MAX_CONCURRENCY`` and shared by the whole process.
     """
     global _extraction_sem
     if _extraction_sem is None:
