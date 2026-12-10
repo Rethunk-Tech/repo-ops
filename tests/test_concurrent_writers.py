@@ -220,6 +220,8 @@ def test_verify_runs_only_gates_a_default_gate_run_runs(tmp_path: Path, make_wor
 
     def fake_run(cmd, cwd, timeout=None, env=None, network=True, scrub_auth=False):
         calls.append(cmd)
+        if cmd == ["gate", "--json", "record"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout='{"fresh": true}', stderr="")
         return subprocess.CompletedProcess(
             cmd, 0, stdout=listing if "--json" in cmd else "", stderr=""
         )
@@ -231,7 +233,7 @@ def test_verify_runs_only_gates_a_default_gate_run_runs(tmp_path: Path, make_wor
     ):
         assert verify_node(ws) is None
 
-    assert calls[-2] == ["gate", "--timeout", "0", "--force"]
+    assert calls[-2] == ["gate", "--ndjson", "--timeout", "0", "--force"]
 
 
 def test_named_checkout_never_commits_a_file_the_operator_had_edited(
