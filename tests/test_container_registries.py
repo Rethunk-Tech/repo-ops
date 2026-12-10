@@ -37,21 +37,10 @@ from repo_ops_container.container import (
     check_container,
     find_container_files,
 )
-from repo_ops_models import Workspace
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def _make_ws(path: Path) -> Workspace:
-    return Workspace(
-        path=path,
-        ecosystem="container",
-        manager="container",
-        git_repo=path,
-        label="",
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -483,7 +472,7 @@ def test_fetch_tags_creds_store_only_still_works_anonymously(tmp_path: Path) -> 
 
 
 def test_fetch_tags_creds_store_check_reports_report_only(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_container_workspace: Any
 ) -> None:
     """check_container with a credsStore-only config: result is still reported
     (anonymous fetch proceeds; no special creds-helper-only error path needed
@@ -501,7 +490,7 @@ def test_fetch_tags_creds_store_check_reports_report_only(
         ),
         patch.dict("os.environ", {"DOCKER_CONFIG": str(tmp_path)}),
     ):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     assert len(changes) == 1
     assert changes[0].to == "1.1"
@@ -516,7 +505,7 @@ _NEW_DIGEST = "sha256:1111aaaa2222bbbb3333cccc4444dddd5555eeee6666ffff1111aaaa22
 
 
 def test_digest_refresh_check_reports_update(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_container_workspace: Any
 ) -> None:
     """A changed digest for the same tag → actionable Change."""
     (tmp_path / "Dockerfile").write_text(f"FROM nginx:1.25@{_OLD_DIGEST}\n")
@@ -531,7 +520,7 @@ def test_digest_refresh_check_reports_update(
             return_value=_NEW_DIGEST,
         ),
     ):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     assert len(changes) == 1
     c = changes[0]
@@ -541,7 +530,7 @@ def test_digest_refresh_check_reports_update(
 
 
 def test_digest_pinned_tag_advances_with_its_digest(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_container_workspace: Any
 ) -> None:
     """A tag+digest pin advances the tag, carrying the new tag's digest."""
     (tmp_path / "Dockerfile").write_text(f"FROM nginx:1.25@{_OLD_DIGEST}\n")
@@ -556,7 +545,7 @@ def test_digest_pinned_tag_advances_with_its_digest(
             return_value=_NEW_DIGEST,
         ),
     ):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     assert len(changes) == 1
     c = changes[0]
@@ -566,7 +555,7 @@ def test_digest_pinned_tag_advances_with_its_digest(
 
 
 def test_digest_pinned_tag_advance_applies_both_halves(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_container_workspace: Any
 ) -> None:
     """Applying a tag advance rewrites tag and digest together, never just one."""
     df = tmp_path / "Dockerfile"
@@ -582,13 +571,13 @@ def test_digest_pinned_tag_advance_applies_both_halves(
             return_value=_NEW_DIGEST,
         ),
     ):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     assert df.read_text() == f"FROM nginx:1.27@{_NEW_DIGEST} AS build\nRUN true\n"
 
 
 def test_digest_refresh_check_already_current(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_container_workspace: Any
 ) -> None:
     """Digest is already current → no Change emitted."""
     (tmp_path / "Dockerfile").write_text(f"FROM nginx:1.25@{_OLD_DIGEST}\n")
@@ -603,13 +592,13 @@ def test_digest_refresh_check_already_current(
             return_value=_OLD_DIGEST,
         ),
     ):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     assert changes == []
 
 
 def test_digest_refresh_check_query_failure_report_only(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_container_workspace: Any
 ) -> None:
     """Digest query failure → report-only."""
     (tmp_path / "Dockerfile").write_text(f"FROM nginx:1.25@{_OLD_DIGEST}\n")
@@ -621,7 +610,7 @@ def test_digest_refresh_check_query_failure_report_only(
             return_value=None,
         ),
     ):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     assert len(changes) == 1
     assert changes[0].to == "[report-only] digest query failed"
@@ -633,7 +622,7 @@ def test_digest_refresh_check_query_failure_report_only(
 
 
 def test_digest_refresh_apply_byte_preserving(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_container_workspace: Any
 ) -> None:
     """apply_container rewrites only the digest, preserving all other bytes."""
     dockerfile = tmp_path / "Dockerfile"
@@ -655,7 +644,7 @@ def test_digest_refresh_apply_byte_preserving(
             return_value=_NEW_DIGEST,
         ),
     ):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     result = dockerfile.read_text(encoding="utf-8")
     # Digest updated
@@ -670,7 +659,7 @@ def test_digest_refresh_apply_byte_preserving(
 
 
 def test_digest_refresh_apply_crlf_preserved(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_container_workspace: Any
 ) -> None:
     """CRLF line endings survive digest refresh apply."""
     dockerfile = tmp_path / "Dockerfile"
@@ -684,7 +673,7 @@ def test_digest_refresh_apply_crlf_preserved(
             return_value=_NEW_DIGEST,
         ),
     ):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     result = dockerfile.read_bytes()
     assert _NEW_DIGEST.encode() in result
@@ -697,7 +686,7 @@ def test_digest_refresh_apply_crlf_preserved(
 
 
 def test_digest_refresh_check_multi_stage_stale_occurrence_detected(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_container_workspace: Any
 ) -> None:
     """Two FROM lines pin the same image:tag; only one digest is stale.
 
@@ -719,7 +708,7 @@ def test_digest_refresh_check_multi_stage_stale_occurrence_detected(
             return_value=_NEW_DIGEST,
         ) as mock_digest,
     ):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     assert len(changes) == 1
     assert changes[0].from_ver == _OLD_DIGEST
@@ -728,7 +717,7 @@ def test_digest_refresh_check_multi_stage_stale_occurrence_detected(
 
 
 def test_digest_refresh_apply_multi_stage_stale_occurrence_fixed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_container_workspace: Any
 ) -> None:
     """apply refreshes the stale stage while leaving the current one intact."""
     dockerfile = tmp_path / "Dockerfile"
@@ -745,7 +734,7 @@ def test_digest_refresh_apply_multi_stage_stale_occurrence_fixed(
             return_value=_NEW_DIGEST,
         ),
     ):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     result = dockerfile.read_text(encoding="utf-8")
     assert _OLD_DIGEST not in result
@@ -756,7 +745,7 @@ def test_digest_refresh_apply_multi_stage_stale_occurrence_fixed(
 
 
 def test_digest_refresh_apply_same_stale_digest_on_all_lines(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_container_workspace: Any
 ) -> None:
     """Every line carrying the stale digest is patched, not just the first."""
     dockerfile = tmp_path / "Dockerfile"
@@ -771,7 +760,7 @@ def test_digest_refresh_apply_same_stale_digest_on_all_lines(
             return_value=_NEW_DIGEST,
         ),
     ):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     result = dockerfile.read_text(encoding="utf-8")
     assert _OLD_DIGEST not in result
@@ -886,6 +875,7 @@ def test_compose_build_dedup_in_find_container_files(tmp_path: Path) -> None:
 
 def test_compose_build_dockerfile_included_in_check(
     tmp_path: Path,
+    make_container_workspace: Any,
 ) -> None:
     """check_container discovers images from a Dockerfile referenced via compose build:."""
     sub_dir = tmp_path / "app"
@@ -900,7 +890,7 @@ def test_compose_build_dockerfile_included_in_check(
         "repo_ops_container.container._fetch_tags",
         return_value=["3.11", "3.12"],
     ):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     names = [c.name for c in changes]
     assert any("python" in n for n in names)
@@ -908,7 +898,9 @@ def test_compose_build_dockerfile_included_in_check(
     assert python_c.to == "3.12"
 
 
-def test_compose_build_and_image_no_double_check(tmp_path: Path) -> None:
+def test_compose_build_and_image_no_double_check(
+    tmp_path: Path, make_container_workspace: Any
+) -> None:
     """A service with both build: and image: does not check the same image twice."""
     dockerfile = tmp_path / "Dockerfile"
     dockerfile.write_text("FROM nginx:1.25\n")
@@ -926,7 +918,7 @@ def test_compose_build_and_image_no_double_check(tmp_path: Path) -> None:
         return None
 
     with patch("repo_ops_container.container._fetch_tags", side_effect=fake_fetch):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     # Should deduplicate: nginx:1.25 from compose image: and from Dockerfile
     nginx_changes = [c for c in changes if "nginx" in c.name]
@@ -938,15 +930,17 @@ def test_realm_host_trusted_ignores_registry_port() -> None:
     assert not _realm_host_trusted("evil.example", "reg.example.com:5000")
 
 
-def test_apply_preserves_non_utf8_bytes(tmp_path: Path) -> None:
+def test_apply_preserves_non_utf8_bytes(tmp_path: Path, make_container_workspace: Any) -> None:
     dockerfile = tmp_path / "Dockerfile"
     dockerfile.write_bytes(b"# caf\xe9\nFROM nginx:1.25\n")
     with patch("repo_ops_container.container._fetch_tags", return_value=["1.25", "1.27"]):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
     assert dockerfile.read_bytes() == b"# caf\xe9\nFROM nginx:1.27\n"
 
 
-def test_digest_pinned_advancing_tag_digest_failure_is_report_only(tmp_path: Path) -> None:
+def test_digest_pinned_advancing_tag_digest_failure_is_report_only(
+    tmp_path: Path, make_container_workspace: Any
+) -> None:
     original = f"FROM nginx:1.25@{_OLD_DIGEST}\n"
     dockerfile = tmp_path / "Dockerfile"
     dockerfile.write_text(original)
@@ -954,8 +948,8 @@ def test_digest_pinned_advancing_tag_digest_failure_is_report_only(tmp_path: Pat
         patch("repo_ops_container.container._fetch_tags", return_value=["1.25", "1.27"]),
         patch("repo_ops_container.container._fetch_manifest_digest", return_value=None),
     ):
-        changes = check_container(_make_ws(tmp_path))
-        apply_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
     assert [c.to for c in changes] == ["[report-only] digest query failed for 1.27"]
     assert dockerfile.read_text() == original
 

@@ -32,21 +32,10 @@ from repo_ops_container.container import (
     _run_cred_helper,
     check_container,
 )
-from repo_ops_models import Workspace
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def _make_ws(path: Path) -> Workspace:
-    return Workspace(
-        path=path,
-        ecosystem="container",
-        manager="container",
-        git_repo=path,
-        label="",
-    )
 
 
 def _docker_cfg(tmp_path: Path, cfg: dict) -> None:
@@ -363,7 +352,7 @@ def test_fetch_tags_uses_cred_helper_for_private_registry(tmp_path: Path, make_p
 
 
 def test_check_container_ecr_private_image(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_proc: Any
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_proc: Any, make_container_workspace: Any
 ) -> None:
     """ECR image: aws ecr get-login-password is used when no docker config."""
     ecr_host = "123456789012.dkr.ecr.us-west-2.amazonaws.com"
@@ -383,7 +372,7 @@ def test_check_container_ecr_private_image(
             return_value=["1.0", "1.1", "1.2"],
         ),
     ):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     assert len(changes) == 1
     assert changes[0].to == "1.2"

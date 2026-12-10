@@ -3,17 +3,15 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from repo_ops_container.container import apply_container, check_container
-from repo_ops_models import Workspace
 
 
-def _ws(path: Path) -> Workspace:
-    return Workspace(path=path, ecosystem="container", manager="container", git_repo=path, label="")
-
-
-def test_copy_from_bun_image_is_bumped_with_its_digest(tmp_path: Path) -> None:
+def test_copy_from_bun_image_is_bumped_with_its_digest(
+    tmp_path: Path, make_container_workspace: Any
+) -> None:
     """The one occurrence in the wild pins bun by tag and digest on a COPY line."""
     dockerfile = tmp_path / "Dockerfile"
     dockerfile.write_text(
@@ -35,8 +33,8 @@ def test_copy_from_bun_image_is_bumped_with_its_digest(tmp_path: Path) -> None:
             return_value="sha256:" + "b" * 64,
         ),
     ):
-        changes = check_container(_ws(tmp_path))
-        apply_container(_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     assert [(c.from_ver, c.to) for c in changes] == [
         ("1.4.0-slim@sha256:" + "a" * 64, "1.4.4-slim@sha256:" + "b" * 64)
@@ -47,7 +45,9 @@ def test_copy_from_bun_image_is_bumped_with_its_digest(tmp_path: Path) -> None:
     assert "FROM node:22-slim\n" in text
 
 
-def test_copy_from_a_build_stage_is_not_an_image(tmp_path: Path) -> None:
+def test_copy_from_a_build_stage_is_not_an_image(
+    tmp_path: Path, make_container_workspace: Any
+) -> None:
     dockerfile = tmp_path / "Dockerfile"
     dockerfile.write_text(
         "FROM oven/bun:1.4.0-slim AS build\n"
@@ -63,7 +63,7 @@ def test_copy_from_a_build_stage_is_not_an_image(tmp_path: Path) -> None:
         ),
         patch("repo_ops_container.container._fetch_manifest_digest", return_value=None),
     ):
-        changes = check_container(_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     # Only the FROM pin; the two stage references are resolved locally.
     assert [c.name for c in changes] == ["oven/bun:1.4.0-slim"]

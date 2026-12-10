@@ -158,6 +158,18 @@ def make_workspace() -> Any:
     return _factory
 
 
+@pytest.fixture
+def make_container_workspace(make_workspace: Any) -> Any:
+    """Factory fixture: ``make_workspace`` preset to the container ecosystem."""
+
+    def _factory(root: Path, **overrides: Any) -> Workspace:
+        return make_workspace(
+            root, **{"ecosystem": "container", "manager": "container", "label": "", **overrides}
+        )
+
+    return _factory
+
+
 @pytest.fixture(autouse=True)
 def _no_repo_holds(request: pytest.FixtureRequest) -> Iterator[None]:
     """Patch away repo-level hold overrides for any module defining ``_REPO_HOLDS_CACHE``.

@@ -3,17 +3,15 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from repo_ops_container.container import apply_container, check_container
-from repo_ops_models import Workspace
 
 
-def _ws(path: Path) -> Workspace:
-    return Workspace(path=path, ecosystem="container", manager="container", git_repo=path, label="")
-
-
-def test_copy_from_ghcr_uv_image_is_bumped_by_tag(tmp_path: Path) -> None:
+def test_copy_from_ghcr_uv_image_is_bumped_by_tag(
+    tmp_path: Path, make_container_workspace: Any
+) -> None:
     dockerfile = tmp_path / "Dockerfile"
     dockerfile.write_text(
         "FROM python:3.14.10-slim-bookworm\n"
@@ -27,8 +25,8 @@ def test_copy_from_ghcr_uv_image_is_bumped_by_tag(tmp_path: Path) -> None:
         return ["0.12.19", "0.13.9"]
 
     with patch("repo_ops_container.container._fetch_tags", side_effect=_tags):
-        changes = check_container(_ws(tmp_path))
-        apply_container(_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     assert ("ghcr.io/astral-sh/uv", "0.12.19", "0.13.9") in [
         (c.name.rsplit(":", 1)[0], c.from_ver, c.to) for c in changes

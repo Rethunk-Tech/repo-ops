@@ -20,7 +20,6 @@ from repo_ops_container.container import (
     check_container,
     is_container_workspace,
 )
-from repo_ops_models import Workspace
 
 # ---------------------------------------------------------------------------
 # is_container_workspace
@@ -274,16 +273,6 @@ def test_resolve_latest_tag(current: str, available: list[str], expected: str | 
 # ---------------------------------------------------------------------------
 
 
-def _make_ws(path: Path) -> Workspace:
-    return Workspace(
-        path=path,
-        ecosystem="container",
-        manager="container",
-        git_repo=path,
-        label="",
-    )
-
-
 @pytest.mark.parametrize(
     "dockerfile, fetch_return",
     [
@@ -292,24 +281,24 @@ def _make_ws(path: Path) -> Workspace:
     ],
 )
 def test_check_container_no_change(
-    dockerfile: str, fetch_return: list[str], tmp_path: Path
+    dockerfile: str, fetch_return: list[str], tmp_path: Path, make_container_workspace: Any
 ) -> None:
     (tmp_path / "Dockerfile").write_text(dockerfile)
 
     with patch("repo_ops_container.container._fetch_tags", return_value=fetch_return):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     assert changes == []
 
 
-def test_check_container_semver_bump(tmp_path: Path) -> None:
+def test_check_container_semver_bump(tmp_path: Path, make_container_workspace: Any) -> None:
     (tmp_path / "Dockerfile").write_text("FROM nginx:1.25\n")
 
     with patch(
         "repo_ops_container.container._fetch_tags",
         return_value=["1.24", "1.25", "1.26"],
     ):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     assert len(changes) == 1
     assert changes[0].name == "nginx:1.25"
@@ -317,7 +306,7 @@ def test_check_container_semver_bump(tmp_path: Path) -> None:
     assert changes[0].to == "1.26"
 
 
-def test_check_container_stage_ref_skipped(tmp_path: Path) -> None:
+def test_check_container_stage_ref_skipped(tmp_path: Path, make_container_workspace: Any) -> None:
     """Stage ref lines must not generate check results."""
     (tmp_path / "Dockerfile").write_text("FROM nginx:1.25 AS base\nFROM base AS runtime\n")
 
@@ -325,27 +314,27 @@ def test_check_container_stage_ref_skipped(tmp_path: Path) -> None:
         "repo_ops_container.container._fetch_tags",
         return_value=["1.25", "1.26"],
     ):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     # only nginx:1.25 → 1.26; not the stage ref
     assert len(changes) == 1
     assert changes[0].name == "nginx:1.25"
 
 
-def test_check_container_suffix_bump(tmp_path: Path) -> None:
+def test_check_container_suffix_bump(tmp_path: Path, make_container_workspace: Any) -> None:
     (tmp_path / "Dockerfile").write_text("FROM nginx:1.25-alpine\n")
 
     with patch(
         "repo_ops_container.container._fetch_tags",
         return_value=["1.25-alpine", "1.26-alpine", "1.26-slim"],
     ):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     assert len(changes) == 1
     assert changes[0].to == "1.26-alpine"
 
 
-def test_check_container_compose_file(tmp_path: Path) -> None:
+def test_check_container_compose_file(tmp_path: Path, make_container_workspace: Any) -> None:
     (tmp_path / "docker-compose.yml").write_text(
         "services:\n  web:\n    image: nginx:1.25\n  db:\n    image: postgres:15.3\n"
     )
@@ -360,7 +349,7 @@ def test_check_container_compose_file(tmp_path: Path) -> None:
         return available.get(name)
 
     with patch("repo_ops_container.container._fetch_tags", side_effect=fake_fetch):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     names = {c.name for c in changes}
     assert "nginx:1.25" in names
@@ -371,7 +360,9 @@ def test_check_container_compose_file(tmp_path: Path) -> None:
     assert postgres_c.to == "15.5"
 
 
-def test_check_container_deduplicates_same_image(tmp_path: Path) -> None:
+def test_check_container_deduplicates_same_image(
+    tmp_path: Path, make_container_workspace: Any
+) -> None:
     """Same image:tag referenced in multiple FROM lines → only one Change."""
     (tmp_path / "Dockerfile").write_text("FROM nginx:1.25 AS first\nFROM nginx:1.25 AS second\n")
 
@@ -379,21 +370,23 @@ def test_check_container_deduplicates_same_image(tmp_path: Path) -> None:
         "repo_ops_container.container._fetch_tags",
         return_value=["1.25", "1.26"],
     ):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     # Deduped: only one entry for nginx:1.25
     nginx_changes = [c for c in changes if "nginx:1.25" in c.name]
     assert len(nginx_changes) == 1
 
 
-def test_check_container_crosses_majors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_check_container_crosses_majors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_container_workspace: Any
+) -> None:
     (tmp_path / "Dockerfile").write_text("FROM nginx:1.25\n")
 
     with patch(
         "repo_ops_container.container._fetch_tags",
         return_value=["1.26", "2.0"],
     ):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     assert len(changes) == 1
     assert changes[0].to == "2.0"
@@ -408,7 +401,7 @@ _NEW = "sha256:" + "b" * 64
     [(_NEW, 1), (_OLD, 0)],
 )
 def test_check_container_rolling_tag_digest_refresh(
-    registry_digest: str, expected_changes: int, tmp_path: Path
+    registry_digest: str, expected_changes: int, tmp_path: Path, make_container_workspace: Any
 ) -> None:
     (tmp_path / "Dockerfile").write_text(f"FROM gcr.io/o/img:v1@{_OLD}\n")
 
@@ -416,7 +409,7 @@ def test_check_container_rolling_tag_digest_refresh(
         "repo_ops_container.container._fetch_manifest_digest",
         return_value=registry_digest,
     ):
-        changes = check_container(_make_ws(tmp_path))
+        changes = check_container(make_container_workspace(tmp_path))
 
     assert len(changes) == expected_changes
     if expected_changes:

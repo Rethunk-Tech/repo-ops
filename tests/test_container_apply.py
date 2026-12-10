@@ -7,23 +7,12 @@ and never touches unrelated lines, comments, or other images.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
 
 from repo_ops_container.container import _replace_tag_in_line, apply_container
-from repo_ops_models import Workspace
-
-
-def _make_ws(path: Path) -> Workspace:
-    return Workspace(
-        path=path,
-        ecosystem="container",
-        manager="container",
-        git_repo=path,
-        label="",
-    )
-
 
 # ---------------------------------------------------------------------------
 # _replace_tag_in_line — unit
@@ -82,7 +71,7 @@ def test_replace_tag_in_line_comment_untouched() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_apply_dockerfile_single_bump(tmp_path: Path) -> None:
+def test_apply_dockerfile_single_bump(tmp_path: Path, make_container_workspace: Any) -> None:
     dockerfile = tmp_path / "Dockerfile"
     original = "# syntax=docker/dockerfile:1\nFROM nginx:1.25\nRUN apt-get update\nEXPOSE 80\n"
     dockerfile.write_text(original, encoding="utf-8")
@@ -91,7 +80,7 @@ def test_apply_dockerfile_single_bump(tmp_path: Path) -> None:
         "repo_ops_container.container._fetch_tags",
         return_value=["1.24", "1.25", "1.26"],
     ):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     result = dockerfile.read_text(encoding="utf-8")
     assert "FROM nginx:1.26\n" in result
@@ -103,7 +92,9 @@ def test_apply_dockerfile_single_bump(tmp_path: Path) -> None:
     assert "nginx:1.25" not in result
 
 
-def test_apply_dockerfile_multi_stage_only_target_lines_change(tmp_path: Path) -> None:
+def test_apply_dockerfile_multi_stage_only_target_lines_change(
+    tmp_path: Path, make_container_workspace: Any
+) -> None:
     """Multi-stage Dockerfile: only outdated images bump; stage refs, comments unchanged."""
     dockerfile = tmp_path / "Dockerfile"
     original = (
@@ -130,7 +121,7 @@ def test_apply_dockerfile_multi_stage_only_target_lines_change(tmp_path: Path) -
         return None
 
     with patch("repo_ops_container.container._fetch_tags", side_effect=fake_fetch):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     result = dockerfile.read_text(encoding="utf-8")
 
@@ -148,7 +139,9 @@ def test_apply_dockerfile_multi_stage_only_target_lines_change(tmp_path: Path) -
     assert "\n\n" in result
 
 
-def test_apply_dockerfile_same_image_two_stages_both_bumped(tmp_path: Path) -> None:
+def test_apply_dockerfile_same_image_two_stages_both_bumped(
+    tmp_path: Path, make_container_workspace: Any
+) -> None:
     """Same outdated image:tag pinned at two FROM lines → both lines bump."""
     dockerfile = tmp_path / "Dockerfile"
     dockerfile.write_text("FROM nginx:1.25 AS build\nFROM nginx:1.25 AS serve\n", encoding="utf-8")
@@ -157,13 +150,15 @@ def test_apply_dockerfile_same_image_two_stages_both_bumped(tmp_path: Path) -> N
         "repo_ops_container.container._fetch_tags",
         return_value=["1.25", "1.26"],
     ):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     result = dockerfile.read_text(encoding="utf-8")
     assert result == "FROM nginx:1.26 AS build\nFROM nginx:1.26 AS serve\n"
 
 
-def test_apply_dockerfile_sha_pinned_untouched(tmp_path: Path) -> None:
+def test_apply_dockerfile_sha_pinned_untouched(
+    tmp_path: Path, make_container_workspace: Any
+) -> None:
     dockerfile = tmp_path / "Dockerfile"
     original = (
         "FROM nginx@sha256:abc123def456abc123def456abc123def456abc123def456abc123def456ab12\n"
@@ -171,13 +166,15 @@ def test_apply_dockerfile_sha_pinned_untouched(tmp_path: Path) -> None:
     dockerfile.write_text(original, encoding="utf-8")
 
     with patch("repo_ops_container.container._fetch_tags", return_value=["1.26"]):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     # SHA-pinned lines must not be modified
     assert dockerfile.read_text(encoding="utf-8") == original
 
 
-def test_apply_dockerfile_already_latest_untouched(tmp_path: Path) -> None:
+def test_apply_dockerfile_already_latest_untouched(
+    tmp_path: Path, make_container_workspace: Any
+) -> None:
     dockerfile = tmp_path / "Dockerfile"
     original = "FROM nginx:1.26\n"
     dockerfile.write_text(original, encoding="utf-8")
@@ -186,12 +183,12 @@ def test_apply_dockerfile_already_latest_untouched(tmp_path: Path) -> None:
         "repo_ops_container.container._fetch_tags",
         return_value=["1.24", "1.25", "1.26"],
     ):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     assert dockerfile.read_text(encoding="utf-8") == original
 
 
-def test_apply_compose_file(tmp_path: Path) -> None:
+def test_apply_compose_file(tmp_path: Path, make_container_workspace: Any) -> None:
     # Use patch versions within the same major; _fetch_tags receives raw image
     # names (e.g. "nginx", "postgres") since normalization happens inside the
     # function but the patch replaces the whole function.
@@ -209,7 +206,7 @@ def test_apply_compose_file(tmp_path: Path) -> None:
         return None
 
     with patch("repo_ops_container.container._fetch_tags", side_effect=fake_fetch):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     result = compose.read_text(encoding="utf-8")
     assert "image: nginx:1.26\n" in result
@@ -221,7 +218,7 @@ def test_apply_compose_file(tmp_path: Path) -> None:
     assert "  db:\n" in result
 
 
-def test_apply_rewrites_only_pin_positions(tmp_path: Path) -> None:
+def test_apply_rewrites_only_pin_positions(tmp_path: Path, make_container_workspace: Any) -> None:
     """Image:tag text that is not a pin (comments, echo, labels, build args, longer names) stays put."""
     dockerfile = tmp_path / "Dockerfile"
     dockerfile.write_text(
@@ -250,7 +247,7 @@ def test_apply_rewrites_only_pin_positions(tmp_path: Path) -> None:
         return None
 
     with patch("repo_ops_container.container._fetch_tags", side_effect=fake_fetch):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     assert dockerfile.read_text(encoding="utf-8") == (
         "# documented pin nginx:1.25\n"
@@ -270,17 +267,17 @@ def test_apply_rewrites_only_pin_positions(tmp_path: Path) -> None:
     )
 
 
-def test_apply_no_container_files_noop(tmp_path: Path) -> None:
+def test_apply_no_container_files_noop(tmp_path: Path, make_container_workspace: Any) -> None:
     """Directory with no container files: apply is a no-op."""
     (tmp_path / "main.go").write_text("package main\n")
     # No exception, no files created
     with patch("repo_ops_container.container._fetch_tags", return_value=[]):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
     # Only the original file remains
     assert list(tmp_path.iterdir()) == [tmp_path / "main.go"]
 
 
-def test_apply_registry_fail_skips_image(tmp_path: Path) -> None:
+def test_apply_registry_fail_skips_image(tmp_path: Path, make_container_workspace: Any) -> None:
     """Registry failure for one image must not prevent others from bumping."""
     dockerfile = tmp_path / "Dockerfile"
     original = "FROM nginx:1.25\nFROM redis:7.2\n"
@@ -294,14 +291,16 @@ def test_apply_registry_fail_skips_image(tmp_path: Path) -> None:
         return None
 
     with patch("repo_ops_container.container._fetch_tags", side_effect=fake_fetch):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     result = dockerfile.read_text(encoding="utf-8")
     assert "FROM nginx:1.25\n" in result  # untouched (registry fail)
     assert "FROM redis:7.4\n" in result  # bumped
 
 
-def test_apply_cross_major_when_env_set(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_apply_cross_major_when_env_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_container_workspace: Any
+) -> None:
     dockerfile = tmp_path / "Dockerfile"
     dockerfile.write_text("FROM nginx:1.25\n")
 
@@ -309,12 +308,12 @@ def test_apply_cross_major_when_env_set(tmp_path: Path, monkeypatch: pytest.Monk
         "repo_ops_container.container._fetch_tags",
         return_value=["1.26", "2.0"],
     ):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     assert "FROM nginx:2.0\n" in dockerfile.read_text(encoding="utf-8")
 
 
-def test_apply_preserves_line_endings(tmp_path: Path) -> None:
+def test_apply_preserves_line_endings(tmp_path: Path, make_container_workspace: Any) -> None:
     """CRLF line endings must survive the apply."""
     dockerfile = tmp_path / "Dockerfile"
     original = "FROM nginx:1.25\r\nEXPOSE 80\r\n"
@@ -324,7 +323,7 @@ def test_apply_preserves_line_endings(tmp_path: Path) -> None:
         "repo_ops_container.container._fetch_tags",
         return_value=["1.25", "1.26"],
     ):
-        apply_container(_make_ws(tmp_path))
+        apply_container(make_container_workspace(tmp_path))
 
     result_bytes = dockerfile.read_bytes()
     assert b"nginx:1.26\r\n" in result_bytes
