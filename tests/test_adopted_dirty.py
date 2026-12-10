@@ -396,3 +396,15 @@ def test_restore_deletes_a_file_head_never_had_and_resets_one_it_has(repo: Path)
 
     assert not (repo / "new.lock").exists()
     assert (repo / "package.json").read_text() == '{"dependencies":{"turbo":"1.0.0"}}\n'
+
+
+def test_inflight_ignores_a_non_object_file(tmp_path: Path, init_git_repo) -> None:
+    init_git_repo(tmp_path)
+    inflight._file(tmp_path).write_text("[1, 2]", encoding="utf-8")
+    assert inflight.load(tmp_path) == {}
+
+
+def test_inflight_without_a_git_dir_is_a_no_op(tmp_path: Path) -> None:
+    inflight.record(tmp_path, {"a": "h"})
+    inflight.forget(tmp_path, ["a"])
+    assert inflight.load(tmp_path) == {}
