@@ -26,7 +26,6 @@ ECO_FILTER_CHOICES = (
     "go",
     "rust",
     "py",
-    "deno",
     "dotnet",
     "container",
     "actions",
@@ -41,11 +40,7 @@ MANAGER_FILTER_CHOICES = (
     "go",
     "rust",
     "uv",
-    "poetry",
     "pip-tools",
-    "pdm",
-    "pipenv",
-    "deno",
     "nuget",
 )
 PLAN_EPILOG = """\
