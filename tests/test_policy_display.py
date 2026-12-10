@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from conftest import make_bundle
+from _helpers import make_bundle
 
 from repo_ops_models import ActionBump
 from repo_ops_upgrade.report import (

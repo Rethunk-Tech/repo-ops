@@ -15,7 +15,7 @@ import io
 from pathlib import Path
 from unittest.mock import patch
 
-from conftest import make_bundle
+from _helpers import make_bundle
 
 from repo_ops._register import register_all
 from repo_ops_models import ActionBump, Change, Workspace, WorkspaceResult

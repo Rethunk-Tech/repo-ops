@@ -6,7 +6,7 @@ import json
 from unittest.mock import patch
 
 import pytest
-from conftest import held_rule, patch_global_holds
+from _helpers import held_rule, patch_global_holds
 
 from repo_ops_go.go import (
     _changes_from_go_list_json,

@@ -19,7 +19,7 @@ from typing import NamedTuple
 from unittest.mock import patch
 
 import pytest
-from conftest import held_rule, patch_global_holds
+from _helpers import held_rule, patch_global_holds
 
 from repo_ops_js_bun.bun import (
     apply_bun,

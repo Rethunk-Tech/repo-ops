@@ -510,35 +510,3 @@ def isolated_hold_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Ite
     clear_hold_caches()
     yield
     clear_hold_caches()
-
-
-def held_rule(package: str = "typescript", max_version: str = "6", **overrides: Any) -> Any:
-    """A ``HoldRule`` ceiling (importable: non-fixture tests build rules inside patch stacks)."""
-    from repo_ops_core.holds import HoldRule
-
-    return HoldRule(package=package, max_version=max_version, **overrides)
-
-
-def patch_global_holds(*rules: Any) -> Any:
-    """Patch the cached global hold list to exactly ``rules``."""
-    return patch("repo_ops_core.holds._global_holds_cached", return_value=tuple(rules))
-
-
-def make_bundle(
-    tmp_path: Path,
-    *,
-    label: str = "demo",
-    workspaces: list[Any] | None = None,
-    actions: list[Any] | None = None,
-    workflows_scanned: int = 0,
-) -> Any:
-    """A ``RepoBundle`` rooted at ``tmp_path`` (importable: called from helpers, not just tests)."""
-    from repo_ops_models import RepoBundle
-
-    return RepoBundle(
-        git_repo=tmp_path,
-        label=label,
-        workspaces=workspaces or [],
-        actions=actions or [],
-        actions_workflows_scanned=workflows_scanned,
-    )

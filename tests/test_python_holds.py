@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from conftest import held_rule
+from _helpers import held_rule
 
 from repo_ops_core import holds as core_holds
 from repo_ops_models import Workspace
