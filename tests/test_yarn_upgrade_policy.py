@@ -394,3 +394,16 @@ def test_yarn_check_and_apply_raise_when_yarn_fails(
         stack.enter_context(patch("repo_ops_js_yarn.yarn.run", side_effect=fake_run))
         with pytest.raises(RuntimeError, match=f"yarn {fail_at} failed"):
             (check_yarn_snapshot if entry == "check" else apply_yarn)(ws)
+
+
+def test_check_yarn_snapshot_skips_lockfile_link_outside_repo(tmp_path, make_workspace):
+    outside = tmp_path / "outside.lock"
+    outside.write_text("x")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "package.json").write_text('{"packageManager": "yarn@4.1.0"}')
+    (repo / "yarn.lock").symlink_to(outside)
+    ws = make_workspace(repo, ecosystem="node", manager="yarn", label="test")
+    with patch("repo_ops_js_yarn.yarn.run") as run_mock:
+        assert check_yarn_snapshot(ws) == ([], [], [])
+    run_mock.assert_not_called()

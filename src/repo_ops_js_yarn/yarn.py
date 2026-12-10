@@ -423,6 +423,9 @@ def check_yarn_snapshot(
     second isolated copy.
     """
     _refuse_yarn_classic(ws)
+    # The copy keeps links, so `yarn up` would write an outside file through one.
+    if not guard_tool_writes(ws.git_repo, "yarn", ws.path / "package.json", ws.path / "yarn.lock"):
+        return [], [], []
     changes: list[Change] = []
     snapshot_overrides: list[dict[str, str]] = []
     with (
