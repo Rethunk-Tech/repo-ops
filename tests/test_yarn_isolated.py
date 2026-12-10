@@ -6,9 +6,12 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from repo_ops_js_yarn.yarn import (
     _command_failure,
     _copy_yarn_workspace_to_temp,
+    _extraction_root,
     _isolated_yarn_ignore,
     _resolved_versions,
     _workspace_declares_resolutions,
@@ -155,3 +158,14 @@ def test_isolated_copy_drops_absolute_symlinks(tmp_path: Path) -> None:
     assert not (copied / "yarn.lock").is_symlink()
     assert not (copied / "yarn.lock").exists()
     assert (copied / "rel.lock").is_symlink()
+
+
+@pytest.mark.parametrize("var_tmp_exists", [True, False])
+def test_extraction_root_without_tmpdir_prefers_var_tmp(
+    monkeypatch: pytest.MonkeyPatch, var_tmp_exists: bool
+) -> None:
+    monkeypatch.delenv("TMPDIR", raising=False)
+    monkeypatch.setattr(Path, "is_dir", lambda self: var_tmp_exists)
+    assert _extraction_root() == ("/var/tmp" if var_tmp_exists else None)
+    monkeypatch.setenv("TMPDIR", "/x")
+    assert _extraction_root() is None
