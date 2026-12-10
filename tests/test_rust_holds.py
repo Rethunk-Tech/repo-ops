@@ -17,6 +17,11 @@ _REGISTRY_CONNECTION = "repo_ops_rust.rust.HTTPSConnection"
 _CRATE = "serde"
 
 
+@pytest.fixture(autouse=True)
+def _fresh_registry_cache() -> None:
+    _cargo_registry_versions.cache_clear()
+
+
 def test_cargo_manifests_ignore_root_manifest_symlink_escape(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -87,6 +92,9 @@ def test_cargo_registry_versions_follows_seek_pagination() -> None:
     assert "?page=" not in requests[1][1]
     assert requests[0][2]["User-Agent"] == "repo-ops"
     assert set(versions) == {"1.5.7", "1.5.5"}
+    # A second lookup is served from the process cache: no new connection.
+    assert _cargo_registry_versions(_CRATE) == versions
+    assert len(requests) == 2
 
 
 @pytest.mark.parametrize(

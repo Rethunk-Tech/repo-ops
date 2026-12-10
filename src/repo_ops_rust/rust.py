@@ -42,6 +42,7 @@ def _resolve_crate_hold(ws: Workspace, crate_name: str) -> HoldRule | None:
     return resolve_package_hold(ws, crate_name)
 
 
+@cache
 def _cargo_registry_versions(crate_name: str) -> tuple[str, ...]:
     """Return published, non-yanked versions for a crate."""
     endpoint = f"/api/v1/crates/{quote(crate_name, safe='')}/versions"
@@ -245,18 +246,14 @@ def _cargo_requirement_satisfied(version: str, requirement: str) -> bool:
     return requirement_satisfied(version, requirement, default_operator="^")
 
 
-def _cargo_dependency_tables(
-    document: dict[str, object],
-    path: tuple[str, ...] = (),
-) -> list[tuple[tuple[str, ...], dict[str, object]]]:
-    tables: list[tuple[tuple[str, ...], dict[str, object]]] = []
+def _cargo_dependency_tables(document: dict[str, object]) -> list[dict[str, object]]:
+    tables: list[dict[str, object]] = []
     for name, value in document.items():
         if not isinstance(value, dict):
             continue
-        child_path = (*path, name)
         if name in {"dependencies", "dev-dependencies", "build-dependencies"}:
-            tables.append((child_path, value))
-        tables.extend(_cargo_dependency_tables(value, child_path))
+            tables.append(value)
+        tables.extend(_cargo_dependency_tables(value))
     return tables
 
 
@@ -302,7 +299,7 @@ def _cargo_manifest_dependencies(
 ) -> dict[str, list[tuple[str, str]]]:
     document = tomllib.loads(manifest.read_text(encoding="utf-8"))
     dependencies: dict[str, list[tuple[str, str]]] = {}
-    for _, table in _cargo_dependency_tables(document):
+    for table in _cargo_dependency_tables(document):
         for name, value in table.items():
             requirement: object = value
             if isinstance(value, dict):
@@ -325,8 +322,6 @@ def _cargo_manifest_dependencies(
 @cache
 def _cargo_latest_direct_changes_cached(
     workspace_path: str,
-    manifest_mtime_ns: int,
-    manifest_size: int,
     manifest_digest: str,
 ) -> tuple[Change, ...]:
     dependencies: dict[str, list[tuple[str, str]]] = {}
@@ -361,11 +356,8 @@ def _cargo_latest_direct_changes(ws: Workspace) -> list[Change]:
     digest = hashlib.sha256()
     for manifest in manifests:
         digest.update(str(manifest).encode() + b"\0" + manifest.read_bytes() + b"\0")
-    stats = [manifest.stat() for manifest in manifests]
     latest = _cargo_latest_direct_changes_cached(
         str(ws.path.resolve()),
-        max(stat.st_mtime_ns for stat in stats),
-        sum(stat.st_size for stat in stats),
         digest.hexdigest(),
     )
     return [_clamp_to_hold(ws, manifests, change) for change in latest]
