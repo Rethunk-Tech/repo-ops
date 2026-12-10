@@ -18,64 +18,21 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
+from repo_ops_core.version_utils import semver_precedence
 from repo_ops_lockfiles.snapshots import resolved_version_from_node_modules
 from repo_ops_models import Change, Workspace
 
-# ---------------------------------------------------------------------------
-# Semver pre-release-aware comparison (stdlib only, task 4)
-# ---------------------------------------------------------------------------
-
-_SEMVER_RE = re.compile(r"^[vV]?(\d+)\.(\d+)\.(\d+)(?:-([\w.+-]+))?(?:\+([\w.+-]+))?$")
-
-
-def _parse_semver(v: str) -> tuple[int, int, int, str]:
-    """Parse a semver string into (major, minor, patch, pre_release).
-
-    Strips leading operators (``^``, ``~``, ``>=``, …) before parsing.
-    Returns ``(0, 0, 0, '')`` for anything unparseable.
-    """
-    cleaned = re.sub(r"^[\s^~>=<!]+", "", (v or "").strip())
-    m = _SEMVER_RE.match(cleaned)
-    if not m:
-        return (0, 0, 0, "")
-    major, minor, patch, pre = (
-        int(m.group(1)),
-        int(m.group(2)),
-        int(m.group(3)),
-        m.group(4) or "",
-    )
-    return (major, minor, patch, pre)
-
 
 def _semver_lt_pre(installed: str, target: str) -> bool:
-    """Return True when *installed* is strictly less than *target*.
+    """True when *installed* is strictly behind *target*, prerelease identifiers included.
 
-    Pre-release awareness (semver §11):
-    - A pre-release of *exactly* the target version (same M.m.p, non-empty
-      pre) is considered **less than** the stable target.  e.g.
-      ``4.0.0-rc.1 < 4.0.0``.
-    - A pre-release of a *higher* version is fine (it satisfies a stable
-      lower target).
-
-    This check is only used to detect ghost bumps: the installed version must
-    be at or above the target.  We raise only when installed < target.
+    Leading range operators (``^``, ``~``, ``>=``, ...) are stripped first.
     """
-    i_maj, i_min, i_pat, i_pre = _parse_semver(installed)
-    t_maj, t_min, t_pat, t_pre = _parse_semver(target)
 
-    i_nums = (i_maj, i_min, i_pat)
-    t_nums = (t_maj, t_min, t_pat)
+    def clean(v: str) -> str:
+        return re.sub(r"^[\s^~>=<!]+", "", (v or "").strip())
 
-    if i_nums < t_nums:
-        return True
-    if i_nums > t_nums:
-        return False
-    # Same M.m.p — compare pre-release.  Target is expected to be stable
-    # (no pre-release); installed pre-release of the same numbers is less.
-    # semver §11.3: "When major, minor, and patch are equal, a pre-release
-    # version has lower precedence than a normal version."
-    # semver §11.3: pre-release of same M.m.p < stable
-    return bool(i_pre and not t_pre)
+    return semver_precedence(clean(installed)) < semver_precedence(clean(target))
 
 
 # ---------------------------------------------------------------------------

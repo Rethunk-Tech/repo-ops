@@ -48,6 +48,16 @@ def test_unresolved_targets_reports_installed_prerelease_before_stable_target(
     assert unresolved_targets(_workspace(tmp_path), [change]) == [(change, "4.0.0-rc.1")]
 
 
+def test_unresolved_targets_compares_prerelease_identifiers(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        "repo_ops_js.guards.resolved_version_from_node_modules",
+        lambda _path, _name: "4.0.0-rc.1",
+    )
+    change = Change("pkg", "3.0.0", "4.0.0-rc.2")
+
+    assert unresolved_targets(_workspace(tmp_path), [change]) == [(change, "4.0.0-rc.1")]
+
+
 def test_unresolved_targets_skips_empty_and_unknown_targets(tmp_path: Path, monkeypatch) -> None:
     def resolver(_path: Path, _name: str) -> str:
         raise AssertionError("skipped targets must not resolve node_modules")
