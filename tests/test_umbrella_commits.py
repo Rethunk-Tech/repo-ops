@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 from subprocess import CompletedProcess
 from typing import Literal
@@ -127,9 +128,13 @@ def test_stages_only_committed_child_gitlinks(
     ]
 
     # child-a, child-b and (uncommitted) child-c are dirty gitlinks, plus an unrelated file.
-    fake, calls = _fake_git(" M child-a\0 M child-b\0 M child-c\0 M README.md\0")
+    fake, _ = _fake_git(" M child-a\0 M child-b\0 M child-c\0 M README.md\0")
 
-    with patch("repo_ops_upgrade.post_apply_commit.run_git", side_effect=fake):
+    with (
+        patch("repo_ops_upgrade.post_apply_commit.run_git", side_effect=fake),
+        patch("repo_ops_upgrade.post_apply_commit._commit_paths") as commit,
+    ):
+        commit.return_value = CompletedProcess([], 0, stdout="", stderr="")
         outcomes, code = commit_umbrella_submodule_pointers(
             links,
             child_outcomes,
@@ -138,11 +143,7 @@ def test_stages_only_committed_child_gitlinks(
     assert code == 0
     assert [o.status for o in outcomes] == ["committed"]
     assert set(outcomes[0].files) == {"child-a", "child-b"}
-    # Exactly the two eligible gitlinks are staged and named in the commit pathspec.
-    staged = [c[2] for c in calls if c[0] == "add"]
-    assert sorted(staged) == ["child-a", "child-b"]
-    (commit,) = (c for c in calls if c[0] == "commit")
-    assert commit[commit.index("--") + 1 :] == ["child-a", "child-b"]
+    assert commit.call_args.args[2] == ["child-a", "child-b"]
 
 
 # ---------------------------------------------------------------------------
@@ -165,9 +166,13 @@ def test_umbrella_commit_message_shape(
     links = [SubmoduleLink(path="libx", git_repo=child_x.resolve(), parent=umbrella.resolve())]
     child_outcomes = [_make_child_outcome(child_x.resolve())]
 
-    fake, calls = _fake_git(" M libx\0")
+    fake, _ = _fake_git(" M libx\0")
 
-    with patch("repo_ops_upgrade.post_apply_commit.run_git", side_effect=fake):
+    with (
+        patch("repo_ops_upgrade.post_apply_commit.run_git", side_effect=fake),
+        patch("repo_ops_upgrade.post_apply_commit._commit_paths") as commit,
+    ):
+        commit.return_value = CompletedProcess([], 0, stdout="", stderr="")
         outcomes, code = commit_umbrella_submodule_pointers(
             links,
             child_outcomes,
@@ -175,31 +180,85 @@ def test_umbrella_commit_message_shape(
 
     assert code == 0
     assert len(outcomes) == 1
-    msg = next(c for c in calls if c[0] == "commit")
-    msg = msg[msg.index("-m") + 1]
+    msg = commit.call_args.args[1]
     assert msg.startswith("chore(submodules): bump 1 child pin(s)")
     # Body must name the child.
     assert "libx" in msg
 
 
-@pytest.mark.parametrize("failing", ["add", "commit"])
-def test_umbrella_git_failure_is_failed_outcome(tmp_path: Path, failing: str) -> None:
+def test_umbrella_git_failure_is_failed_outcome(tmp_path: Path) -> None:
     umbrella = tmp_path / "umbrella"
     child = umbrella / "libx"
     child.mkdir(parents=True)
     links = [SubmoduleLink(path="libx", git_repo=child.resolve(), parent=umbrella.resolve())]
 
-    fake, calls = _fake_git(" M libx\0", failing=failing)
+    fake, _ = _fake_git(" M libx\0")
 
-    with patch("repo_ops_upgrade.post_apply_commit.run_git", side_effect=fake):
+    with (
+        patch("repo_ops_upgrade.post_apply_commit.run_git", side_effect=fake),
+        patch(
+            "repo_ops_upgrade.post_apply_commit._commit_paths",
+            return_value=CompletedProcess([], 1, stdout="", stderr="commit boom"),
+        ),
+    ):
         outcomes, code = commit_umbrella_submodule_pointers(
             links, [_make_child_outcome(child.resolve())], quiet=True
         )
     assert code == 1
     assert [o.status for o in outcomes] == ["failed"]
-    assert f"{failing} boom" in (outcomes[0].detail or "")
-    if failing == "add":
-        assert "git add" in (outcomes[0].detail or "")
-    assert f"{failing} boom" in outcomes[0].detail
-    # A failed add must stop before any commit is attempted.
-    assert any(c[0] == "commit" for c in calls) is (failing == "commit")
+    assert "commit boom" in (outcomes[0].detail or "")
+
+
+@pytest.mark.parametrize("flow", ["upgrade", "umbrella"])
+def test_real_gitlink_commit_preserves_staging_and_runs_hook(
+    tmp_path: Path, init_git_repo, flow: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from repo_ops_upgrade.post_apply_commit import CommitPlan, execute_commit_plan
+
+    parent = tmp_path / "parent"
+    child = parent / "child"
+    init_git_repo(parent, commit=True)
+    init_git_repo(child, commit=True)
+
+    def git(repo: Path, *args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=repo, check=True, capture_output=True, text=True
+        ).stdout
+
+    git(parent, "add", "child")
+    git(parent, "commit", "-qm", "add child")
+    (child / "README.md").write_text("new child\n", encoding="utf-8")
+    git(child, "add", "README.md")
+    git(child, "commit", "-qm", "child change")
+    child_head = git(child, "rev-parse", "HEAD").strip()
+    (parent / "notes.txt").write_text("staged\n", encoding="utf-8")
+    git(parent, "add", "notes.txt")
+    hook = parent / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\nprintf ran > hook-ran\n", encoding="utf-8")
+    hook.chmod(0o755)
+    git(parent, "config", "commit.gpgsign", "false")
+    original_run = subprocess.run
+    commands: list[list[str]] = []
+
+    def record_run(args, **kwargs):
+        commands.append(args)
+        return original_run(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", record_run)
+
+    if flow == "upgrade":
+        outcome = execute_commit_plan(CommitPlan(parent, "parent", "chore: bump", files=["child"]))
+    else:
+        links = [SubmoduleLink(path="child", git_repo=child, parent=parent)]
+        outcomes, code = commit_umbrella_submodule_pointers(
+            links, [_make_child_outcome(child)], quiet=True
+        )
+        assert code == 0
+        (outcome,) = outcomes
+
+    assert outcome.status == "committed", outcome.detail
+    assert any(command[:2] == ["rgit", "commit"] for command in commands)
+    assert git(parent, "rev-parse", "HEAD:child").strip() == child_head
+    assert git(parent, "diff", "--cached", "--name-only").splitlines() == ["notes.txt"]
+    assert "gpgsig " in git(parent, "cat-file", "commit", "HEAD")
+    assert (parent / "hook-ran").read_text(encoding="utf-8") == "ran"

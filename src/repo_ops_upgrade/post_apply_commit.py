@@ -725,16 +725,18 @@ def execute_commit_plan(plan: CommitPlan) -> CommitOutcome:
         return CommitOutcome(plan.git_repo, plan.label, "failed", detail=str(exc))
 
 
-def _staged_paths(repo: Path) -> set[str]:
-    proc = run_git(repo, "diff", "--cached", "--name-only", "-z", timeout=60)
-    return set(proc.stdout.split("\0")) - {""} if proc.returncode == 0 else set()
-
-
-def _unstage_added(plan: CommitPlan, staged_before: set[str]) -> None:
-    """Undo this plan's ``git add`` after a failed commit; what was already staged stays."""
-    added = [p for p in plan.files if p not in staged_before]
-    if added:
-        run_git(plan.git_repo, "reset", "-q", "--", *added, timeout=60)
+def _commit_paths(repo: Path, message: str, paths: list[str]) -> subprocess.CompletedProcess[str]:
+    args = ["rgit", "commit", "--only", "--gpg-sign", "-m", message]
+    for path in paths:
+        args.extend(("--file", path))
+    return subprocess.run(
+        args,
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
 
 
 def _execute_commit_plan(plan: CommitPlan) -> CommitOutcome:
@@ -745,36 +747,8 @@ def _execute_commit_plan(plan: CommitPlan) -> CommitOutcome:
             "failed" if plan.failed else "skipped",
             detail=plan.skipped_reason,
         )
-    staged_before = _staged_paths(plan.git_repo)
-    for path in plan.files:
-        add = run_git(plan.git_repo, "add", "--", path, timeout=120)
-        if add.returncode != 0:
-            _unstage_added(plan, staged_before)
-            err = (add.stderr or add.stdout or "git add failed").strip()
-            return CommitOutcome(
-                plan.git_repo,
-                plan.label,
-                "failed",
-                message=plan.message,
-                files=plan.files,
-                detail=f"git add {path!r}: {err}",
-                hashes=plan.hashes,
-            )
-    # Pathspec-limited: anything someone else already staged stays staged and
-    # out of repo-ops' commit.
-    # -S signs whatever the repository's own config says, and fails rather than commit unsigned.
-    commit = run_git(
-        plan.git_repo,
-        "commit",
-        "-S",
-        "-m",
-        plan.message,
-        "--",
-        *plan.files,
-        timeout=120,
-    )
+    commit = _commit_paths(plan.git_repo, plan.message, plan.files)
     if commit.returncode != 0:
-        _unstage_added(plan, staged_before)
         err = (commit.stderr or commit.stdout or "git commit failed").strip()
         return CommitOutcome(
             plan.git_repo,
@@ -921,34 +895,27 @@ def commit_umbrella_submodule_pointers(
             # No gitlinks to bump — skip silently (no output to keep noise down).
             continue
 
+        _, blocked = filter_safe_paths(dirty_paths)
+        if blocked:
+            outcome = CommitOutcome(
+                umbrella, label, "failed", detail=f"forbidden paths: {', '.join(blocked)}"
+            )
+            outcomes.append(outcome)
+            if not quiet:
+                _print_outcome(outcome)
+            exit_code = 1
+            continue
+
         n = len(dirty_paths)
         child_names = ", ".join(Path(p).name for p in sorted(dirty_paths))
         subject = f"chore(submodules): bump {n} child pin(s)"
         body = f"Automated pointer-bump commit for {label}.\n\nChildren updated: {child_names}"
         message = f"{subject}\n\n{body}"
 
-        # Stage exactly the qualifying gitlink paths.
-        add_failed = False
-        for p in dirty_paths:
-            add = run_git(umbrella, "add", "--", p, timeout=120)
-            if add.returncode != 0:
-                err = (add.stderr or add.stdout or "git add failed").strip()
-                outcome = CommitOutcome(
-                    umbrella,
-                    label,
-                    "failed",
-                    detail=f"git add {p!r}: {err}",
-                )
-                outcomes.append(outcome)
-                if not quiet:
-                    _print_outcome(outcome)
-                exit_code = 1
-                add_failed = True
-                break
-        if add_failed:
-            continue
-
-        commit = run_git(umbrella, "commit", "-S", "-m", message, "--", *dirty_paths, timeout=120)
+        try:
+            commit = _commit_paths(umbrella, message, dirty_paths)
+        except (subprocess.SubprocessError, OSError) as exc:
+            commit = subprocess.CompletedProcess([], 1, stdout="", stderr=str(exc))
         if commit.returncode != 0:
             err = (commit.stderr or commit.stdout or "git commit failed").strip()
             outcome = CommitOutcome(umbrella, label, "failed", detail=err)
