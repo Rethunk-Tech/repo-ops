@@ -180,3 +180,18 @@ def test_pnpm_targeted_bump_restores_snapshot_when_guard_raises(
     assert applied == []
     assert still_behind == _VUE_BEHIND
     assert (tmp_path / "pnpm-lock.yaml").read_bytes() == original_lock
+
+
+def test_targeted_bump_counts_rc_to_release_as_advanced(
+    tmp_path: Path, monkeypatch, make_workspace
+) -> None:
+    _seed(tmp_path)
+    ws = make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")
+    behind = [Change("vue", "4.0.0-rc.1", "4.0.0")]
+    with (
+        patch("repo_ops_js_pnpm.pnpm.run", side_effect=_pnpm_update_run(tmp_path)),
+        patch(_RESOLVER_PATH, return_value="4.0.0"),
+    ):
+        applied, still_behind = targeted_bump_behind(ws, behind)
+    assert applied == [Change("vue", "4.0.0-rc.1", "4.0.0")]
+    assert still_behind == []

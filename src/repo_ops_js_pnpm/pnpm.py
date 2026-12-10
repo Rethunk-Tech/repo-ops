@@ -15,7 +15,7 @@ from ruamel.yaml.error import YAMLError
 from repo_ops_core.constants import TIMEOUT_APPLY, TIMEOUT_CHECK
 from repo_ops_core.filesystem import guarded_write, is_under_root, read_json_file
 from repo_ops_core.holds import target_within_hold
-from repo_ops_core.version_utils import normalize_version, semver_tuple
+from repo_ops_core.version_utils import normalize_version, semver_precedence, semver_tuple
 from repo_ops_js.guards import (
     assert_targets_resolved,
     fold_blocked_into_behind,
@@ -457,14 +457,9 @@ def targeted_bump_behind(
             landed: str | None = None
             if install.returncode == 0:
                 landed = resolved_version_from_node_modules(ws.path, change.name)
-            advanced = False
-            if landed:
-                try:
-                    advanced = semver_tuple(landed) > semver_tuple(
-                        normalize_version(change.from_ver)
-                    )
-                except (TypeError, ValueError):
-                    advanced = landed != normalize_version(change.from_ver)
+            advanced = bool(landed) and semver_precedence(landed) > semver_precedence(
+                change.from_ver
+            )
             if landed and advanced:
                 resolved_change = Change(change.name, change.from_ver, landed)
                 try:
