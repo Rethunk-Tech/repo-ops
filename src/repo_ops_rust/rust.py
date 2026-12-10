@@ -13,8 +13,8 @@ import os
 import re
 import tomllib
 from functools import cache
-from http.client import HTTPSConnection
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import quote
 
 from repo_ops_core.constants import TIMEOUT_APPLY, TIMEOUT_CHECK
@@ -36,6 +36,7 @@ from repo_ops_core.holds import (
     resolve_package_hold,
     target_within_hold,
 )
+from repo_ops_core.http import get_json
 from repo_ops_core.process import failure_text, run
 from repo_ops_core.requirement import requirement_satisfied
 from repo_ops_core.version_utils import (
@@ -60,26 +61,19 @@ def _cargo_registry_versions(crate_name: str) -> tuple[str, ...]:
     seen_queries: set[str] = set()
     while query not in seen_queries:
         seen_queries.add(query)
-        connection = HTTPSConnection(
-            "crates.io",
-            timeout=TIMEOUT_CHECK,
-        )
         try:
-            connection.request(
-                "GET",
-                f"{endpoint}{query}",
+            document = get_json(
+                f"https://crates.io{endpoint}{query}",
+                timeout=TIMEOUT_CHECK,
                 headers={"User-Agent": "repo-ops"},
+                allowed_host="crates.io",
             )
-            response = connection.getresponse()
-            if not 200 <= response.status < 300:
-                raise RuntimeError(
-                    f"registry lookup returned HTTP {response.status} for {crate_name}"
-                )
-            document = json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            raise RuntimeError(
+                f"registry lookup returned HTTP {exc.code} for {crate_name}"
+            ) from exc
         except (OSError, UnicodeError, ValueError) as exc:
             raise RuntimeError(f"registry lookup failed for {crate_name}: {exc}") from exc
-        finally:
-            connection.close()
         if not isinstance(document, dict):
             raise RuntimeError(f"registry lookup returned invalid data for {crate_name}")
 

@@ -1,8 +1,10 @@
 """Rust wiring for package version-ceiling ("hold") rules."""
 
+import io
 import json
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 import pytest
 
@@ -13,7 +15,7 @@ from repo_ops_rust.rust import (
     cargo_manifests,
 )
 
-_REGISTRY_CONNECTION = "repo_ops_rust.rust.HTTPSConnection"
+_REGISTRY_CONNECTION = "repo_ops_core.http.open_url"
 _CRATE = "serde"
 
 
@@ -33,32 +35,18 @@ def test_cargo_manifests_ignore_root_manifest_symlink_escape(tmp_path: Path) -> 
     assert cargo_manifests(repo) == []
 
 
-def _fake_connection(responses, *, status=200, requests=None, closed=None):
-    class FakeResponse:
-        def __init__(self, document):
-            self.status = status
-            self.document = document
+def _fake_open(responses, *, status=200, requests=None):
+    def fake_open(url, *, timeout, headers, allowed_host):
+        assert allowed_host == "crates.io"
+        assert timeout > 0
+        if requests is not None:
+            requests.append(("GET", url.removeprefix("https://crates.io"), headers))
+        document = responses.pop(0)
+        if status != 200:
+            raise HTTPError(url, status, "err", None, None)
+        return io.BytesIO(json.dumps(document).encode("utf-8"))
 
-        def read(self):
-            return json.dumps(self.document).encode("utf-8")
-
-    class FakeConnection:
-        def __init__(self, host, timeout):
-            assert host == "crates.io"
-            assert timeout > 0
-
-        def request(self, method, path, headers):
-            if requests is not None:
-                requests.append((method, path, headers))
-
-        def getresponse(self):
-            return FakeResponse(responses.pop(0))
-
-        def close(self):
-            if closed is not None:
-                closed.append(True)
-
-    return FakeConnection
+    return fake_open
 
 
 def test_cargo_registry_versions_follows_seek_pagination() -> None:
@@ -78,9 +66,9 @@ def test_cargo_registry_versions_follows_seek_pagination() -> None:
         },
     ]
     requests: list[tuple[str, str, dict[str, str]]] = []
-    FakeConnection = _fake_connection(responses, requests=requests)
+    fake = _fake_open(responses, requests=requests)
 
-    with patch(_REGISTRY_CONNECTION, side_effect=FakeConnection):
+    with patch(_REGISTRY_CONNECTION, side_effect=fake):
         versions = _cargo_registry_versions(_CRATE)
 
     assert [method for method, _, _ in requests] == ["GET", "GET"]
@@ -101,13 +89,13 @@ def test_cargo_registry_versions_failure_is_not_cached() -> None:
     requests: list[tuple[str, str, dict[str, str]]] = []
     with (
         patch(
-            _REGISTRY_CONNECTION, side_effect=_fake_connection([{}], status=500, requests=requests)
+            _REGISTRY_CONNECTION, side_effect=_fake_open([{}], status=500, requests=requests)
         ),
         pytest.raises(RuntimeError, match="HTTP 500"),
     ):
         _cargo_registry_versions(_CRATE)
     ok = [{"versions": [{"num": "1.0.0"}], "meta": {"next_page": None}}]
-    with patch(_REGISTRY_CONNECTION, side_effect=_fake_connection(ok, requests=requests)):
+    with patch(_REGISTRY_CONNECTION, side_effect=_fake_open(ok, requests=requests)):
         assert _cargo_registry_versions(_CRATE) == ("1.0.0",)
     assert len(requests) == 2
 
@@ -125,14 +113,12 @@ def test_cargo_registry_versions_failure_is_not_cached() -> None:
         ),
     ],
 )
-def test_cargo_registry_versions_rejects_bad_responses_and_closes(
+def test_cargo_registry_versions_rejects_bad_responses(
     status: int, document, message: str
 ) -> None:
-    closed: list[bool] = []
-    fake = _fake_connection([document], status=status, closed=closed)
+    fake = _fake_open([document], status=status)
     with patch(_REGISTRY_CONNECTION, side_effect=fake), pytest.raises(RuntimeError, match=message):
         _cargo_registry_versions(_CRATE)
-    assert closed == [True]
 
 
 def test_cargo_manifests_ignore_member_symlink_escape(tmp_path: Path) -> None:

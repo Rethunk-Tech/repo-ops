@@ -7,11 +7,10 @@ against PyPI the same way).
 
 from __future__ import annotations
 
-import json
-from http.client import HTTPSConnection
 from urllib.parse import quote
 
 from repo_ops_core.constants import TIMEOUT_CHECK
+from repo_ops_core.http import get_json
 from repo_ops_core.version_utils import semver_tuple
 
 _documents: dict[str, dict] = {}
@@ -29,21 +28,15 @@ def _pypi_document(package: str) -> dict | None:
 
 
 def _fetch_document(package: str) -> dict | None:
-    connection = HTTPSConnection("pypi.org", timeout=TIMEOUT_CHECK)
     try:
-        connection.request(
-            "GET",
-            f"/pypi/{quote(package, safe='')}/json",
+        document = get_json(
+            f"https://pypi.org/pypi/{quote(package, safe='')}/json",
+            timeout=TIMEOUT_CHECK,
             headers={"User-Agent": "repo-ops"},
+            allowed_host="pypi.org",
         )
-        response = connection.getresponse()
-        if not 200 <= response.status < 300:
-            return None
-        document = json.loads(response.read().decode("utf-8"))
     except (OSError, UnicodeError, ValueError, TypeError):
         return None
-    finally:
-        connection.close()
     return document if isinstance(document, dict) else None
 
 

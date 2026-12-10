@@ -11,6 +11,7 @@ follow a registry's redirect to another origin.
 
 from __future__ import annotations
 
+import json
 import urllib.parse
 import urllib.request
 from typing import Any
@@ -88,3 +89,18 @@ def open_url(
     request = urllib.request.Request(url, headers=headers or {}, method=method)  # noqa: S310
     opener = urllib.request.build_opener(_GuardedRedirectHandler(allowed_host))
     return opener.open(request, timeout=timeout)
+
+
+def get_json(
+    url: str,
+    *,
+    timeout: float,
+    headers: dict[str, str] | None = None,
+    allowed_host: str | None = None,
+) -> Any:
+    """GET *url* through :func:`open_url` and decode the body as JSON.
+
+    Raises ``OSError`` (``HTTPError`` for a non-2xx status) or ``ValueError``.
+    """
+    with open_url(url, timeout=timeout, headers=headers, allowed_host=allowed_host) as response:
+        return json.loads(response.read().decode("utf-8"))

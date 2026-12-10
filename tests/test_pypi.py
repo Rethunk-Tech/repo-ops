@@ -1,13 +1,15 @@
 """Latest-version lookup against the PyPI JSON API."""
 
+import io
 import json
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 import pytest
 
 from repo_ops_py.pypi import _documents, pypi_latest, pypi_releases
 
-_CONNECTION = "repo_ops_py.pypi.HTTPSConnection"
+_OPEN = "repo_ops_core.http.open_url"
 
 
 @pytest.fixture(autouse=True)
@@ -17,36 +19,19 @@ def _fresh_documents():
     _documents.clear()
 
 
-class _FakeResponse:
-    def __init__(self, body: bytes, status: int = 200) -> None:
-        self._body = body
-        self.status = status
-
-    def read(self) -> bytes:
-        return self._body
-
-
 def _lookup(fn, package: str, body: bytes | BaseException, status: int = 200):
-    class FakeConnection:
-        def __init__(self, host: str, timeout: float) -> None:
-            assert host == "pypi.org"
-            assert timeout > 0
+    def fake_open(url: str, *, timeout: float, headers: dict[str, str], allowed_host: str):
+        assert url == f"https://pypi.org/pypi/{package}/json"
+        assert timeout > 0
+        assert allowed_host == "pypi.org"
+        assert headers["User-Agent"] == "repo-ops"
+        if isinstance(body, BaseException):
+            raise body
+        if status != 200:
+            raise HTTPError(url, status, "err", None, None)
+        return io.BytesIO(body)
 
-        def request(self, method: str, path: str, headers: dict[str, str]) -> None:
-            if isinstance(body, BaseException):
-                raise body
-            assert method == "GET"
-            assert path == f"/pypi/{package}/json"
-            assert headers["User-Agent"] == "repo-ops"
-
-        def getresponse(self) -> _FakeResponse:
-            assert isinstance(body, bytes)
-            return _FakeResponse(body, status)
-
-        def close(self) -> None:
-            pass
-
-    with patch(_CONNECTION, side_effect=FakeConnection):
+    with patch(_OPEN, side_effect=fake_open):
         return fn(package)
 
 
