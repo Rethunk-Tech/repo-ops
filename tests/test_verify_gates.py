@@ -54,14 +54,7 @@ _GATE_LIST = _gate_json("build", "typecheck", "lint", "workflows", "test")
 def _gate_aware_run(calls: list[list[str]], listing: str = _GATE_LIST):
     """A ``run`` double that answers ``gate --json`` with *listing*."""
 
-    def fake_run(
-        cmd: list[str],
-        cwd: Path,
-        timeout: int | None = None,
-        env: dict[str, str] | None = None,
-        network: bool = True,
-        scrub_auth: bool = False,
-    ) -> CompletedProcess[str]:
+    def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
         calls.append(cmd)
         if cmd == _GATE_RECORD:
             return _ok(stdout=_FRESH)
@@ -73,14 +66,7 @@ def _gate_aware_run(calls: list[list[str]], listing: str = _GATE_LIST):
 def _gate_failing_run(stderr: str, listing: str = _GATE_LIST):
     """A ``run`` double whose ``gate run`` fails with *stderr*."""
 
-    def fake_run(
-        cmd: list[str],
-        cwd: Path,
-        timeout: int | None = None,
-        env: dict[str, str] | None = None,
-        network: bool = True,
-        scrub_auth: bool = False,
-    ) -> CompletedProcess[str]:
+    def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
         if cmd[:2] == ["gate", "--json"]:
             return _ok(stdout=_FRESH if cmd == _GATE_RECORD else listing)
         if cmd[0] == "gate":
@@ -130,14 +116,7 @@ class TestGoVerifyGates:
         """gate must NOT run if go mod verify fails."""
         calls: list[list[str]] = []
 
-        def fake_run(
-            cmd: list[str],
-            cwd: Path,
-            timeout: int | None = None,
-            env: dict[str, str] | None = None,
-            network: bool = True,
-            scrub_auth: bool = False,
-        ) -> CompletedProcess[str]:
+        def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
             calls.append(cmd)
             if cmd[0:3] == ["go", "mod", "verify"]:
                 return _fail(stderr="checksum mismatch")
@@ -164,11 +143,10 @@ class TestGoVerifyGates:
         assert "undefined" in result
 
     def test_missing_gate_is_an_error_not_a_go_build(
-        self, tmp_path: Path, make_workspace, fake_run: Any
+        self, tmp_path: Path, make_workspace, fake_run: Any, gate_missing: None
     ) -> None:
         ws = make_workspace(tmp_path, manager="go", ecosystem="go", label="demo")
         with (
-            patch("repo_ops_upgrade.verify.shutil.which", side_effect=_no_gate),
             patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
         ):
             result = verify_workspace(ws)
@@ -223,11 +201,10 @@ class TestRustVerifyGates:
         ]
 
     def test_missing_gate_is_an_error_not_a_cargo_run(
-        self, tmp_path: Path, make_workspace, fake_run: Any
+        self, tmp_path: Path, make_workspace, fake_run: Any, gate_missing: None
     ) -> None:
         ws = make_workspace(tmp_path, manager="rust", ecosystem="go", label="demo")
         with (
-            patch("repo_ops_upgrade.verify.shutil.which", side_effect=_no_gate),
             patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
         ):
             result = verify_workspace(ws)
@@ -270,13 +247,12 @@ class TestUvLockThenGate:
         ]
 
     def test_ruff_in_dev_deps_is_not_run_without_gate(
-        self, tmp_path: Path, make_workspace, fake_run: Any
+        self, tmp_path: Path, make_workspace, fake_run: Any, gate_missing: None
     ) -> None:
         self._write_pyproject(tmp_path, '[tool.uv]\ndev-dependencies = ["ruff>=0.4"]\n')
 
         ws = make_workspace(tmp_path, manager="uv", ecosystem="python", label="demo")
         with (
-            patch("repo_ops_upgrade.verify.shutil.which", side_effect=_no_gate),
             patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
         ):
             result = verify_workspace(ws)
@@ -318,14 +294,7 @@ class TestUvLockThenGate:
         self._write_pyproject(tmp_path, "[tool.ruff]\n")
         calls: list[list[str]] = []
 
-        def fake_run(
-            cmd: list[str],
-            cwd: Path,
-            timeout: int | None = None,
-            env: dict[str, str] | None = None,
-            network: bool = True,
-            scrub_auth: bool = False,
-        ) -> CompletedProcess[str]:
+        def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
             calls.append(cmd)
             return (
                 _fail(stderr="lock file mismatch") if cmd == ["uv", "sync", "--locked"] else _ok()
@@ -375,14 +344,7 @@ class TestPythonManagerGates:
         (tmp_path / "pyproject.toml").write_text(_PYPROJECT_CHECK_SCRIPT, encoding="utf-8")
         calls: list[list[str]] = []
 
-        def fake_run(
-            cmd: list[str],
-            cwd: Path,
-            timeout: int | None = None,
-            env: dict[str, str] | None = None,
-            network: bool = True,
-            scrub_auth: bool = False,
-        ) -> CompletedProcess[str]:
+        def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
             calls.append(cmd)
             return _fail(stderr="lock gate failed") if cmd == lock_cmd else _ok()
 
@@ -444,12 +406,12 @@ class TestPythonManagerGates:
         lock_cmd: list[str],
         make_workspace,
         fake_run: Any,
+        gate_missing: None,
     ) -> None:
         (tmp_path / "pyproject.toml").write_text(_PYPROJECT_CHECK_SCRIPT, encoding="utf-8")
 
         ws = make_workspace(tmp_path, manager=manager, ecosystem="python", label="demo")
         with (
-            patch("repo_ops_upgrade.verify.shutil.which", side_effect=_no_gate),
             patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
         ):
             result = verify_workspace(ws)
@@ -478,13 +440,17 @@ class TestNodeVerifyWithoutGate:
         ],
     )
     def test_package_scripts_are_not_run_when_gate_is_absent(
-        self, tmp_path: Path, make_workspace, fake_run: Any, scripts: dict[str, str]
+        self,
+        tmp_path: Path,
+        make_workspace,
+        fake_run: Any,
+        scripts: dict[str, str],
+        gate_missing: None,
     ) -> None:
         self._write_pkg(tmp_path, scripts)
 
         ws = make_workspace(tmp_path, manager="npm", ecosystem="node", label="demo")
         with (
-            patch("repo_ops_upgrade.verify.shutil.which", side_effect=_no_gate),
             patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
         ):
             result = verify_node(ws)
@@ -494,14 +460,13 @@ class TestNodeVerifyWithoutGate:
         assert fake_run.calls == [["npm", "ci", "--ignore-scripts"]]
 
     def test_biome_lint_is_not_run_when_gate_is_absent(
-        self, tmp_path: Path, make_workspace, fake_run: Any
+        self, tmp_path: Path, make_workspace, fake_run: Any, gate_missing: None
     ) -> None:
         self._write_pkg(tmp_path, {"lint": "biome check ."})
         (tmp_path / "biome.json").write_text("{}", encoding="utf-8")
 
         ws = make_workspace(tmp_path, manager="npm", ecosystem="node", label="demo")
         with (
-            patch("repo_ops_upgrade.verify.shutil.which", side_effect=_no_gate),
             patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
         ):
             result = verify_node(ws)
@@ -523,14 +488,15 @@ class TestGateDelegation:
             encoding="utf-8",
         )
 
-    def test_declared_gates_run_not_a_package_script(self, tmp_path: Path, make_workspace) -> None:
+    def test_declared_gates_run_not_a_package_script(
+        self, tmp_path: Path, make_workspace, gate_on_path: None
+    ) -> None:
         """Every gate the project declares must run, not a script guessed from package.json."""
         self._write_pkg(tmp_path)
         calls: list[list[str]] = []
 
         ws = make_workspace(tmp_path, manager="bun", ecosystem="node", label="demo")
         with (
-            patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
             patch("repo_ops_upgrade.verify.run", side_effect=_gate_aware_run(calls)),
         ):
             result = verify_node(ws)
@@ -540,7 +506,7 @@ class TestGateDelegation:
         assert ["bun", "run", "build"] not in calls
 
     def test_failure_is_attributed_from_this_runs_ndjson(
-        self, tmp_path: Path, make_workspace
+        self, tmp_path: Path, make_workspace, gate_on_path: None
     ) -> None:
         """The FAIL line leads, the failed gate's own summary and log follow, an allowed gate is not blamed."""
         self._write_pkg(tmp_path)
@@ -570,7 +536,6 @@ class TestGateDelegation:
 
         ws = make_workspace(tmp_path, manager="bun", ecosystem="node", label="demo")
         with (
-            patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
             patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
         ):
             result = verify_node(ws)
@@ -582,18 +547,13 @@ class TestGateDelegation:
         assert "web:gen: Error: config is invalid" in result
         assert "lint.log" not in result and "build.log" not in result
 
-    def test_gate_failure_is_the_verify_error(self, tmp_path: Path, make_workspace) -> None:
+    def test_gate_failure_is_the_verify_error(
+        self, tmp_path: Path, make_workspace, gate_on_path: None
+    ) -> None:
         """A failing gate run must surface gate's own output as the verify failure."""
         self._write_pkg(tmp_path)
 
-        def fake_run(
-            cmd: list[str],
-            cwd: Path,
-            timeout: int | None = None,
-            env: dict[str, str] | None = None,
-            network: bool = True,
-            scrub_auth: bool = False,
-        ) -> CompletedProcess[str]:
+        def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
             if cmd[:2] == ["gate", "--json"]:
                 return _ok(stdout=_FRESH if cmd == _GATE_RECORD else _GATE_LIST)
             if cmd[0] == "gate":
@@ -602,7 +562,6 @@ class TestGateDelegation:
 
         ws = make_workspace(tmp_path, manager="bun", ecosystem="node", label="demo")
         with (
-            patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
             patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
         ):
             result = verify_node(ws)
@@ -625,13 +584,14 @@ class TestGateDelegation:
         assert "gate not on PATH" in result
         assert calls == [["bun", "install", "--frozen-lockfile", "--ignore-scripts"]]
 
-    def test_gate_detecting_nothing_is_a_verify_error(self, tmp_path: Path, make_workspace) -> None:
+    def test_gate_detecting_nothing_is_a_verify_error(
+        self, tmp_path: Path, make_workspace, gate_on_path: None
+    ) -> None:
         self._write_pkg(tmp_path)
         calls: list[list[str]] = []
 
         ws = make_workspace(tmp_path, manager="bun", ecosystem="node", label="demo")
         with (
-            patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
             patch("repo_ops_upgrade.verify.run", side_effect=_gate_aware_run(calls, _gate_json())),
         ):
             result = verify_node(ws)
@@ -641,7 +601,7 @@ class TestGateDelegation:
         assert ["bun", "run", "build"] not in calls
 
     def test_multiline_gate_script_adds_no_phantom_gate(
-        self, tmp_path: Path, make_workspace
+        self, tmp_path: Path, make_workspace, gate_on_path: None
     ) -> None:
         """An indented line inside an inline gate script is not a gate name."""
         self._write_pkg(tmp_path)
@@ -650,7 +610,6 @@ class TestGateDelegation:
 
         ws = make_workspace(tmp_path, manager="bun", ecosystem="node", label="demo")
         with (
-            patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
             patch("repo_ops_upgrade.verify.run", side_effect=_gate_aware_run(calls, listing)),
         ):
             result = verify_node(ws)
@@ -702,14 +661,7 @@ class TestPythonGateDelegation:
         """A failing gate run must surface gate's own output as the verify failure."""
         self._write_pyproject(tmp_path)
 
-        def fake_run(
-            cmd: list[str],
-            cwd: Path,
-            timeout: int | None = None,
-            env: dict[str, str] | None = None,
-            network: bool = True,
-            scrub_auth: bool = False,
-        ) -> CompletedProcess[str]:
+        def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
             if cmd[:2] == ["gate", "--json"]:
                 return _ok(stdout=_PYTHON_GATE_LIST)
             if cmd[0] == "gate":
@@ -725,14 +677,15 @@ class TestPythonGateDelegation:
 
         assert result == "lint failed: 2 errors"
 
-    def test_absent_gate_is_a_verify_error(self, tmp_path: Path, make_workspace) -> None:
+    def test_absent_gate_is_a_verify_error(
+        self, tmp_path: Path, make_workspace, gate_missing: None
+    ) -> None:
         """Without the gate CLI, verify fails after the lock step instead of guessing a command."""
         self._write_pyproject(tmp_path)
         calls: list[list[str]] = []
 
         ws = make_workspace(tmp_path, manager="uv", ecosystem="python", label="demo")
         with (
-            patch("repo_ops_upgrade.verify.shutil.which", side_effect=_no_gate),
             patch(
                 "repo_ops_upgrade.verify.run",
                 side_effect=_gate_aware_run(calls, _PYTHON_GATE_LIST),
@@ -756,15 +709,8 @@ class TestVerifyDesktopIsolation:
         monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1000")
         captured: list[dict[str, str] | None] = []
 
-        def fake_run(
-            cmd: list[str],
-            cwd: Path,
-            timeout: int | None = None,
-            env: dict[str, str] | None = None,
-            network: bool = True,
-            scrub_auth: bool = False,
-        ) -> CompletedProcess[str]:
-            captured.append(env)
+        def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
+            captured.append(kw.get("env"))
             if cmd == _GATE_RECORD:
                 return _ok(stdout=_FRESH)
             return _ok(stdout=_GATE_LIST if cmd[:2] == ["gate", "--json"] else "")
@@ -865,7 +811,9 @@ def test_verify_env_links_no_systemd_socket(
         shutil.rmtree(real, ignore_errors=True)
 
 
-def test_gate_runs_offline_unless_the_profile_opts_in(tmp_path: Path, make_workspace) -> None:
+def test_gate_runs_offline_unless_the_profile_opts_in(
+    tmp_path: Path, make_workspace, gate_on_path: None
+) -> None:
     ws = make_workspace(tmp_path, manager="nuget", ecosystem="dotnet", label="demo")
     seen: list[bool] = []
 
@@ -877,7 +825,6 @@ def test_gate_runs_offline_unless_the_profile_opts_in(tmp_path: Path, make_works
         (tmp_path / ".repo-ops.toml").write_text(toml)
         seen.clear()
         with (
-            patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
             patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
         ):
             verify_workspace(ws)
@@ -885,7 +832,9 @@ def test_gate_runs_offline_unless_the_profile_opts_in(tmp_path: Path, make_works
         assert set(seen) == {want}
 
 
-def test_vuln_scan_is_the_only_gate_pass_with_network(tmp_path: Path, make_workspace) -> None:
+def test_vuln_scan_is_the_only_gate_pass_with_network(
+    tmp_path: Path, make_workspace, gate_on_path: None
+) -> None:
     ws = make_workspace(tmp_path, manager="rust", ecosystem="rust", label="demo")
     runs: list[tuple[list[str], bool]] = []
 
@@ -895,7 +844,6 @@ def test_vuln_scan_is_the_only_gate_pass_with_network(tmp_path: Path, make_works
         return _ok(stdout=_FRESH if cmd == _GATE_RECORD else _gate_json("lint", "test", "vuln"))
 
     with (
-        patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
         patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
     ):
         assert verify_workspace(ws) is None
@@ -904,7 +852,7 @@ def test_vuln_scan_is_the_only_gate_pass_with_network(tmp_path: Path, make_works
 
 
 def test_a_gate_that_needs_the_vuln_scan_runs_in_its_online_pass(
-    tmp_path: Path, make_workspace
+    tmp_path: Path, make_workspace, gate_on_path: None
 ) -> None:
     """gate runs a gate's ``needs`` too, so a gate needing ``vuln`` would run the scan offline."""
     ws = make_workspace(tmp_path, manager="rust", ecosystem="rust", label="demo")
@@ -926,7 +874,6 @@ def test_a_gate_that_needs_the_vuln_scan_runs_in_its_online_pass(
         return _ok(stdout=_FRESH if cmd == _GATE_RECORD else listing)
 
     with (
-        patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
         patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
     ):
         assert verify_workspace(ws) is None
@@ -934,7 +881,9 @@ def test_a_gate_that_needs_the_vuln_scan_runs_in_its_online_pass(
     assert runs == [(["lint"], False), (["vuln", "mid", "site"], True)]
 
 
-def test_online_gates_join_the_vuln_scan_in_the_online_pass(tmp_path: Path, make_workspace) -> None:
+def test_online_gates_join_the_vuln_scan_in_the_online_pass(
+    tmp_path: Path, make_workspace, gate_on_path: None
+) -> None:
     ws = make_workspace(tmp_path, manager="rust", ecosystem="rust", label="demo")
     (tmp_path / ".repo-ops.toml").write_text('[verify]\nonline_gates = ["publish:jsr", "ghost"]\n')
     runs: list[tuple[list[str], bool]] = []
@@ -955,7 +904,6 @@ def test_online_gates_join_the_vuln_scan_in_the_online_pass(tmp_path: Path, make
         return _ok(stdout=_FRESH if cmd == _GATE_RECORD else listing)
 
     with (
-        patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
         patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
         patch("repo_ops_upgrade.verify.logger") as log,
     ):
@@ -965,7 +913,9 @@ def test_online_gates_join_the_vuln_scan_in_the_online_pass(tmp_path: Path, make
     log.warning.assert_called_once()
 
 
-def test_nested_vuln_gate_runs_in_the_online_pass(tmp_path: Path, make_workspace) -> None:
+def test_nested_vuln_gate_runs_in_the_online_pass(
+    tmp_path: Path, make_workspace, gate_on_path: None
+) -> None:
     ws = make_workspace(tmp_path, manager="rust", ecosystem="rust", label="demo")
     runs: list[tuple[list[str], bool]] = []
     listing = json.dumps({"gates": [{"name": "interop"}, {"name": "interop-vuln"}]})
@@ -976,7 +926,6 @@ def test_nested_vuln_gate_runs_in_the_online_pass(tmp_path: Path, make_workspace
         return _ok(stdout=_FRESH if cmd == _GATE_RECORD else listing)
 
     with (
-        patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
         patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
     ):
         assert verify_workspace(ws) is None
@@ -984,7 +933,9 @@ def test_nested_vuln_gate_runs_in_the_online_pass(tmp_path: Path, make_workspace
     assert runs == [(["interop"], False), (["interop-vuln"], True)]
 
 
-def test_nuget_restore_prefetch_precedes_offline_gates(tmp_path: Path, make_workspace) -> None:
+def test_nuget_restore_prefetch_precedes_offline_gates(
+    tmp_path: Path, make_workspace, gate_on_path: None
+) -> None:
     ws = make_workspace(tmp_path, manager="nuget", ecosystem="dotnet", label="demo")
     (tmp_path / "App.sln").write_text("")
     (tmp_path / "src").mkdir()
@@ -998,7 +949,6 @@ def test_nuget_restore_prefetch_precedes_offline_gates(tmp_path: Path, make_work
         return _ok(stdout=_FRESH if cmd == _GATE_RECORD else _GATE_LIST)
 
     with (
-        patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
         patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
     ):
         assert verify_workspace(ws) is None

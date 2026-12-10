@@ -447,6 +447,15 @@ def gate_on_path(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("repo_ops_upgrade.verify.shutil.which", lambda name: f"/usr/bin/{name}")
 
 
+@pytest.fixture
+def gate_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every binary ``verify`` looks up resolves on PATH except ``gate``."""
+    monkeypatch.setattr(
+        "repo_ops_upgrade.verify.shutil.which",
+        lambda name: None if name == "gate" else f"/usr/bin/{name}",
+    )
+
+
 @pytest.fixture(autouse=True)
 def _offline_pm_registry(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the packageManager pin remediation off the npm registry."""
