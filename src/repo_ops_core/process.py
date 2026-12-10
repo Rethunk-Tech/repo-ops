@@ -15,6 +15,7 @@ import tomllib
 from pathlib import Path
 
 from repo_ops_core.filesystem import xdg_base
+from repo_ops_core.git import git_repo_for
 
 VERBOSE = False
 

@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
-from repo_ops_core import process
+from repo_ops_core import config, process
 from repo_ops_core.process import _memory_scope, _runtime_dir_mount, _tool_cache_dirs, run
 
 
