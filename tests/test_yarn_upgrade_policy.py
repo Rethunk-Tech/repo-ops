@@ -42,6 +42,8 @@ def test_yarn_up_cmd_latest_when_env_set(monkeypatch) -> None:
         (None, None, False),
         # nodeLinker: pnpm links into node_modules too — guard should run.
         (".yarnrc.yml", "nodeLinker: pnpm\n", False),
+        # An inline YAML comment is not part of the value.
+        (".yarnrc.yml", 'nodeLinker: "node-modules"  # keep\n', False),
         # Yarn 4 default (no nodeLinker in .yarnrc.yml) is PnP — guard skipped.
         (".yarnrc.yml", "enableGlobalCache: true\n", True),
     ],
@@ -51,6 +53,7 @@ def test_yarn_up_cmd_latest_when_env_set(monkeypatch) -> None:
         "node-modules-linker",
         "no-yarnrc",
         "pnpm-linker",
+        "inline-comment",
         "missing-nodelinker-defaults-pnp",
     ],
 )

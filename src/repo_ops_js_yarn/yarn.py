@@ -165,7 +165,7 @@ def _is_pnp_workspace(ws_path: Path) -> bool:
         for line in content.splitlines():
             stripped = line.strip()
             if stripped.startswith("nodeLinker:"):
-                value = stripped[len("nodeLinker:") :].strip().strip('"').strip("'")
+                value = stripped[len("nodeLinker:") :].split(" #")[0].strip().strip('"').strip("'")
                 return value not in ("node-modules", "pnpm")
         # nodeLinker not set at all → Yarn 4 default is PnP
         return True
