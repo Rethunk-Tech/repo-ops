@@ -1111,3 +1111,14 @@ def test_timed_run_sweeps_stale_empty_runtime_dirs(
     assert not old.exists()
     assert young.exists()
     assert full.exists()
+
+
+def test_nuget_restores_without_solution_skips_vendored_dirs(tmp_path: Path) -> None:
+    from repo_ops_upgrade.verify import _nuget_restores
+
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "a.csproj").write_text("")
+    (tmp_path / "node_modules" / "pkg").mkdir(parents=True)
+    (tmp_path / "node_modules" / "pkg" / "b.csproj").write_text("")
+
+    assert _nuget_restores(tmp_path) == [["dotnet", "restore", str(tmp_path / "src" / "a.csproj")]]
