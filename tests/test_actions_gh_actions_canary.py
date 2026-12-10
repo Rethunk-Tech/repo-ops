@@ -337,7 +337,7 @@ def test_default_branch_falls_back_to_main(tmp_path: Path, outcome: object, expe
         if isinstance(outcome, BaseException)
         else {"return_value": outcome}
     )
-    with patch("repo_ops_upgrade.actions.run", **effect):
+    with patch("repo_ops_upgrade.actions.run_git", **effect):
         assert actions_mod._default_branch(tmp_path) == expected
 
 

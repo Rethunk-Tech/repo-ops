@@ -48,7 +48,8 @@ def _lock_edits(repo: Path) -> dict[str, OwnedEdit]:
     return {"package-lock.json": OwnedEdit(None, True, (repo / "package-lock.json").read_bytes())}
 
 
-def _checkout_fails(cmd: list[str], cwd: Path, **kwargs: object) -> CompletedProcess[str]:
+def _checkout_fails(cwd: Path, *args: str, **kwargs: object) -> CompletedProcess[str]:
+    cmd = ["git", *args]
     if cmd[:2] == ["git", "ls-tree"]:
         return CompletedProcess(cmd, 0, stdout="package-lock.json\n", stderr="")
     if cmd[:2] == ["git", "checkout"]:
@@ -71,7 +72,7 @@ def test_checkout_failure_returns_reverted_ok_false(tmp_path: Path, init_git_rep
     """A non-zero git checkout during revert must return False."""
     ws = _make_workspace(tmp_path, init_git_repo=init_git_repo)
 
-    with patch("repo_ops_upgrade.post_apply.run", side_effect=_checkout_fails):
+    with patch("repo_ops_upgrade.post_apply.run_git", side_effect=_checkout_fails):
         result = revert_workspace_after_verify_fail(ws, _lock_edits(tmp_path), {})
 
     assert result.ok is False
@@ -94,7 +95,7 @@ def test_classify_failed_checkout_end_to_end(tmp_path: Path, init_git_repo) -> N
     ws = _make_workspace(tmp_path, init_git_repo=init_git_repo)
     before_snap: dict[Path, bytes] = {}
 
-    with patch("repo_ops_upgrade.post_apply.run", side_effect=_checkout_fails):
+    with patch("repo_ops_upgrade.post_apply.run_git", side_effect=_checkout_fails):
         reverted_ok = revert_workspace_after_verify_fail(ws, _lock_edits(tmp_path), {}).ok
         disposition = classify_verify_fail_disposition(ws, before_snap, reverted_ok=reverted_ok)
 

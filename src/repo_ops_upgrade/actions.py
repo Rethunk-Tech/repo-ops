@@ -27,7 +27,7 @@ from repo_ops_core.filesystem import (
     state_dir,
     write_json_atomic,
 )
-from repo_ops_core.git import github_owner_repo, github_remote
+from repo_ops_core.git import github_owner_repo, github_remote, run_git
 from repo_ops_core.holds import HoldRule, clamp_failed, resolve_package_hold, target_within_hold
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import semver_tuple, version_satisfies_ceiling
@@ -182,11 +182,7 @@ def _repo_slug(repo: Path) -> str:
 
 def _default_branch(repo: Path) -> str:
     try:
-        proc = run(
-            ["git", "rev-parse", "--abbrev-ref", "origin/HEAD"],
-            repo,
-            timeout=10,
-        )
+        proc = run_git(repo, "rev-parse", "--abbrev-ref", "origin/HEAD", timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return "main"
     if proc.returncode != 0 or not proc.stdout.strip():
@@ -232,11 +228,7 @@ def _gh_pinned_tags(lines: Iterable[str]) -> set[str]:
 
 def _commit_gh_actions_tags(repo: Path, sha: str) -> set[str]:
     try:
-        proc = run(
-            ["git", "grep", "-F", _GH_ACTIONS_REPO, sha, "--", ".github"],
-            repo,
-            timeout=15,
-        )
+        proc = run_git(repo, "grep", "-F", _GH_ACTIONS_REPO, sha, "--", ".github", timeout=15)
     except (OSError, subprocess.TimeoutExpired):
         return set()
     if proc.returncode != 0:

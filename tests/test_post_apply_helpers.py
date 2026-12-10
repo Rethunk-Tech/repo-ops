@@ -80,12 +80,13 @@ def test_collect_changes_nested_dep_objects(
 ) -> None:
     ws = _ws(tmp_path)
 
-    def _fake_run(cmd: list[str], cwd: object, **kwargs: object) -> CompletedProcess[str]:
+    def _fake_run(cwd: object, *args: str, **kwargs: object) -> CompletedProcess[str]:
+        cmd = ["git", *args]
         if "--name-only" in cmd:
             return CompletedProcess(cmd, 0, stdout="package.json\n", stderr="")
         return CompletedProcess(cmd, 0, stdout=diff, stderr="")
 
-    with patch("repo_ops_upgrade.post_apply.run", side_effect=_fake_run):
+    with patch("repo_ops_upgrade.post_apply.run_git", side_effect=_fake_run):
         changes = collect_changes_after_apply(ws)
 
     names = {c.name for c in changes}
@@ -132,12 +133,13 @@ def test_collect_changes_deno_manifest_import_only(
 ) -> None:
     ws = Workspace(path=tmp_path, ecosystem="deno", manager="deno", git_repo=tmp_path, label="demo")
 
-    def _fake_run(cmd: list[str], cwd: object, **kwargs: object) -> CompletedProcess[str]:
+    def _fake_run(cwd: object, *args: str, **kwargs: object) -> CompletedProcess[str]:
+        cmd = ["git", *args]
         if "--name-only" in cmd:
             return CompletedProcess(cmd, 0, stdout=f"{filename}\n", stderr="")
         return CompletedProcess(cmd, 0, stdout=diff, stderr="")
 
-    with patch("repo_ops_upgrade.post_apply.run", side_effect=_fake_run):
+    with patch("repo_ops_upgrade.post_apply.run_git", side_effect=_fake_run):
         changes = collect_changes_after_apply(ws)
 
     assert changes, f"expected a Change from {filename} import-map bump"
@@ -157,12 +159,13 @@ def test_collect_changes_deno_tasks_only_is_not_a_package(tmp_path: Path) -> Non
         " }\n"
     )
 
-    def _fake_run(cmd: list[str], cwd: object, **kwargs: object) -> CompletedProcess[str]:
+    def _fake_run(cwd: object, *args: str, **kwargs: object) -> CompletedProcess[str]:
+        cmd = ["git", *args]
         if "--name-only" in cmd:
             return CompletedProcess(cmd, 0, stdout="deno.json\n", stderr="")
         return CompletedProcess(cmd, 0, stdout=diff, stderr="")
 
-    with patch("repo_ops_upgrade.post_apply.run", side_effect=_fake_run):
+    with patch("repo_ops_upgrade.post_apply.run_git", side_effect=_fake_run):
         changes = collect_changes_after_apply(ws)
 
     assert "test" not in {c.name for c in changes}
@@ -171,12 +174,13 @@ def test_collect_changes_deno_tasks_only_is_not_a_package(tmp_path: Path) -> Non
 def test_collect_changes_cargo_toml_only(tmp_path: Path) -> None:
     ws = Workspace(path=tmp_path, ecosystem="rust", manager="rust", git_repo=tmp_path, label="demo")
 
-    def _fake_run(cmd: list[str], cwd: object, **kwargs: object) -> CompletedProcess[str]:
+    def _fake_run(cwd: object, *args: str, **kwargs: object) -> CompletedProcess[str]:
+        cmd = ["git", *args]
         if "--name-only" in cmd:
             return CompletedProcess(cmd, 0, stdout="Cargo.toml\n", stderr="")
         return CompletedProcess(cmd, 0, stdout="", stderr="")
 
-    with patch("repo_ops_upgrade.post_apply.run", side_effect=_fake_run):
+    with patch("repo_ops_upgrade.post_apply.run_git", side_effect=_fake_run):
         changes = collect_changes_after_apply(ws)
 
     assert any(c.name == "Cargo.toml" for c in changes), changes

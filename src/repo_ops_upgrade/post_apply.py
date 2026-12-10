@@ -10,6 +10,7 @@ from typing import NamedTuple
 
 from repo_ops_core.constants import TIMEOUT_APPLY
 from repo_ops_core.filesystem import contained_path, guarded_write
+from repo_ops_core.git import run_git
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import normalize_version
 from repo_ops_lockfiles.constants import (
@@ -122,11 +123,7 @@ def collect_changes_after_apply(ws: Workspace) -> list[Change]:
         tracked = [f"{rel_s}/{name}" for name in tracked]
     lock_name_set = set(lock_names)
 
-    proc = run(
-        ["git", "diff", "--name-only", "--", *tracked],
-        repo,
-        timeout=60,
-    )
+    proc = run_git(repo, "diff", "--name-only", "--", *tracked, timeout=60)
     if proc.returncode == 0 and proc.stdout.strip():
         changes: list[Change] = []
         for line in proc.stdout.splitlines():
@@ -135,19 +132,11 @@ def collect_changes_after_apply(ws: Workspace) -> list[Change]:
                 continue
             fname = Path(p).name
             if fname == "package.json":
-                proc2 = run(
-                    ["git", "diff", "--", p],
-                    repo,
-                    timeout=60,
-                )
+                proc2 = run_git(repo, "diff", "--", p, timeout=60)
                 if proc2.returncode == 0:
                     changes.extend(_json_section_string_adds(proc2.stdout, _NODE_DEP_SECTIONS))
             elif fname in ("deno.json", "deno.jsonc"):
-                proc2 = run(
-                    ["git", "diff", "--", p],
-                    repo,
-                    timeout=60,
-                )
+                proc2 = run_git(repo, "diff", "--", p, timeout=60)
                 if proc2.returncode == 0:
                     import_adds = _json_section_string_adds(proc2.stdout, _DENO_IMPORT_SECTIONS)
                     if import_adds:
@@ -182,11 +171,7 @@ def workspace_has_apply_artifacts(
     if diff_workspace_snapshots(before_snap, after_snap, ws.manager):
         return True
     pathspec = _workspace_git_pathspec(ws)
-    proc = run(
-        ["git", "status", "--porcelain", "--", pathspec],
-        ws.git_repo,
-        timeout=60,
-    )
+    proc = run_git(ws.git_repo, "status", "--porcelain", "--", pathspec, timeout=60)
     return proc.returncode == 0 and bool(proc.stdout.strip())
 
 
@@ -210,16 +195,13 @@ def _dirty_paths(repo: Path) -> dict[str, str] | None:
     directory is seen. Submodules are ignored: their pointers move under their
     own commits, possibly in a parallel bundle, never under this repo's apply.
     """
-    proc = run(
-        [
-            "git",
-            "status",
-            "--porcelain",
-            "-z",
-            "--untracked-files=all",
-            "--ignore-submodules=all",
-        ],
+    proc = run_git(
         repo,
+        "status",
+        "--porcelain",
+        "-z",
+        "--untracked-files=all",
+        "--ignore-submodules=all",
         timeout=60,
     )
     if proc.returncode != 0:
@@ -390,10 +372,8 @@ def rollback_owned_edits(repo: Path, edits: dict[str, OwnedEdit]) -> bool:
             guarded_write(p, edit.before, repo, appender="rollback")
     if not head_restore:
         return True
-    tracked = run(
-        ["git", "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", *head_restore],
-        repo,
-        timeout=60,
+    tracked = run_git(
+        repo, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", *head_restore, timeout=60
     )
     if tracked.returncode != 0:
         return False
@@ -405,7 +385,7 @@ def rollback_owned_edits(repo: Path, edits: dict[str, OwnedEdit]) -> bool:
                 p.unlink(missing_ok=True)
     if not in_head:
         return True
-    proc = run(["git", "checkout", "HEAD", "--", *sorted(in_head)], repo, timeout=120)
+    proc = run_git(repo, "checkout", "HEAD", "--", *sorted(in_head), timeout=120)
     if proc.returncode != 0:
         logger.warning(
             "git checkout failed during revert for %s (rc=%d): %s",

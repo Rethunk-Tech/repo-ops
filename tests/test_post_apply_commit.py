@@ -320,13 +320,14 @@ def test_collect_changes_no_phantom_downgrade(tmp_path: Path) -> None:
         " }\n"
     )
 
-    def _fake_run(cmd: list[str], cwd: object, **kwargs: object) -> CompletedProcess[str]:
+    def _fake_run(cwd: object, *args: str, **kwargs: object) -> CompletedProcess[str]:
+        cmd = ["git", *args]
         if "--name-only" in cmd:
             return CompletedProcess(cmd, 0, stdout="app/package.json\n", stderr="")
         # git diff -- app/package.json
         return CompletedProcess(cmd, 0, stdout=pkg_diff, stderr="")
 
-    with patch("repo_ops_upgrade.post_apply.run", side_effect=_fake_run):
+    with patch("repo_ops_upgrade.post_apply.run_git", side_effect=_fake_run):
         changes = collect_changes_after_apply(ws)
 
     assert len(changes) == 1, f"expected 1 Change, got {changes}"
@@ -364,13 +365,14 @@ def test_collect_changes_root_workspace_and_non_dep_fields_excluded(
         " }\n"
     )
 
-    def _fake_run(cmd: list[str], cwd: object, **kwargs: object) -> CompletedProcess[str]:
+    def _fake_run(cwd: object, *args: str, **kwargs: object) -> CompletedProcess[str]:
+        cmd = ["git", *args]
         if "--name-only" in cmd:
             # bare "package.json" — no leading subdirectory prefix
             return CompletedProcess(cmd, 0, stdout="package.json\n", stderr="")
         return CompletedProcess(cmd, 0, stdout=pkg_diff, stderr="")
 
-    with patch("repo_ops_upgrade.post_apply.run", side_effect=_fake_run):
+    with patch("repo_ops_upgrade.post_apply.run_git", side_effect=_fake_run):
         changes = collect_changes_after_apply(ws)
 
     names = {c.name for c in changes}
@@ -395,7 +397,8 @@ def test_collect_changes_json_yaml_bun_lock_fallback(tmp_path: Path) -> None:
         label="root",
     )
 
-    def _fake_run(cmd: list[str], cwd: object, **kwargs: object) -> CompletedProcess[str]:
+    def _fake_run(cwd: object, *args: str, **kwargs: object) -> CompletedProcess[str]:
+        cmd = ["git", *args]
         if "--name-only" in cmd:
             return CompletedProcess(
                 cmd,
@@ -405,7 +408,7 @@ def test_collect_changes_json_yaml_bun_lock_fallback(tmp_path: Path) -> None:
             )
         return CompletedProcess(cmd, 0, stdout="", stderr="")
 
-    with patch("repo_ops_upgrade.post_apply.run", side_effect=_fake_run):
+    with patch("repo_ops_upgrade.post_apply.run_git", side_effect=_fake_run):
         changes = collect_changes_after_apply(ws)
 
     names = {c.name for c in changes}
@@ -424,12 +427,13 @@ def test_collect_changes_deno_lock_fallback(tmp_path: Path) -> None:
         label="root",
     )
 
-    def _fake_run(cmd: list[str], cwd: object, **kwargs: object) -> CompletedProcess[str]:
+    def _fake_run(cwd: object, *args: str, **kwargs: object) -> CompletedProcess[str]:
+        cmd = ["git", *args]
         if "--name-only" in cmd:
             return CompletedProcess(cmd, 0, stdout="deno.lock\n", stderr="")
         return CompletedProcess(cmd, 0, stdout="", stderr="")
 
-    with patch("repo_ops_upgrade.post_apply.run", side_effect=_fake_run):
+    with patch("repo_ops_upgrade.post_apply.run_git", side_effect=_fake_run):
         changes = collect_changes_after_apply(ws)
 
     names = {c.name for c in changes}
@@ -1049,10 +1053,11 @@ def test_collect_changes_no_diff_reports_nothing(tmp_path: Path) -> None:
         label="root",
     )
 
-    def _fake_run(cmd: list[str], cwd: object, **kwargs: object) -> CompletedProcess[str]:
+    def _fake_run(cwd: object, *args: str, **kwargs: object) -> CompletedProcess[str]:
+        cmd = ["git", *args]
         return CompletedProcess(cmd, 0, stdout="", stderr="")
 
-    with patch("repo_ops_upgrade.post_apply.run", side_effect=_fake_run):
+    with patch("repo_ops_upgrade.post_apply.run_git", side_effect=_fake_run):
         changes = collect_changes_after_apply(ws)
 
     assert changes == [], f"clean diff must yield no changes, got {changes}"
