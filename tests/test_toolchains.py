@@ -258,7 +258,7 @@ def test_go_uses_feed_when_local_toolchain_is_missing(
     assert behind == []
 
 
-def test_go_work_outside_repo_refuses_writes(tmp_path: Path) -> None:
+def test_go_work_outside_repo_refuses_writes(tmp_path: Path, make_workspace) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "go.mod").write_text("go 1.27.2\n")
@@ -267,7 +267,7 @@ def test_go_work_outside_repo_refuses_writes(tmp_path: Path) -> None:
     outside.mkdir()
     (outside / "go.work").write_text("go 1.27.2\n")
     register_go_work_dir(repo, outside)
-    ws = Workspace(path=repo, ecosystem="go", manager="go", git_repo=repo, label="x")
+    ws = make_workspace(repo, ecosystem="go", manager="go", label="x")
     changes, _behind = toolchains.apply_toolchains(ws)
     assert changes == []
     assert (repo / "go.mod").read_text() == "go 1.27.2\n"

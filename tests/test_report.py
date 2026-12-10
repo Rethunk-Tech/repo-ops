@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-from repo_ops_models import DIRTY_SKIP_MARKER, RepoBundle, Workspace, WorkspaceResult
+from repo_ops_models import DIRTY_SKIP_MARKER, RepoBundle, WorkspaceResult
 from repo_ops_upgrade.post_apply_commit import content_hash
 from repo_ops_upgrade.run import (
     _digest_lines_from_payload,
@@ -244,16 +244,14 @@ def test_apply_retry_failed_does_not_treat_checkout_as_run(
 
 
 def test_dirty_skip_table_path_count_and_rerun(
-    tmp_path: Path, init_git_repo: Any, capsys: Any
+    tmp_path: Path, init_git_repo: Any, capsys: Any, make_workspace
 ) -> None:
     repo = tmp_path / "dirty"
     init_git_repo(repo, commit=True)
     (repo / "a.txt").write_text("a\n", encoding="utf-8")
     (repo / "b.txt").write_text("b\n", encoding="utf-8")
     wr = WorkspaceResult(
-        workspace=Workspace(
-            path=repo, ecosystem="node", manager="npm", git_repo=repo, label="dirty"
-        ),
+        workspace=make_workspace(repo, ecosystem="node", manager="npm", label="dirty"),
         status="skip",
         error=f"{DIRTY_SKIP_MARKER} (name the checkout as a root to update it anyway)",
     )

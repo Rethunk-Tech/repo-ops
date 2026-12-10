@@ -181,7 +181,7 @@ def test_apply_filter_node_skips_actions_and_submodules(
 # ---------------------------------------------------------------------------
 
 
-def test_upgrade_scoped_paths_includes_gitlink(tmp_path: Path) -> None:
+def test_upgrade_scoped_paths_includes_gitlink(tmp_path: Path, make_workspace) -> None:
     """upgrade_scoped_paths includes staged gitlink paths from extra_gitlink_paths.
 
     This verifies that the commit phase picks up pointer bumps rather than
@@ -192,13 +192,7 @@ def test_upgrade_scoped_paths_includes_gitlink(tmp_path: Path) -> None:
 
     # path=git_repo (directory) → rel=Path(".") → treated as root workspace,
     # so go.sum is in root_wanted via GO_LOCKFILES.
-    ws = Workspace(
-        path=git_repo,
-        ecosystem="go",
-        manager="go",
-        git_repo=git_repo,
-        label="parent",
-    )
+    ws = make_workspace(git_repo, ecosystem="go", manager="go", label="parent")
     wr = WorkspaceResult(workspace=ws)
     from repo_ops_models import Change
 
@@ -218,7 +212,9 @@ def test_upgrade_scoped_paths_includes_gitlink(tmp_path: Path) -> None:
     assert "go.sum" in scoped_with
 
 
-def test_plan_repo_commit_includes_gitlink_via_extra_paths(tmp_path: Path, init_git_repo) -> None:
+def test_plan_repo_commit_includes_gitlink_via_extra_paths(
+    tmp_path: Path, init_git_repo, make_workspace
+) -> None:
     """plan_repo_commit stages gitlink paths passed via extra_gitlink_paths.
 
     Integration path: gitlink appears in the commit plan's files list so
@@ -234,13 +230,7 @@ def test_plan_repo_commit_includes_gitlink_via_extra_paths(tmp_path: Path, init_
     (git_repo / "libs").mkdir()
     (git_repo / "libs" / "child").mkdir()
 
-    ws = Workspace(
-        path=git_repo,
-        ecosystem="go",
-        manager="go",
-        git_repo=git_repo,
-        label="parent",
-    )
+    ws = make_workspace(git_repo, ecosystem="go", manager="go", label="parent")
     wr = WorkspaceResult(workspace=ws)
     from repo_ops_models import Change
 

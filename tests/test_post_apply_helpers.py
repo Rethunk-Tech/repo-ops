@@ -129,9 +129,9 @@ def test_collect_changes_nested_dep_objects(
     ids=("json", "jsonc"),
 )
 def test_collect_changes_deno_manifest_import_only(
-    tmp_path: Path, filename: str, diff: str
+    tmp_path: Path, filename: str, diff: str, make_workspace
 ) -> None:
-    ws = Workspace(path=tmp_path, ecosystem="deno", manager="deno", git_repo=tmp_path, label="demo")
+    ws = make_workspace(tmp_path, ecosystem="deno", manager="deno", label="demo")
 
     def _fake_run(cwd: object, *args: str, **kwargs: object) -> CompletedProcess[str]:
         cmd = ["git", *args]
@@ -145,8 +145,8 @@ def test_collect_changes_deno_manifest_import_only(
     assert changes, f"expected a Change from {filename} import-map bump"
 
 
-def test_collect_changes_deno_tasks_only_is_not_a_package(tmp_path: Path) -> None:
-    ws = Workspace(path=tmp_path, ecosystem="deno", manager="deno", git_repo=tmp_path, label="demo")
+def test_collect_changes_deno_tasks_only_is_not_a_package(tmp_path: Path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="deno", manager="deno", label="demo")
     diff = (
         "diff --git a/deno.json b/deno.json\n"
         "--- a/deno.json\n"
@@ -171,8 +171,8 @@ def test_collect_changes_deno_tasks_only_is_not_a_package(tmp_path: Path) -> Non
     assert "test" not in {c.name for c in changes}
 
 
-def test_collect_changes_cargo_toml_only(tmp_path: Path) -> None:
-    ws = Workspace(path=tmp_path, ecosystem="rust", manager="rust", git_repo=tmp_path, label="demo")
+def test_collect_changes_cargo_toml_only(tmp_path: Path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="rust", manager="rust", label="demo")
 
     def _fake_run(cwd: object, *args: str, **kwargs: object) -> CompletedProcess[str]:
         cmd = ["git", *args]
@@ -275,19 +275,17 @@ def test_collect_changes_sees_a_sub_directory_workspace(tmp_path: Path) -> None:
     assert [c.name for c in changes] == ["go.sum"]
 
 
-def test_pip_tools_revert_runs_no_install(tmp_path: Path) -> None:
+def test_pip_tools_revert_runs_no_install(tmp_path: Path, make_workspace) -> None:
     (tmp_path / ".venv").mkdir()
-    ws = Workspace(
-        path=tmp_path, ecosystem="python", manager="pip-tools", git_repo=tmp_path, label="x"
-    )
+    ws = make_workspace(tmp_path, ecosystem="python", manager="pip-tools", label="x")
     with patch("repo_ops_upgrade.post_apply.run") as fake_run:
         assert post_apply.reinstall_from_lockfile(ws) is True
     fake_run.assert_not_called()
 
 
-def test_uv_revert_without_uv_lock_runs_no_install(tmp_path: Path) -> None:
+def test_uv_revert_without_uv_lock_runs_no_install(tmp_path: Path, make_workspace) -> None:
     (tmp_path / ".venv").mkdir()
-    ws = Workspace(path=tmp_path, ecosystem="python", manager="uv", git_repo=tmp_path, label="x")
+    ws = make_workspace(tmp_path, ecosystem="python", manager="uv", label="x")
     with patch("repo_ops_upgrade.post_apply.run") as fake_run:
         assert post_apply.reinstall_from_lockfile(ws) is True
     fake_run.assert_not_called()

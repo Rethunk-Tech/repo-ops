@@ -92,13 +92,14 @@ def test_bad_repo_config_is_a_failed_entry_in_report_json(
         '[[hold]]\npackage = "semver"\nmax_version = "6"\nuntil = "2026-13-01"\n',
     ],
 )
-def test_malformed_hold_and_verify_values_raise_config_error(tmp_path: Path, toml: str) -> None:
+def test_malformed_hold_and_verify_values_raise_config_error(
+    tmp_path: Path, toml: str, make_workspace
+) -> None:
     from repo_ops_core.holds import load_repo_holds
-    from repo_ops_models import Workspace
     from repo_ops_upgrade.verify import _load_verify_profile
 
     (tmp_path / ".repo-ops.toml").write_text(toml)
-    ws = Workspace(path=tmp_path, ecosystem="node", manager="npm", git_repo=tmp_path, label=".")
+    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label=".")
     checked = load_repo_holds if "hold" in toml else lambda p: _load_verify_profile(ws)
     with pytest.raises(ConfigError):
         checked(tmp_path)

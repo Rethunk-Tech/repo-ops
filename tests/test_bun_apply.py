@@ -399,10 +399,10 @@ def test_apply_bun_audit_held_reads_hoisted_version_and_skips_enforced(tmp_path:
         assert _update_advised(ws, {"lodash"}) == []
 
 
-def test_update_advised_raises_when_bun_update_fails(tmp_path: Path) -> None:
+def test_update_advised_raises_when_bun_update_fails(tmp_path: Path, make_workspace) -> None:
     from repo_ops_js_bun.bun import _update_advised
 
-    ws = Workspace(path=tmp_path, ecosystem="node", manager="bun", git_repo=tmp_path, label="a")
+    ws = make_workspace(tmp_path, ecosystem="node", manager="bun", label="a")
 
     def fake_run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
         if cmd[:2] == ["bun", "audit"]:

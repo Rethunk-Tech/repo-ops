@@ -152,7 +152,7 @@ def test_children_first_processes_child_depth_before_parent(
 
 
 def test_failed_repo_is_retried_alone_after_the_sweep(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, init_git_repo, upgrade_args
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, init_git_repo, upgrade_args, make_workspace
 ) -> None:
     """A repo that fails verify during the sweep gets one fresh, serial re-apply;
     a passing retry is what the report and commit phase see."""
@@ -160,12 +160,8 @@ def test_failed_repo_is_retried_alone_after_the_sweep(
     for repo in (flaky, steady):
         repo.mkdir()
         init_git_repo(repo)
-    ws_flaky = Workspace(
-        path=flaky, ecosystem="go", manager="go", git_repo=flaky, label="org/flaky"
-    )
-    ws_steady = Workspace(
-        path=steady, ecosystem="go", manager="go", git_repo=steady, label="org/steady"
-    )
+    ws_flaky = make_workspace(flaky, ecosystem="go", manager="go", label="org/flaky")
+    ws_steady = make_workspace(steady, ecosystem="go", manager="go", label="org/steady")
     bundles = {
         flaky: RepoBundle(
             git_repo=flaky, label="org/flaky", workspaces=[WorkspaceResult(workspace=ws_flaky)]
@@ -312,20 +308,14 @@ def test_no_verify_prints_commit_skip_unless_no_commit(
 
 
 def test_manager_filter_keeps_only_matching_manager(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, upgrade_args
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, upgrade_args, make_workspace
 ) -> None:
     uv_path = tmp_path / "uv-ws"
     poetry_path = tmp_path / "poetry-ws"
     uv_path.mkdir()
     poetry_path.mkdir()
-    ws_uv = Workspace(path=uv_path, ecosystem="py", manager="uv", git_repo=uv_path, label="uv-ws")
-    ws_poetry = Workspace(
-        path=poetry_path,
-        ecosystem="py",
-        manager="poetry",
-        git_repo=poetry_path,
-        label="poetry-ws",
-    )
+    ws_uv = make_workspace(uv_path, ecosystem="py", manager="uv", label="uv-ws")
+    ws_poetry = make_workspace(poetry_path, ecosystem="py", manager="poetry", label="poetry-ws")
     monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: [ws_uv, ws_poetry])
     monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
     processed: list[str] = []

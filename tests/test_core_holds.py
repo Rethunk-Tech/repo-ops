@@ -326,13 +326,15 @@ def test_resolve_hold_repo_overrides_global_at_equal_specificity() -> None:
     assert hit.source == "repo"
 
 
-def test_promote_unheld_moves_applicable_candidates_into_changes(tmp_path: Path) -> None:
+def test_promote_unheld_moves_applicable_candidates_into_changes(
+    tmp_path: Path, make_workspace
+) -> None:
     from unittest.mock import patch
 
     from repo_ops_core.holds import HoldRule, promote_unheld
-    from repo_ops_models import Change, Workspace
+    from repo_ops_models import Change
 
-    ws = Workspace(path=tmp_path, ecosystem="py", manager="uv", git_repo=tmp_path, label="x")
+    ws = make_workspace(tmp_path, ecosystem="py", manager="uv", label="x")
     free = Change("httpx", "0.25.2", "0.28.1")
     capped = Change("itoa", "0.3.0", "2.0.0")
     rule = HoldRule(package="itoa", max_version="0.4", ecosystem="py")

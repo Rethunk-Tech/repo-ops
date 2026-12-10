@@ -8,7 +8,6 @@ from unittest.mock import patch
 import pytest
 
 from repo_ops_core.holds import HoldRule
-from repo_ops_models import Workspace
 from repo_ops_py_pip_tools.pip_tools import (
     _compile_requirements,
     _hold_constraints_file,
@@ -257,11 +256,11 @@ def test_apply_pip_tools_derives_txt_path_when_no_existing_txt(
     assert args[1] == tmp_path / "requirements.txt"
 
 
-def test_apply_targeted_bump_unresolvable_on_index_keeps_old_pin(tmp_path: Path, make_proc) -> None:
+def test_apply_targeted_bump_unresolvable_on_index_keeps_old_pin(
+    tmp_path: Path, make_proc, make_workspace
+) -> None:
     """A bump the pinned index cannot resolve is reported behind-latest, not a workspace failure."""
-    ws = Workspace(
-        path=tmp_path, ecosystem="py", manager="pip-tools", git_repo=tmp_path, label="demo"
-    )
+    ws = make_workspace(tmp_path, ecosystem="py", manager="pip-tools", label="demo")
     (tmp_path / "requirements.in").write_text("torch==2.14.1\n", encoding="utf-8")
     (tmp_path / "requirements.txt").write_text("torch==2.14.1\n", encoding="utf-8")
     calls = iter([0, 1])
@@ -286,8 +285,7 @@ def test_apply_targeted_bump_unresolvable_on_index_keeps_old_pin(tmp_path: Path,
 
 
 def test_apply_targeted_bump_symlinked_requirements_in_survives_failed_bump(
-    tmp_path: Path,
-    make_proc,
+    tmp_path: Path, make_proc, make_workspace
 ) -> None:
     """A failed bump restores an in-repo symlink's target and leaves the link in place."""
     repo = tmp_path / "repo"
@@ -297,7 +295,7 @@ def test_apply_targeted_bump_symlinked_requirements_in_survives_failed_bump(
     link = repo / "requirements.in"
     link.symlink_to(Path("requirements") / "base.in")
     (repo / "requirements.txt").write_text("torch==2.14.1\n", encoding="utf-8")
-    ws = Workspace(path=repo, ecosystem="py", manager="pip-tools", git_repo=repo, label="demo")
+    ws = make_workspace(repo, ecosystem="py", manager="pip-tools", label="demo")
 
     calls = iter([0, 1])
 
@@ -417,11 +415,9 @@ def test_latest_direct_changes_match_a_mixed_case_name(tmp_path: Path, make_work
 
 
 def test_apply_targeted_bump_that_lands_another_version_is_restored(
-    tmp_path: Path, make_proc
+    tmp_path: Path, make_proc, make_workspace
 ) -> None:
-    ws = Workspace(
-        path=tmp_path, ecosystem="py", manager="pip-tools", git_repo=tmp_path, label="demo"
-    )
+    ws = make_workspace(tmp_path, ecosystem="py", manager="pip-tools", label="demo")
     (tmp_path / "requirements.in").write_text("torch==2.14.1\n", encoding="utf-8")
     (tmp_path / "requirements.txt").write_text("torch==2.14.1\n", encoding="utf-8")
     calls = 0

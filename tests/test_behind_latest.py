@@ -289,16 +289,10 @@ def test_behind_latest_workspace_does_not_change_plan_exit_code(
 
 
 def test_check_workspace_calls_overrides_audit_when_behind_latest_empty(
-    tmp_path: Path,
+    tmp_path: Path, make_workspace
 ) -> None:
     """Bun checker returning ([], []) must still invoke overrides_audit."""
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="bun",
-        git_repo=tmp_path,
-        label="demo",
-    )
+    ws = make_workspace(tmp_path, ecosystem="node", manager="bun", label="demo")
     finding = {"pkg": "lodash", "pinned": "4.17.21", "detail": "stale override"}
 
     def fake_bun_checker(_ws: Workspace):

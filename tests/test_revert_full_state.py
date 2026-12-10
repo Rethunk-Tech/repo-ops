@@ -102,9 +102,9 @@ def test_revert_restores_remediation_edits_and_reinstalls(tmp_path: Path, init_g
     assert installs == [reinstall, reinstall]
 
 
-def test_revert_runs_when_verify_raises(tmp_path: Path, init_git_repo) -> None:
+def test_revert_runs_when_verify_raises(tmp_path: Path, init_git_repo, make_workspace) -> None:
     _commit_tree(tmp_path, {"go.mod": "module x\n", "go.sum": ""}, init_git_repo)
-    ws = Workspace(path=tmp_path, ecosystem="go", manager="go", git_repo=tmp_path, label=".")
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label=".")
 
     def _apply(_ws: Workspace) -> None:
         (tmp_path / "go.mod").write_text("module x\n\nrequire y v1.0.1\n")
@@ -127,14 +127,14 @@ def test_revert_runs_when_verify_raises(tmp_path: Path, init_git_repo) -> None:
 
 
 def test_revert_keeps_preexisting_edit_to_a_file_apply_rewrote(
-    tmp_path: Path, init_git_repo
+    tmp_path: Path, init_git_repo, make_workspace
 ) -> None:
     _commit_tree(
         tmp_path,
         {"package.json": '{"name":"a"}\n', "package-lock.json": "{}\n", "notes.txt": "v1\n"},
         init_git_repo,
     )
-    ws = Workspace(path=tmp_path, ecosystem="node", manager="npm", git_repo=tmp_path, label=".")
+    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label=".")
     operator_manifest = '{"name":"a","scripts":{"x":"y"}}\n'
     (tmp_path / "package.json").write_text(operator_manifest)
     (tmp_path / "notes.txt").write_text("v2\n")

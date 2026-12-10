@@ -16,7 +16,7 @@ from unittest.mock import patch
 import pytest
 
 from repo_ops_js_bun.bun import targeted_bump_behind as bun_targeted_bump_behind
-from repo_ops_models import Change, Workspace
+from repo_ops_models import Change
 from repo_ops_upgrade.report import _behind_latest_hint
 
 # ---------------------------------------------------------------------------
@@ -48,20 +48,16 @@ def test_behind_latest_hint(manager) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_bun_targeted_bump_restores_snapshot_when_guard_raises(tmp_path: Path, monkeypatch) -> None:
+def test_bun_targeted_bump_restores_snapshot_when_guard_raises(
+    tmp_path: Path, monkeypatch, make_workspace
+) -> None:
     (tmp_path / "package.json").write_text(
         json.dumps({"dependencies": {"zod": "^3.25.76"}}), encoding="utf-8"
     )
     (tmp_path / "bun.lock").write_text("original-lock-content", encoding="utf-8")
     original_lock = (tmp_path / "bun.lock").read_bytes()
 
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="bun",
-        git_repo=tmp_path,
-        label="demo",
-    )
+    ws = make_workspace(tmp_path, ecosystem="node", manager="bun", label="demo")
 
     def fake_run(cmd, cwd, timeout=600, env=None):
         # Simulate a successful install that resolved forward, then a lock

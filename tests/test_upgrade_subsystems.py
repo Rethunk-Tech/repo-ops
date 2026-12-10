@@ -246,7 +246,7 @@ def test_print_human_report_report_only_marker(tmp_path: Path, capsys) -> None:
     assert "slackapi/slack-github-action@v3.19.0 → v4.0.0 [ok]" in out
 
 
-def test_human_report_sort_suppress_align(tmp_path: Path, capsys) -> None:
+def test_human_report_sort_suppress_align(tmp_path: Path, capsys, make_workspace) -> None:
     """The human report sorts heaviest-first, suppresses empty headers,
     and aligns change rows; build_run_summary carries packages_upgraded."""
     heavy_repo = tmp_path / "heavy"
@@ -258,12 +258,8 @@ def test_human_report_sort_suppress_align(tmp_path: Path, capsys) -> None:
         label="aaa-heavy",  # alphabetically first, but must NOT lead the output
         workspaces=[
             WorkspaceResult(
-                workspace=Workspace(
-                    path=heavy_repo,
-                    ecosystem="node",
-                    manager="npm",
-                    git_repo=heavy_repo,
-                    label="aaa-heavy",
+                workspace=make_workspace(
+                    heavy_repo, ecosystem="node", manager="npm", label="aaa-heavy"
                 ),
                 changes=[
                     Change("a-short", "1.0.0", "2.0.0"),
@@ -277,12 +273,8 @@ def test_human_report_sort_suppress_align(tmp_path: Path, capsys) -> None:
         label="zzz-light",
         workspaces=[
             WorkspaceResult(
-                workspace=Workspace(
-                    path=light_repo,
-                    ecosystem="node",
-                    manager="npm",
-                    git_repo=light_repo,
-                    label="zzz-light",
+                workspace=make_workspace(
+                    light_repo, ecosystem="node", manager="npm", label="zzz-light"
                 ),
                 changes=[Change("solo", "1.0.0", "1.1.0")],
             )
@@ -293,12 +285,8 @@ def test_human_report_sort_suppress_align(tmp_path: Path, capsys) -> None:
         label="mmm-clean",
         workspaces=[
             WorkspaceResult(
-                workspace=Workspace(
-                    path=clean_repo,
-                    ecosystem="node",
-                    manager="npm",
-                    git_repo=clean_repo,
-                    label="mmm-clean",
+                workspace=make_workspace(
+                    clean_repo, ecosystem="node", manager="npm", label="mmm-clean"
                 ),
                 status="ok",
             )

@@ -229,13 +229,7 @@ def test_probe_cache_keyed_per_workspace(
     _resolutions_pkg(ws_a_path)
     _resolutions_pkg(ws_b_path)
     ws_a = make_workspace(ws_a_path, ecosystem="node", manager="yarn", label="test")
-    ws_b = Workspace(
-        path=ws_b_path,
-        ecosystem="node",
-        manager="yarn",
-        git_repo=ws_b_path,
-        label="ws-b",
-    )
+    ws_b = make_workspace(ws_b_path, ecosystem="node", manager="yarn", label="ws-b")
 
     planned_a = [Change("react", "18.0.0", "18.3.1")]
     planned_b = [Change("vue", "3.0.0", "3.4.0")]

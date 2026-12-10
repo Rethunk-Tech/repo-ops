@@ -50,22 +50,16 @@ def test_package_json_paths_includes_workspace_packages(tmp_path: Path) -> None:
     assert pkg / "package.json" in paths
 
 
-def test_workspace_declares_resolutions_false_without_pins(tmp_path: Path) -> None:
+def test_workspace_declares_resolutions_false_without_pins(tmp_path: Path, make_workspace) -> None:
     (tmp_path / "package.json").write_text(
         json.dumps({"dependencies": {"left-pad": "^1.0.0"}}),
         encoding="utf-8",
     )
-    ws = Workspace(
-        path=tmp_path,
-        git_repo=tmp_path,
-        ecosystem="node",
-        manager="yarn",
-        label="tmp",
-    )
+    ws = make_workspace(tmp_path, ecosystem="node", manager="yarn", label="tmp")
     assert _workspace_declares_resolutions(ws) is False
 
 
-def test_workspace_declares_resolutions_true_with_pins(tmp_path: Path) -> None:
+def test_workspace_declares_resolutions_true_with_pins(tmp_path: Path, make_workspace) -> None:
     (tmp_path / "package.json").write_text(
         json.dumps(
             {
@@ -75,13 +69,7 @@ def test_workspace_declares_resolutions_true_with_pins(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    ws = Workspace(
-        path=tmp_path,
-        git_repo=tmp_path,
-        ecosystem="node",
-        manager="yarn",
-        label="tmp",
-    )
+    ws = make_workspace(tmp_path, ecosystem="node", manager="yarn", label="tmp")
     assert _workspace_declares_resolutions(ws) is True
 
 
@@ -143,7 +131,7 @@ def test_yarn_lock_duplicate_ranges_keep_the_highest_resolved_version(tmp_path: 
     assert _resolved_versions(lock) == {"left-pad": "1.3.0"}
 
 
-def test_isolated_copy_drops_absolute_symlinks(tmp_path: Path) -> None:
+def test_isolated_copy_drops_absolute_symlinks(tmp_path: Path, make_workspace) -> None:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
     (repo / "package.json").write_text("{}", encoding="utf-8")
@@ -153,7 +141,7 @@ def test_isolated_copy_drops_absolute_symlinks(tmp_path: Path) -> None:
     (repo / "rel.lock").symlink_to("package.json")
     dest_root = tmp_path / "copy"
     dest_root.mkdir()
-    ws = Workspace(path=repo, git_repo=repo, ecosystem="node", manager="yarn", label="r")
+    ws = make_workspace(repo, ecosystem="node", manager="yarn", label="r")
     copied = _copy_yarn_workspace_to_temp(ws, dest_root)
     assert not (copied / "yarn.lock").is_symlink()
     assert not (copied / "yarn.lock").exists()

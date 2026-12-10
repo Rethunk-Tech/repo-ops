@@ -38,7 +38,7 @@ def test_workspace_rel_falls_back_when_path_outside_git_repo(tmp_path: Path) -> 
 
 
 def test_enforce_holds_raises_when_corrective_install_command_fails(
-    tmp_path: Path,
+    tmp_path: Path, make_workspace
 ) -> None:
     """Distinct failure mode from 'installed but still over ceiling': the
     corrective install command itself errors out (e.g. registry down,
@@ -46,7 +46,7 @@ def test_enforce_holds_raises_when_corrective_install_command_fails(
     nm_dir = tmp_path / "node_modules" / "typescript"
     nm_dir.mkdir(parents=True)
     (nm_dir / "package.json").write_text('{"version": "7.2.0"}', encoding="utf-8")
-    ws = Workspace(path=tmp_path, ecosystem="node", manager="npm", git_repo=tmp_path, label="demo")
+    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="demo")
     rule = HoldRule(package="typescript", max_version="6")
 
     def _failing_install(name: str, spec: str) -> subprocess.CompletedProcess[str]:
@@ -85,11 +85,13 @@ def test_ceiling_version_is_the_highest_release_the_registry_lists() -> None:
         assert js_holds.hold_install_spec(ws, "typescript", rule) == "^5.9.3"
 
 
-def test_plan_shows_the_version_the_ceiling_allows_for_a_held_package(tmp_path: Path) -> None:
+def test_plan_shows_the_version_the_ceiling_allows_for_a_held_package(
+    tmp_path: Path, make_workspace
+) -> None:
     from repo_ops_js import holds as js_holds
     from repo_ops_models import Change
 
-    ws = Workspace(path=tmp_path, ecosystem="node", manager="npm", git_repo=tmp_path, label="d")
+    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="d")
     rule = HoldRule(package="typescript", max_version="5.4")
     with (
         patch(_GLOBAL_HOLDS_CACHE, return_value=(rule,)),
@@ -121,7 +123,7 @@ def test_hold_install_spec_saves_a_range_matching_the_ceiling(
 
 
 def test_enforce_holds_clamps_a_manifest_over_the_ceiling_though_node_modules_is_under_it(
-    tmp_path: Path,
+    tmp_path: Path, make_workspace
 ) -> None:
     """A restored snapshot rewinds the manifest to the bulk bump but leaves the older
     installed copy, so only the declared spec shows the hold was crossed."""
@@ -131,7 +133,7 @@ def test_enforce_holds_clamps_a_manifest_over_the_ceiling_though_node_modules_is
     (tmp_path / "package.json").write_text(
         '{"devDependencies": {"js-yaml": "5.5.0"}}', encoding="utf-8"
     )
-    ws = Workspace(path=tmp_path, ecosystem="node", manager="pnpm", git_repo=tmp_path, label="demo")
+    ws = make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")
     rule = HoldRule(package="js-yaml", max_version="4", spec="^4.3.2")
     installed: list[tuple[str, str]] = []
 

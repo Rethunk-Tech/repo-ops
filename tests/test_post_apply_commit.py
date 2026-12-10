@@ -351,18 +351,12 @@ def test_collect_changes_no_phantom_downgrade(tmp_path: Path) -> None:
 
 
 def test_collect_changes_root_workspace_and_non_dep_fields_excluded(
-    tmp_path: Path,
+    tmp_path: Path, make_workspace
 ) -> None:
     """Root workspace (rel_s==".") must not drop diff paths,
     and non-dependency fields (version, name, scripts) must not appear as Changes."""
     # Root workspace: path == git_repo so relative_to yields "."
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="npm",
-        git_repo=tmp_path,
-        label="root",
-    )
+    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="root")
     # Diff contains a top-level "version" field change AND a real dep bump.
     # Only the dep inside "dependencies" section must be returned.
     pkg_diff = (
@@ -397,20 +391,14 @@ def test_collect_changes_root_workspace_and_non_dep_fields_excluded(
     assert "version" not in names, f"version field leaked into changes: {changes}"
 
 
-def test_collect_changes_json_yaml_bun_lock_fallback(tmp_path: Path) -> None:
+def test_collect_changes_json_yaml_bun_lock_fallback(tmp_path: Path, make_workspace) -> None:
     """package-lock.json, pnpm-lock.yaml, bun.lock must appear in fallback changes.
 
     These filenames don't match .endswith(".lock") but are in NODE_LOCKFILES, so
     the git diff --name-only gate already filters to them. The elif must use
     set(lock_names) membership rather than the .endswith heuristic.
     """
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="npm",
-        git_repo=tmp_path,
-        label="root",
-    )
+    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="root")
 
     def _fake_run(cwd: object, *args: str, **kwargs: object) -> CompletedProcess[str]:
         cmd = ["git", *args]
@@ -432,15 +420,9 @@ def test_collect_changes_json_yaml_bun_lock_fallback(tmp_path: Path) -> None:
     assert "bun.lock" in names, f"bun.lock missing from changes: {changes}"
 
 
-def test_collect_changes_deno_lock_fallback(tmp_path: Path) -> None:
+def test_collect_changes_deno_lock_fallback(tmp_path: Path, make_workspace) -> None:
     """deno.lock must appear in post-apply changes the way other lockfiles do."""
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="deno",
-        manager="deno",
-        git_repo=tmp_path,
-        label="root",
-    )
+    ws = make_workspace(tmp_path, ecosystem="deno", manager="deno", label="root")
 
     def _fake_run(cwd: object, *args: str, **kwargs: object) -> CompletedProcess[str]:
         cmd = ["git", *args]
@@ -955,17 +937,11 @@ def test_classify_mixed_precommit_and_node() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_collect_changes_no_diff_reports_nothing(tmp_path: Path) -> None:
+def test_collect_changes_no_diff_reports_nothing(tmp_path: Path, make_workspace) -> None:
     """A clean git diff means no changes were applied. A checker fallback
     must not re-run the ecosystem checker here, or still-available updates
     get reported as applied (ghost upgrades)."""
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="go",
-        manager="go",
-        git_repo=tmp_path,
-        label="root",
-    )
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="root")
 
     def _fake_run(cwd: object, *args: str, **kwargs: object) -> CompletedProcess[str]:
         cmd = ["git", *args]

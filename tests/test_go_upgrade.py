@@ -16,17 +16,10 @@ from repo_ops_go.go import (
     _valid_go_get_target,
     apply_go,
 )
-from repo_ops_models import Workspace
 
 
-def test_changes_from_go_list_json_pretty_printed(tmp_path) -> None:
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="go",
-        manager="go",
-        git_repo=tmp_path,
-        label="mod",
-    )
+def test_changes_from_go_list_json_pretty_printed(tmp_path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
     modules = [
         {
             "Path": "example.com/a",
@@ -63,14 +56,8 @@ def _fake_run_with_gomod(list_stdout: str, require_paths: list[str]):
     return fake_run
 
 
-def test_explicit_go_get_targets(tmp_path) -> None:
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="go",
-        manager="go",
-        git_repo=tmp_path,
-        label="mod",
-    )
+def test_explicit_go_get_targets(tmp_path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
     line = json.dumps(
         {
             "Path": "example.com/foo",
@@ -83,8 +70,8 @@ def test_explicit_go_get_targets(tmp_path) -> None:
         assert _explicit_go_get_targets(ws) == ["example.com/foo@v1.0.1"]
 
 
-def test_module_with_unloadable_metadata_is_skipped(tmp_path) -> None:
-    ws = Workspace(path=tmp_path, ecosystem="go", manager="go", git_repo=tmp_path, label="mod")
+def test_module_with_unloadable_metadata_is_skipped(tmp_path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
     modules = [
         {"Path": "example.com/broken", "Version": "v0.5.1", "Error": {"Err": "404 Not Found"}},
         {
@@ -99,8 +86,8 @@ def test_module_with_unloadable_metadata_is_skipped(tmp_path) -> None:
         assert _explicit_go_get_targets(ws) == ["example.com/ok@v1.1.0"]
 
 
-def test_local_path_replace_is_not_an_upgrade(tmp_path) -> None:
-    ws = Workspace(path=tmp_path, ecosystem="go", manager="go", git_repo=tmp_path, label="mod")
+def test_local_path_replace_is_not_an_upgrade(tmp_path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
     gomod = tmp_path / "go.mod"
     gomod.write_text("module example.com/local\n")
     line = json.dumps(
@@ -120,17 +107,11 @@ def test_local_path_replace_is_not_an_upgrade(tmp_path) -> None:
         assert _explicit_go_get_targets(ws) == []
 
 
-def test_graph_only_modules_excluded(tmp_path) -> None:
+def test_graph_only_modules_excluded(tmp_path, make_workspace) -> None:
     """Modules outside go.mod's Require list are ghost upgrades:
     go get bumps them in the graph, go mod tidy drops them, net diff zero.
     Neither check output nor explicit go get targets may include them."""
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="go",
-        manager="go",
-        git_repo=tmp_path,
-        label="mod",
-    )
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
     lines = "\n".join(
         json.dumps(m)
         for m in [
@@ -155,15 +136,9 @@ def test_graph_only_modules_excluded(tmp_path) -> None:
     assert targets == ["example.com/recorded@v1.0.1"]
 
 
-def test_unreadable_gomod_skips_filtering(tmp_path) -> None:
+def test_unreadable_gomod_skips_filtering(tmp_path, make_workspace) -> None:
     """When go mod edit -json fails, fail open: report all updates."""
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="go",
-        manager="go",
-        git_repo=tmp_path,
-        label="mod",
-    )
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
     line = json.dumps(
         {
             "Path": "example.com/foo",
@@ -188,14 +163,8 @@ def test_valid_go_get_target_rejects_flag_like_paths() -> None:
     assert not _valid_go_get_target("")
 
 
-def test_explicit_go_get_targets_skips_flag_like_modules(tmp_path) -> None:
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="go",
-        manager="go",
-        git_repo=tmp_path,
-        label="mod",
-    )
+def test_explicit_go_get_targets_skips_flag_like_modules(tmp_path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
     lines = [
         json.dumps(
             {
@@ -217,14 +186,8 @@ def test_explicit_go_get_targets_skips_flag_like_modules(tmp_path) -> None:
         assert _explicit_go_get_targets(ws) == ["example.com/foo@v1.0.1"]
 
 
-def test_apply_go_explicit_mode_uses_get_separator(tmp_path, fake_run: Any) -> None:
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="go",
-        manager="go",
-        git_repo=tmp_path,
-        label="mod",
-    )
+def test_apply_go_explicit_mode_uses_get_separator(tmp_path, fake_run: Any, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
 
     with (
         patch("repo_ops_go.go.run", side_effect=fake_run),
@@ -238,8 +201,8 @@ def test_apply_go_explicit_mode_uses_get_separator(tmp_path, fake_run: Any) -> N
     assert ["go", "mod", "tidy"] in fake_run.calls
 
 
-def test_apply_go_raises_when_go_get_fails(tmp_path) -> None:
-    ws = Workspace(path=tmp_path, ecosystem="go", manager="go", git_repo=tmp_path, label="mod")
+def test_apply_go_raises_when_go_get_fails(tmp_path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
 
     def fake_run(cmd, cwd, timeout=0, env=None):
         failed = cmd[:2] == ["go", "get"]
@@ -271,10 +234,10 @@ def test_raise_on_downgrade_flags_lowered_require_only() -> None:
         )
 
 
-def test_changes_skip_upgrade_that_pulls_held_module_over_ceiling(tmp_path) -> None:
+def test_changes_skip_upgrade_that_pulls_held_module_over_ceiling(tmp_path, make_workspace) -> None:
     from repo_ops_core.holds import HoldRule
 
-    ws = Workspace(path=tmp_path, ecosystem="go", manager="go", git_repo=tmp_path, label="mod")
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
     listing = json.dumps(
         {
             "Path": "example.com/dep",

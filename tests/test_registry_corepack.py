@@ -14,14 +14,8 @@ from repo_ops_models import Change, Workspace
 from repo_ops_upgrade import registry
 
 
-def test_check_workspace_does_not_call_corepack_prepare(tmp_path: Path):
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="pnpm",
-        git_repo=tmp_path,
-        label="",
-    )
+def test_check_workspace_does_not_call_corepack_prepare(tmp_path: Path, make_workspace):
+    ws = make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="")
 
     def fake_checker(_ws: Workspace):
         return []
@@ -40,14 +34,8 @@ def test_check_workspace_does_not_call_corepack_prepare(tmp_path: Path):
     assert result.status == "ok"
 
 
-def test_apply_workspace_still_calls_corepack_prepare(tmp_path: Path):
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="pnpm",
-        git_repo=tmp_path,
-        label="",
-    )
+def test_apply_workspace_still_calls_corepack_prepare(tmp_path: Path, make_workspace):
+    ws = make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="")
 
     with (
         patch("repo_ops_upgrade.registry.corepack_prepare") as mock_prepare,
@@ -58,15 +46,11 @@ def test_apply_workspace_still_calls_corepack_prepare(tmp_path: Path):
     mock_prepare.assert_called_once_with("pnpm", tmp_path)
 
 
-def test_check_workspace_three_tuple_sets_overrides_and_behind(tmp_path: Path) -> None:
+def test_check_workspace_three_tuple_sets_overrides_and_behind(
+    tmp_path: Path, make_workspace
+) -> None:
     """Yarn's (changes, overrides_audit, behind_latest) 3-tuple is unpacked."""
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="yarn",
-        git_repo=tmp_path,
-        label="",
-    )
+    ws = make_workspace(tmp_path, ecosystem="node", manager="yarn", label="")
 
     def fake_checker(_ws: Workspace):
         return (
@@ -84,15 +68,9 @@ def test_check_workspace_three_tuple_sets_overrides_and_behind(tmp_path: Path) -
     assert result.behind_latest == [Change("@sentry/nextjs", "10.55.0", "10.56.0")]
 
 
-def test_apply_workspace_returns_applier_behind_latest(tmp_path: Path) -> None:
+def test_apply_workspace_returns_applier_behind_latest(tmp_path: Path, make_workspace) -> None:
     """apply_workspace surfaces the behind_latest list an applier returns."""
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="yarn",
-        git_repo=tmp_path,
-        label="",
-    )
+    ws = make_workspace(tmp_path, ecosystem="node", manager="yarn", label="")
     behind = [Change("@sentry/nextjs", "10.55.0", "10.56.0")]
     with (
         patch("repo_ops_upgrade.registry.corepack_prepare"),
@@ -102,14 +80,8 @@ def test_apply_workspace_returns_applier_behind_latest(tmp_path: Path) -> None:
     assert out == behind
 
 
-def test_check_workspace_records_checker_failure(tmp_path: Path) -> None:
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="pnpm",
-        git_repo=tmp_path,
-        label="",
-    )
+def test_check_workspace_records_checker_failure(tmp_path: Path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="")
 
     def boom(_ws: Workspace):
         raise RuntimeError("pnpm outdated failed")

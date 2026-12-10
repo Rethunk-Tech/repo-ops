@@ -88,28 +88,26 @@ def test_find_biome_configs_expands_glob_pattern(tmp_path: Path) -> None:
     assert "lib" not in paths  # member without biome.json is not included
 
 
-def test_wrongly_typed_dependency_sections_are_skipped(tmp_path: Path) -> None:
-    from repo_ops_models import Workspace
+def test_wrongly_typed_dependency_sections_are_skipped(tmp_path: Path, make_workspace) -> None:
 
     (tmp_path / "package.json").write_text(
         json.dumps({"dependencies": ["x"], "devDependencies": "y"})
     )
-    ws = Workspace(path=tmp_path, ecosystem="node", manager="bun", git_repo=tmp_path, label="t")
+    ws = make_workspace(tmp_path, ecosystem="node", manager="bun", label="t")
     assert remediations.detect_playwright(ws, {"changes": [], "apply": True}) is False
     assert remediations._biome_installed_version(tmp_path) is None
 
 
-def test_detect_playwright_peer_and_optional_deps(tmp_path: Path) -> None:
+def test_detect_playwright_peer_and_optional_deps(tmp_path: Path, make_workspace) -> None:
     """detect_playwright finds @playwright/test in peerDependencies and optionalDependencies.
 
     The detect function returns True when the package is present in deps AND
     _playwright_missing_browsers signals browsers are missing (simulated here).
     The key invariant: packages in peer/optional sections count in the dep lookup.
     """
-    from repo_ops_models import Workspace
 
     def _ws(path: Path) -> Workspace:
-        return Workspace(path=path, ecosystem="node", manager="bun", git_repo=path, label="t")
+        return make_workspace(path, ecosystem="node", manager="bun", label="t")
 
     # apply=True so the browser dry-run path is eligible (plan mode skips it).
     ctx: dict = {"changes": [], "apply": True}
@@ -152,7 +150,7 @@ def test_detect_playwright_skips_browser_probe_in_plan_mode(tmp_path: Path) -> N
         mock_browsers.assert_not_called()
 
 
-def test_js_detect_requires_node_ecosystem(tmp_path: Path) -> None:
+def test_js_detect_requires_node_ecosystem(tmp_path: Path, make_workspace) -> None:
     """JS detect hooks are no-ops for non-node ecosystems even with package.json."""
     (tmp_path / "package.json").write_text(
         json.dumps(
@@ -166,13 +164,7 @@ def test_js_detect_requires_node_ecosystem(tmp_path: Path) -> None:
     (tmp_path / "biome.json").write_text(
         json.dumps({"$schema": "https://biomejs.dev/schemas/1.4.0/schema.json"})
     )
-    go_ws = Workspace(
-        path=tmp_path,
-        ecosystem="go",
-        manager="go",
-        git_repo=tmp_path,
-        label="test",
-    )
+    go_ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="test")
     ctx: dict = {
         "changes": [type("C", (), {"name": "@biomejs/biome", "from_ver": "1", "to": "2"})()],
         "apply": True,

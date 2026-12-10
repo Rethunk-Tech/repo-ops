@@ -200,7 +200,9 @@ def test_apply_snapshots_repo_dirty_state_once_per_bundle(tmp_path: Path, root_n
     assert all(c["repo_started_dirty"] is False for c in calls)
 
 
-def test_apply_crash_still_records_owned_edits_for_rollback(tmp_path: Path, root_npm_repo) -> None:
+def test_apply_crash_still_records_owned_edits_for_rollback(
+    tmp_path: Path, root_npm_repo, make_workspace
+) -> None:
     """An apply that dies with a non-listed exception after writing the lockfile
     must still leave its edits recorded, or a fleet rollback cannot undo them."""
     from repo_ops_models import Workspace
@@ -209,7 +211,7 @@ def test_apply_crash_still_records_owned_edits_for_rollback(tmp_path: Path, root
     root_npm_repo(tmp_path)
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
     subprocess.run(["git", "commit", "-qm", "init"], cwd=tmp_path, check=True)
-    ws = Workspace(path=tmp_path, ecosystem="node", manager="npm", git_repo=tmp_path, label="t")
+    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="t")
 
     def _write_then_crash(w: Workspace) -> None:
         (w.path / "package-lock.json").write_text('{"half":1}', encoding="utf-8")

@@ -145,12 +145,13 @@ def test_bucket_pnpm_pkg_holds_a_package_past_the_ceiling_in_behind(
     assert [c.to for c in behind_latest] == ["2.0.0"]
 
 
-def test_apply_pnpm_refreshes_transitives_with_no_outdated_direct_dep(tmp_path: Path) -> None:
+def test_apply_pnpm_refreshes_transitives_with_no_outdated_direct_dep(
+    tmp_path: Path, make_workspace
+) -> None:
     """Real pnpm: a stale transitive lock entry moves even when every direct dep is current."""
     import re
     import shutil
 
-    from repo_ops_models import Workspace
 
     if shutil.which("pnpm") is None:
         pytest.skip("pnpm not installed")
@@ -172,8 +173,6 @@ def test_apply_pnpm_refreshes_transitives_with_no_outdated_direct_dep(tmp_path: 
     lock.write_text(re.sub(r"overrides:\n(  .*\n)+\n", "", lock.read_text(), count=1))
     assert "source-map-js@1.2.3" in lock.read_text()
 
-    apply_pnpm(
-        Workspace(path=tmp_path, ecosystem="node", manager="pnpm", git_repo=tmp_path, label="d")
-    )
+    apply_pnpm(make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="d"))
 
     assert "source-map-js@1.2.3" not in lock.read_text()

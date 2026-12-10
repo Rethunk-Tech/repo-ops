@@ -10,7 +10,6 @@ from unittest.mock import patch
 
 import pytest
 
-from repo_ops_models import Workspace
 from repo_ops_upgrade_remediations_js import remediations
 from repo_ops_upgrade_remediations_js.remediations import _pm_registry_latest
 
@@ -211,9 +210,11 @@ def test_pin_rewrite_keeps_layout_and_non_ascii_text(
     )
 
 
-def test_berry_yarn_pin_follows_the_registry_when_the_shim_reports_the_pin(tmp_path: Path) -> None:
+def test_berry_yarn_pin_follows_the_registry_when_the_shim_reports_the_pin(
+    tmp_path: Path, make_workspace
+) -> None:
     (tmp_path / "package.json").write_text('{"packageManager": "yarn@4.17.0"}\n')
-    ws = Workspace(path=tmp_path, ecosystem="node", manager="yarn", git_repo=tmp_path, label="t")
+    ws = make_workspace(tmp_path, ecosystem="node", manager="yarn", label="t")
 
     with (
         patch.object(remediations, "_pm_runtime_version", return_value="4.17.0"),
@@ -223,9 +224,9 @@ def test_berry_yarn_pin_follows_the_registry_when_the_shim_reports_the_pin(tmp_p
         assert remediations.detect_pm_pin(ws, {}) is True
 
 
-def test_classic_yarn_pin_ignores_the_registry(tmp_path: Path) -> None:
+def test_classic_yarn_pin_ignores_the_registry(tmp_path: Path, make_workspace) -> None:
     (tmp_path / "package.json").write_text('{"packageManager": "yarn@1.22.22"}\n')
-    ws = Workspace(path=tmp_path, ecosystem="node", manager="yarn", git_repo=tmp_path, label="t")
+    ws = make_workspace(tmp_path, ecosystem="node", manager="yarn", label="t")
 
     with (
         patch.object(remediations, "_pm_runtime_version", return_value="1.22.22"),

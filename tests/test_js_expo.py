@@ -127,15 +127,14 @@ def test_plan_caps_bundled_aligns_below_and_leaves_excluded_free(
 
 
 def test_apply_writes_bundled_spec_and_never_installs_past_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_workspace
 ) -> None:
     mobile = _expo_monorepo(tmp_path, monkeypatch)
     _installed(tmp_path, "react-native-gesture-handler", "3.3.0")
     calls: list[tuple[list[str], Path]] = []
     fake = _fake_run(tmp_path, mobile, calls)
-    from repo_ops_models import Workspace
 
-    ws = Workspace(path=tmp_path, ecosystem="node", manager="bun", git_repo=tmp_path, label="demo")
+    ws = make_workspace(tmp_path, ecosystem="node", manager="bun", label="demo")
     with patch("repo_ops_js_bun.bun.run", fake), patch("repo_ops_js.workspaces.run", fake):
         apply_bun(ws)
 

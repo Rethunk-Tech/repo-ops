@@ -16,7 +16,7 @@ from repo_ops_js_yarn.yarn import (
     behind_after_up,
     targeted_bump_behind,
 )
-from repo_ops_models import Change, Workspace
+from repo_ops_models import Change
 
 _PKG_JSON = json.dumps({"dependencies": {"@sentry/nextjs": "^10.55.0", "next": "^16.2.7"}})
 # Berry yarn.lock: @sentry/nextjs resolved at 10.55.0 (one minor behind), next current.
@@ -79,15 +79,9 @@ def test_behind_after_up_resilient_to_info_failure(tmp_path: Path, monkeypatch) 
     assert behind == []  # info failure skips the package, never raises
 
 
-def test_apply_yarn_returns_behind(tmp_path: Path, monkeypatch) -> None:
+def test_apply_yarn_returns_behind(tmp_path: Path, monkeypatch, make_workspace) -> None:
     _seed(tmp_path)
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="yarn",
-        git_repo=tmp_path,
-        label="",
-    )
+    ws = make_workspace(tmp_path, ecosystem="node", manager="yarn", label="")
     with (
         patch("repo_ops_js_yarn.yarn.corepack_prepare"),
         patch("repo_ops_js_yarn.yarn.run", side_effect=_info_run),
@@ -164,15 +158,11 @@ def test_targeted_bump_reverts_ghost_bump(tmp_path: Path, monkeypatch) -> None:
     assert behind == _SENTRY_BEHIND
 
 
-def test_apply_yarn_targeted_bump_clears_behind(tmp_path: Path, monkeypatch) -> None:
+def test_apply_yarn_targeted_bump_clears_behind(
+    tmp_path: Path, monkeypatch, make_workspace
+) -> None:
     _seed(tmp_path)
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="yarn",
-        git_repo=tmp_path,
-        label="",
-    )
+    ws = make_workspace(tmp_path, ecosystem="node", manager="yarn", label="")
 
     def _run(cmd: list[str], cwd: object, timeout: object = None) -> MagicMock:
         # behind_after_up still sees sentry one minor back via `yarn npm info`...

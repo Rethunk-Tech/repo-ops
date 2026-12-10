@@ -7,12 +7,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from repo_ops_js import workspaces
-from repo_ops_models import Workspace
 
 
-def test_lockstep_install_carries_ignore_scripts(tmp_path: Path) -> None:
+def test_lockstep_install_carries_ignore_scripts(tmp_path: Path, make_workspace) -> None:
     (tmp_path / "package.json").write_text("{}")
-    ws = Workspace(path=tmp_path, ecosystem="js", manager="npm", git_repo=tmp_path, label="x")
+    ws = make_workspace(tmp_path, ecosystem="js", manager="npm", label="x")
     calls: list[list[str]] = []
 
     def fake_run(cmd: list[str], *_a: object, **_k: object) -> subprocess.CompletedProcess[str]:

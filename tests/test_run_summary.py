@@ -24,14 +24,8 @@ from repo_ops_upgrade.report import (
 )
 
 
-def test_build_run_summary_counts(tmp_path: Path) -> None:
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="npm",
-        git_repo=tmp_path,
-        label="demo",
-    )
+def test_build_run_summary_counts(tmp_path: Path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="demo")
     bundles = {
         tmp_path: make_bundle(
             tmp_path,
@@ -71,14 +65,8 @@ def test_build_run_summary_counts(tmp_path: Path) -> None:
     assert summary["failure_count"] == 2
 
 
-def test_collect_run_failures_sorted(tmp_path: Path) -> None:
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="npm",
-        git_repo=tmp_path,
-        label="z",
-    )
+def test_collect_run_failures_sorted(tmp_path: Path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="z")
     bundles = {
         tmp_path: make_bundle(
             tmp_path,
@@ -102,29 +90,17 @@ def test_collect_run_failures_sorted(tmp_path: Path) -> None:
     ]
 
 
-def test_build_json_payload_includes_summary(tmp_path: Path) -> None:
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="npm",
-        git_repo=tmp_path,
-        label="demo",
-    )
+def test_build_json_payload_includes_summary(tmp_path: Path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="demo")
     bundle = make_bundle(tmp_path, workspaces=[WorkspaceResult(workspace=ws)])
     payload = build_json_payload({tmp_path: bundle}, roots=["/tmp"], mode="plan")
     assert payload["summary"]["workspaces_ok"] == 1
     assert payload["summary"]["failure_count"] == 0
 
 
-def test_build_json_payload_generated_at_and_exit_code(tmp_path: Path) -> None:
+def test_build_json_payload_generated_at_and_exit_code(tmp_path: Path, make_workspace) -> None:
     """generated_at is always present; exit_code only when provided."""
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="npm",
-        git_repo=tmp_path,
-        label="demo",
-    )
+    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="demo")
     bundle = make_bundle(tmp_path, workspaces=[WorkspaceResult(workspace=ws)])
     bundles = {tmp_path: bundle}
 
@@ -234,8 +210,8 @@ def test_packages_upgraded_counts_only_workspaces_that_kept_their_changes(tmp_pa
     assert summary["packages_upgraded"] == 1
 
 
-def test_coarse_lockfile_rows_are_not_counted_as_packages(tmp_path: Path) -> None:
-    ws = Workspace(path=tmp_path, ecosystem="py", manager="uv", git_repo=tmp_path, label="d")
+def test_coarse_lockfile_rows_are_not_counted_as_packages(tmp_path: Path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="py", manager="uv", label="d")
     wr = WorkspaceResult(
         workspace=ws,
         changes=[Change("uv.lock", "changed", "changed"), Change("httpx", "0.25.2", "0.28.1")],

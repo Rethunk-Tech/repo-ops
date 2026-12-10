@@ -308,10 +308,10 @@ def test_rewrite_skips_a_mismatched_version_and_restore_prefers_solutions(
     assert nuget._restore_targets(tmp_path) == [sln]
 
 
-def test_restore_returns_dotnet_output(tmp_path: Path, make_proc) -> None:
+def test_restore_returns_dotnet_output(tmp_path: Path, make_proc, make_workspace) -> None:
     (tmp_path / ".git").mkdir()
     (tmp_path / "App.csproj").write_text("<Project />")
-    ws = Workspace(path=tmp_path, ecosystem="dotnet", manager="nuget", git_repo=tmp_path, label="")
+    ws = make_workspace(tmp_path, ecosystem="dotnet", manager="nuget", label="")
     fail = make_proc(returncode=1, stdout="", stderr="")
     with patch.object(nuget, "run", return_value=fail):
         assert nuget._restore(ws) == "dotnet restore App.csproj failed"

@@ -145,14 +145,14 @@ def test_retry_is_skipped_when_the_checkout_became_dirty(
 
 
 def test_a_sibling_made_dirty_mid_bundle_is_skipped(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, init_git_repo, upgrade_args
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, init_git_repo, upgrade_args, make_workspace
 ) -> None:
     repo = tmp_path / "r"
     repo.mkdir()
     init_git_repo(repo)
     wss = [
-        Workspace(path=repo, ecosystem="go", manager="go", git_repo=repo, label="r/a"),
-        Workspace(path=repo, ecosystem="node", manager="npm", git_repo=repo, label="r/b"),
+        make_workspace(repo, ecosystem="go", manager="go", label="r/a"),
+        make_workspace(repo, ecosystem="node", manager="npm", label="r/b"),
     ]
     bundles = {
         repo: RepoBundle(
@@ -350,16 +350,20 @@ def test_concurrent_edit_during_apply_is_foreign_not_owned(tmp_path: Path, init_
     ],
 )
 def test_a_manifest_written_by_the_package_manager_is_owned(
-    tmp_path: Path, init_git_repo, manager: str, ecosystem: str, manifest: str, lockfile: str
+    tmp_path: Path,
+    init_git_repo,
+    manager: str,
+    ecosystem: str,
+    manifest: str,
+    lockfile: str,
+    make_workspace,
 ) -> None:
     init_git_repo(tmp_path)
     for name in (manifest, lockfile):
         (tmp_path / name).write_text("v1\n")
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-q", "-m", "init")
-    ws = Workspace(
-        path=tmp_path, ecosystem=ecosystem, manager=manager, git_repo=tmp_path, label="."
-    )
+    ws = make_workspace(tmp_path, ecosystem=ecosystem, manager=manager, label=".")
 
     def _apply(_ws: Workspace) -> None:
         # A subprocess (poetry add, deno outdated, ...) writes without guarded_write.

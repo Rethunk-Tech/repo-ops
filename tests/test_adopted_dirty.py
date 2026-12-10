@@ -121,12 +121,12 @@ def test_hand_edit_after_the_kill_is_not_adopted(repo: Path) -> None:
 
 
 def test_untracked_go_sum_the_operator_made_survives_a_failed_verify(
-    tmp_path: Path, init_git_repo
+    tmp_path: Path, init_git_repo, make_workspace
 ) -> None:
     work = tmp_path / "gorepo"
     init_git_repo(work, commit=True, filename="go.mod", content="module x\n\ngo 1.21\n")
     (work / "go.sum").write_text("operator-owned\n")
-    ws = Workspace(path=work, ecosystem="go", manager="go", git_repo=work, label="g")
+    ws = make_workspace(work, ecosystem="go", manager="go", label="g")
 
     with patch.object(orchestration, "should_exclude", return_value=False):
         out = orchestration.process_workspace(
@@ -142,10 +142,12 @@ def test_untracked_go_sum_the_operator_made_survives_a_failed_verify(
     assert (work / "go.sum").read_text() == "operator-owned\n"
 
 
-def test_adopted_leftovers_with_nothing_written_are_not_committed(repo: Path) -> None:
+def test_adopted_leftovers_with_nothing_written_are_not_committed(
+    repo: Path, make_workspace
+) -> None:
     leftover = '{"dependencies":{"turbo":"2.0.0"}}\n'
     _leave_behind(repo, package_json=leftover, bun_lock="turbo 2.0.0\n")
-    ws = Workspace(path=repo, ecosystem="node", manager="bun", git_repo=repo, label="r")
+    ws = make_workspace(repo, ecosystem="node", manager="bun", label="r")
     with (
         patch.object(orchestration, "should_exclude", return_value=False),
         patch.object(orchestration.ecosystems, "apply_workspace", return_value=[]),
@@ -188,9 +190,11 @@ def _detach(repo: Path) -> None:
     git(repo, "checkout", "-q", "--detach")
 
 
-def test_detached_head_is_a_dirty_skip_in_a_sweep_and_a_refusal_when_named(repo: Path) -> None:
+def test_detached_head_is_a_dirty_skip_in_a_sweep_and_a_refusal_when_named(
+    repo: Path, make_workspace
+) -> None:
     _detach(repo)
-    ws = Workspace(path=repo, ecosystem="node", manager="bun", git_repo=repo, label="r")
+    ws = make_workspace(repo, ecosystem="node", manager="bun", label="r")
 
     def run(*, allow_dirty: bool) -> WorkspaceResult:
         with patch.object(orchestration, "should_exclude", return_value=False):

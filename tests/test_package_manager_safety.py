@@ -9,7 +9,6 @@ from unittest.mock import patch
 import pytest
 
 from repo_ops_js.workspaces import parse_package_manager, pm_version_argv, with_ignore_scripts
-from repo_ops_models import Workspace
 from repo_ops_upgrade_remediations_js.remediations import _pm_runtime_version
 
 
@@ -61,14 +60,8 @@ def test_pm_version_argv_rejects_unknown_manager():
     assert pm_version_argv("./npm") is None
 
 
-def test_pm_runtime_version_uses_allowlisted_argv(tmp_path: Path):
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="npm",
-        git_repo=tmp_path,
-        label="",
-    )
+def test_pm_runtime_version_uses_allowlisted_argv(tmp_path: Path, make_workspace):
+    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="")
     calls: list[list[str]] = []
 
     def fake_run(cmd, cwd, timeout=600, env=None):
