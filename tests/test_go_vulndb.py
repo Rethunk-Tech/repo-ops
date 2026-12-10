@@ -91,6 +91,41 @@ def test_unreachable_database_does_not_block_upgrades(monkeypatch: pytest.Monkey
     assert vulndb.safe_go_target(GRPC, "v1.83.2", "v1.84.0", lambda: []) == "v1.84.0"
 
 
+def test_open_ended_range_keeps_later_versions_affected(monkeypatch: pytest.MonkeyPatch) -> None:
+    advisory = {
+        "affected": [
+            {
+                "package": {"name": GRPC},
+                "ranges": [{"events": [{"introduced": "1.2.0"}]}],
+            }
+        ]
+    }
+    docs = {
+        f"{vulndb.VULNDB}/index/modules.json": [{"path": GRPC, "vulns": [{"id": "GO-1"}]}],
+        f"{vulndb.VULNDB}/ID/GO-1.json": advisory,
+    }
+    monkeypatch.setattr(vulndb, "_fetch_json", lambda url: docs[url])
+    assert vulndb.is_affected(GRPC, "v9.0.0")
+    assert not vulndb.is_affected(GRPC, "v1.1.0")
+
+
+def test_one_unreadable_advisory_does_not_hide_the_next(monkeypatch: pytest.MonkeyPatch) -> None:
+    docs = {
+        f"{vulndb.VULNDB}/index/modules.json": [
+            {"path": GRPC, "vulns": [{"id": "GO-BAD"}, {"id": "GO-2026-6443"}]}
+        ],
+        f"{vulndb.VULNDB}/ID/GO-2026-6443.json": ADVISORY,
+    }
+
+    def fetch(url: str) -> object:
+        if url.endswith("GO-BAD.json"):
+            raise OSError("gone")
+        return docs[url]
+
+    monkeypatch.setattr(vulndb, "_fetch_json", fetch)
+    assert vulndb.is_affected(GRPC, "v1.82.1")
+
+
 def _fake_go(current: str) -> object:
     gomod = json.dumps({"Require": [{"Path": GRPC, "Version": current}]})
     listing = json.dumps({"Path": GRPC, "Version": current, "Update": {"Version": "v1.84.0"}})
