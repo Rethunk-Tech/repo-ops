@@ -592,7 +592,7 @@ def check_rust(
         raise RuntimeError(proc.stderr.strip() or "cargo update --dry-run failed")
     changes: list[Change] = []
     for line in (proc.stdout + proc.stderr).splitlines():
-        m = re.search(r"Updating\s+(\S+)\s+v([\d.]+)\s+->\s+v([\d.]+)", line)
+        m = re.search(r"Updating\s+(\S+)\s+v([0-9A-Za-z.+-]+)\s+->\s+v([0-9A-Za-z.+-]+)", line)
         if m:
             changes.append(Change(m.group(1), m.group(2), m.group(3)))
     in_range = _filter_held_rust_changes(ws, changes)

@@ -66,7 +66,8 @@ def pm_run_prefix(manager: str) -> list[str]:
 
 
 def parse_package_manager(pkg: dict) -> tuple[str, str] | None:
-    pm = (pkg.get("packageManager") or "").strip()
+    raw = pkg.get("packageManager")
+    pm = raw.strip() if isinstance(raw, str) else ""
     match = _PACKAGE_MANAGER_FIELD.fullmatch(pm)
     if not match:
         return None
@@ -181,7 +182,8 @@ def corepack_prepare(manager: str, mdir: Path) -> None:
     parsed = parse_package_manager(pkg)
     if parsed is None or parsed[0] not in COREPACK_MANAGERS:
         return
-    pm = (pkg.get("packageManager") or "").strip()
+    raw = pkg.get("packageManager")
+    pm = raw.strip() if isinstance(raw, str) else ""
     proc_prepare = run(["corepack", "prepare", pm], mdir, timeout=120)
     if proc_prepare.returncode != 0:
         print(

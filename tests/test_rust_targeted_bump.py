@@ -548,3 +548,18 @@ def test_apply_rust_raises_when_the_bulk_update_fails(
         pytest.raises(RuntimeError, match="lock busy"),
     ):
         apply_rust(ws)
+
+
+def test_check_rust_keeps_prerelease_updates(tmp_path: Path, make_workspace, make_proc) -> None:
+    (tmp_path / "Cargo.toml").write_text(
+        '[package]\nname = "demo"\nversion = "0.1.0"\n', encoding="utf-8"
+    )
+    ws = make_workspace(tmp_path, ecosystem="rust", manager="rust", label="crate")
+    out = "Updating foo v1.0.0-beta.1 -> v1.0.0-beta.2\n"
+    with (
+        patch("repo_ops_rust.rust.run", return_value=make_proc(stderr=out)),
+        patch("repo_ops_rust.rust._cargo_registry_versions", return_value=()),
+    ):
+        result = check_rust(ws)
+    changes = result[0] if isinstance(result, tuple) else result
+    assert [(c.name, c.from_ver, c.to) for c in changes] == [("foo", "1.0.0-beta.1", "1.0.0-beta.2")]

@@ -72,7 +72,8 @@ def _biome_installed_version(mdir: Path) -> str | None:
         return resolved
     pkg = read_json_file(mdir / "package.json") or {}
     for section in ("dependencies", "devDependencies"):
-        ver = (pkg.get(section) or {}).get(BIOME_PKG)
+        block = pkg.get(section)
+        ver = block.get(BIOME_PKG) if isinstance(block, dict) else None
         if ver:
             return normalize_version(str(ver))
     return None
@@ -250,12 +251,11 @@ def detect_playwright(ws: Workspace, ctx: dict[str, Any]) -> bool:
     if ws.ecosystem != "node":
         return False
     pkg = read_json_file(ws.path / "package.json") or {}
-    deps = {
-        **(pkg.get("dependencies") or {}),
-        **(pkg.get("devDependencies") or {}),
-        **(pkg.get("peerDependencies") or {}),
-        **(pkg.get("optionalDependencies") or {}),
-    }
+    deps: dict[str, Any] = {}
+    for section in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+        block = pkg.get(section)
+        if isinstance(block, dict):
+            deps.update(block)
     if PLAYWRIGHT_PKG not in deps:
         return False
     outdated = {c.name for c in ctx.get("changes", [])}

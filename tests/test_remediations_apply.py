@@ -88,6 +88,17 @@ def test_find_biome_configs_expands_glob_pattern(tmp_path: Path) -> None:
     assert "lib" not in paths  # member without biome.json is not included
 
 
+def test_wrongly_typed_dependency_sections_are_skipped(tmp_path: Path) -> None:
+    from repo_ops_models import Workspace
+
+    (tmp_path / "package.json").write_text(
+        json.dumps({"dependencies": ["x"], "devDependencies": "y"})
+    )
+    ws = Workspace(path=tmp_path, ecosystem="node", manager="bun", git_repo=tmp_path, label="t")
+    assert remediations.detect_playwright(ws, {"changes": [], "apply": True}) is False
+    assert remediations._biome_installed_version(tmp_path) is None
+
+
 def test_detect_playwright_peer_and_optional_deps(tmp_path: Path) -> None:
     """detect_playwright finds @playwright/test in peerDependencies and optionalDependencies.
 

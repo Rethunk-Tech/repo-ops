@@ -79,3 +79,7 @@ def test_pm_runtime_version_uses_allowlisted_argv(tmp_path: Path):
         assert _pm_runtime_version("npm", ws) == "10.0.0"
         assert _pm_runtime_version("./evil", ws) is None
     assert calls == [["npm", "--version"]]
+
+
+def test_parse_package_manager_ignores_non_string_field():
+    assert parse_package_manager({"packageManager": ["pnpm@9.0.0"]}) is None
