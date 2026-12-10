@@ -354,7 +354,7 @@ def _host_tmp_reads(cwd: str, path_env: str) -> list[str]:
 
 def _checkout_root(cwd: Path) -> Path:
     """The checkout holding *cwd*: an install in a workspace member writes the root lockfile."""
-    return next((d for d in (cwd, *cwd.parents) if (d / ".git").exists()), cwd)
+    return git_repo_for(cwd) or cwd
 
 
 def _unescape_mount(raw: str) -> str:
