@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import re
@@ -425,15 +426,21 @@ def _raise_classified(stderr: str, fallback: str, ws_path: Path) -> None:
 
 
 def _released_go_versions(ws: Workspace, module_path: str) -> list[str]:
-    proc = _go(["list", "-m", "-versions", "-json", module_path], ws.path, timeout=TIMEOUT_CHECK)
+    return list(_released_go_versions_cached(ws.path, module_path))
+
+
+@functools.cache
+def _released_go_versions_cached(ws_path: Path, module_path: str) -> tuple[str, ...]:
+    """One ``go list -m -versions`` per module: the hold clamp and the vuln screen both ask."""
+    proc = _go(["list", "-m", "-versions", "-json", module_path], ws_path, timeout=TIMEOUT_CHECK)
     if proc.returncode != 0:
-        return []
+        return ()
     try:
         doc = json.loads(proc.stdout)
     except json.JSONDecodeError:
-        return []
+        return ()
     versions = doc.get("Versions") if isinstance(doc, dict) else None
-    return [v for v in versions or [] if isinstance(v, str)]
+    return tuple(v for v in versions or [] if isinstance(v, str))
 
 
 def _held_target(ws: Workspace, path: str, current: str, proposed: str) -> str | None:

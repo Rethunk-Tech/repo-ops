@@ -149,10 +149,19 @@ def _ws(tmp_path: Path) -> Workspace:
 
 @pytest.mark.usefixtures("grpc_advisory")
 def test_apply_targets_the_newest_clean_release(tmp_path: Path) -> None:
-    with patch("repo_ops_go.go.run", side_effect=_fake_go("v1.83.0")):
+    fake = _fake_go("v1.83.0")
+    calls: list[list[str]] = []
+
+    def counting(cmd: list[str], *a: object, **kw: object) -> object:
+        calls.append(cmd)
+        return fake(cmd, *a, **kw)
+
+    with patch("repo_ops_go.go.run", side_effect=counting):
         assert _explicit_go_get_targets(_ws(tmp_path)) == [f"{GRPC}@v1.83.2"]
         changes = _changes_from_go_list_json(_ws(tmp_path))
     assert [(c.name, c.to) for c in changes] == [(GRPC, "v1.83.2")]
+    # Both passes screen the same module: its release list is fetched once.
+    assert sum("-versions" in cmd for cmd in calls) == 1
 
 
 @pytest.mark.usefixtures("grpc_advisory")
