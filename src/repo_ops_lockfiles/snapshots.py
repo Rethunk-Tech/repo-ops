@@ -120,9 +120,8 @@ def package_json_paths(ws_path: Path) -> list[Path]:
     if not root_pkg.is_file() or not is_under_root(root, root_pkg):
         return []
     paths = [root_pkg]
-    try:
-        data = json.loads(root_pkg.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    data = read_json_file(root_pkg)
+    if data is None:
         return paths
     workspaces = data.get("workspaces")
     if isinstance(workspaces, dict):
@@ -142,6 +141,9 @@ def package_json_paths(ws_path: Path) -> list[Path]:
     for pattern in patterns:
         # A leading "!" is an exclusion, which Path.glob cannot express.
         if not isinstance(pattern, str) or pattern.startswith("!"):
+            continue
+        # Path.glob raises on an empty or absolute pattern.
+        if not pattern or Path(pattern).is_absolute():
             continue
         for match in ws_path.glob(pattern):
             pkg = match / "package.json" if match.is_dir() else match
