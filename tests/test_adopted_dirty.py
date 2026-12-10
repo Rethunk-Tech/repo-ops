@@ -306,14 +306,14 @@ def test_go_work_rewritten_by_two_members_still_commits(
 
 
 @pytest.mark.skipif(shutil.which("go") is None, reason="go not on PATH")
-def test_go_work_use_declares_its_go_work_write(tmp_path: Path) -> None:
+def test_go_work_use_declares_its_go_work_write(tmp_path: Path, make_workspace) -> None:
     from repo_ops_core.filesystem import begin_write_log, end_write_log
     from repo_ops_go import go as go_mod
 
     (tmp_path / "a").mkdir()
     (tmp_path / "a" / "go.mod").write_text("module example.com/a\n\ngo 1.23\n")
     (tmp_path / "go.work").write_text("go 1.22\n\nuse ./a\n")
-    ws = Workspace(path=tmp_path / "a", ecosystem="go", manager="go", git_repo=tmp_path, label="a")
+    ws = make_workspace(tmp_path / "a", ecosystem="go", manager="go", git_repo=tmp_path, label="a")
     go_mod.register_go_work_dir(ws.path, tmp_path)
     begin_write_log()
     go_mod._apply_go_work_directive(ws)

@@ -83,7 +83,7 @@ def test_go_never_lowers_and_two_part_waits_for_a_new_minor(tmp_path: Path) -> N
     assert toolchains.plan_toolchains(_ws(tmp_path, "go")) == ([], [])
 
 
-def test_go_work_moves_with_its_module(tmp_path: Path) -> None:
+def test_go_work_moves_with_its_module(tmp_path: Path, make_workspace) -> None:
     mod = tmp_path / "svc"
     mod.mkdir()
     (mod / "go.mod").write_text("go 1.27.2\n")
@@ -92,7 +92,7 @@ def test_go_work_moves_with_its_module(tmp_path: Path) -> None:
     register_go_work_dir(mod, tmp_path)
     # go.work sits above the module but inside the repo, which is the layout it
     # is allowed to write; only a work file outside git_repo is refused.
-    ws = Workspace(path=mod, ecosystem="go", manager="go", git_repo=tmp_path, label="x")
+    ws = make_workspace(mod, ecosystem="go", manager="go", git_repo=tmp_path, label="x")
     changes, _ = toolchains.apply_toolchains(ws)
     assert {c.name for c in changes} == {"go", "go.work go directive"}
     assert (tmp_path / "go.work").read_text().startswith("go 1.27.3\n")

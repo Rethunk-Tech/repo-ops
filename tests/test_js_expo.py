@@ -174,15 +174,13 @@ def test_versioned_exclude_matches_when_bundled_spec_is_within_range(
 
 
 def test_sdk_versioned_tooling_is_held_at_the_sdk_major(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_workspace
 ) -> None:
     """babel-preset-expo is not in bundledNativeModules.json, yet expo-doctor fails on 58 under SDK 57."""
-    from types import SimpleNamespace
-
     from repo_ops_js.expo import expo_hold
 
     mobile = _expo_monorepo(tmp_path, monkeypatch)
-    ws = SimpleNamespace(path=mobile, git_repo=tmp_path, ecosystem="node", manager="bun")
+    ws = make_workspace(mobile, git_repo=tmp_path, manager="bun")
     rule = expo_hold(ws, "babel-preset-expo")
     assert rule is not None and rule.max_version == "57" and rule.spec == "~57.0.0"
     assert expo_hold(ws, "left-pad") is None

@@ -147,7 +147,7 @@ def test_sdk_pins_and_lockfiles_are_skipped_when_unusable(tmp_path: Path) -> Non
     assert not nuget.is_nuget_root({"packages.lock.json", "global.json"})
 
 
-def test_feeds_read_nuget_config_up_the_repo_root(tmp_path: Path) -> None:
+def test_feeds_read_nuget_config_up_the_repo_root(tmp_path: Path, make_workspace) -> None:
     (tmp_path / ".git").mkdir()
     proj = tmp_path / "src" / "app"
     proj.mkdir(parents=True)
@@ -159,7 +159,7 @@ def test_feeds_read_nuget_config_up_the_repo_root(tmp_path: Path) -> None:
         "</packageSources><disabledPackageSources>"
         '<add key="off" value="true" /></disabledPackageSources></configuration>'
     )
-    ws = Workspace(path=proj, ecosystem="dotnet", manager="nuget", git_repo=tmp_path, label="")
+    ws = make_workspace(proj, ecosystem="dotnet", manager="nuget", git_repo=tmp_path, label="")
     assert nuget._feeds(ws) == (nuget.NUGET_ORG, "https://priv.example/v3/index.json")
 
     # A nearer <clear /> drops nuget.org and the feeds inherited from further up.

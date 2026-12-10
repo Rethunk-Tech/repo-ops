@@ -43,7 +43,9 @@ def _process(ws: Workspace, *, allow_dirty: bool = False) -> WorkspaceResult:
     )
 
 
-def test_revert_restores_remediation_edits_and_reinstalls(tmp_path: Path, init_git_repo) -> None:
+def test_revert_restores_remediation_edits_and_reinstalls(
+    tmp_path: Path, init_git_repo, make_workspace
+) -> None:
     ws_dir = tmp_path / "e2e"
     _commit_tree(
         tmp_path,
@@ -55,7 +57,7 @@ def test_revert_restores_remediation_edits_and_reinstalls(tmp_path: Path, init_g
         init_git_repo,
     )
     (ws_dir / "node_modules").mkdir()
-    ws = Workspace(path=ws_dir, ecosystem="node", manager="bun", git_repo=tmp_path, label="e2e")
+    ws = make_workspace(ws_dir, manager="bun", git_repo=tmp_path, label="e2e")
 
     def _apply(_ws: Workspace) -> None:
         (ws_dir / "package.json").write_text('{"devDependencies":{"@biomejs/biome":"2.5.14"}}\n')

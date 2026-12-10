@@ -374,7 +374,9 @@ def test_apply_bun_audit_skips_held_package_and_reports_it(ghost_ws: Workspace) 
     assert behind == [Change("lodash", "unknown", "4.17.20")]
 
 
-def test_apply_bun_audit_held_reads_hoisted_version_and_skips_enforced(tmp_path: Path) -> None:
+def test_apply_bun_audit_held_reads_hoisted_version_and_skips_enforced(
+    tmp_path: Path, make_workspace
+) -> None:
     from repo_ops_core.holds import HoldRule
     from repo_ops_js_bun.bun import _update_advised
 
@@ -382,7 +384,7 @@ def test_apply_bun_audit_held_reads_hoisted_version_and_skips_enforced(tmp_path:
     (tmp_path / "node_modules" / "lodash" / "package.json").write_text('{"version": "4.17.19"}')
     member = tmp_path / "packages" / "a"
     member.mkdir(parents=True)
-    ws = Workspace(path=member, ecosystem="node", manager="bun", git_repo=tmp_path, label="a")
+    ws = make_workspace(member, manager="bun", git_repo=tmp_path, label="a")
 
     def fake_run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
         out = '{"lodash": [{}]}' if cmd[:2] == ["bun", "audit"] else ""
