@@ -16,6 +16,9 @@ from repo_ops_core.version_utils import semver_precedence, semver_tuple
 
 logger = logging.getLogger(__name__)
 
+#: Remote git calls: https/ssh only, and never prompt for credentials mid-sweep.
+REMOTE_ENV = {"GIT_ALLOW_PROTOCOL": "https:ssh", "GIT_TERMINAL_PROMPT": "0"}
+
 _SEMVER_TAG_RE = re.compile(r"^v?(\d+)(?:\.\d+)*(?:[-.][\w.]+)?$")
 
 
@@ -101,7 +104,7 @@ def fetch_tag_refs(url: str, *, timeout: int) -> list[tuple[str, str]] | None:
             capture_output=True,
             text=True,
             timeout=timeout,
-            env={**os.environ, "GIT_ALLOW_PROTOCOL": "https:ssh"},
+            env={**os.environ, **REMOTE_ENV},
         )
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
         return None
