@@ -10,7 +10,6 @@ import pytest
 from repo_ops_core.holds import clear_hold_caches
 from repo_ops_upgrade import submodules
 from repo_ops_upgrade.submodules import (
-    SubmoduleLink,
     apply_submodule_tag_advances,
     check_submodule_tag_advances,
 )
@@ -39,19 +38,10 @@ def _write_global_hold(tmp_path: Path, **overrides) -> None:
     (cfg_dir / "config.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def _make_link(tmp_path: Path, *, path: str = "sub") -> SubmoduleLink:
-    git_repo = (tmp_path / path).resolve()
-    git_repo.mkdir(parents=True, exist_ok=True)
-    return SubmoduleLink(
-        path=path,
-        git_repo=git_repo,
-        parent=tmp_path.resolve(),
-        url="https://example.com/sub.git",
-    )
-
-
-def test_check_surfaces_tag_hold_clamp_at_upstream_latest(tmp_path: Path) -> None:
-    link = _make_link(tmp_path)
+def test_check_surfaces_tag_hold_clamp_at_upstream_latest(
+    tmp_path: Path, make_submodule_link
+) -> None:
+    link = make_submodule_link(tmp_path)
     _write_global_hold(tmp_path)
 
     with (
@@ -70,8 +60,8 @@ def test_check_surfaces_tag_hold_clamp_at_upstream_latest(tmp_path: Path) -> Non
     assert bumps[0].is_actionable
 
 
-def test_apply_clamps_tag_above_ceiling(tmp_path: Path, make_proc) -> None:
-    link = _make_link(tmp_path)
+def test_apply_clamps_tag_above_ceiling(tmp_path: Path, make_proc, make_submodule_link) -> None:
+    link = make_submodule_link(tmp_path)
     _write_global_hold(tmp_path)
 
     with (
@@ -97,8 +87,10 @@ def test_apply_clamps_tag_above_ceiling(tmp_path: Path, make_proc) -> None:
     )
 
 
-def test_apply_leaves_a_held_submodule_over_its_ceiling_alone_when_dirty(tmp_path: Path) -> None:
-    link = _make_link(tmp_path)
+def test_apply_leaves_a_held_submodule_over_its_ceiling_alone_when_dirty(
+    tmp_path: Path, make_submodule_link
+) -> None:
+    link = make_submodule_link(tmp_path)
     _write_global_hold(tmp_path)
 
     with (
@@ -112,8 +104,8 @@ def test_apply_leaves_a_held_submodule_over_its_ceiling_alone_when_dirty(tmp_pat
     mock_git.assert_not_called()
 
 
-def test_apply_raises_when_hold_cannot_be_clamped(tmp_path: Path) -> None:
-    link = _make_link(tmp_path)
+def test_apply_raises_when_hold_cannot_be_clamped(tmp_path: Path, make_submodule_link) -> None:
+    link = make_submodule_link(tmp_path)
     _write_global_hold(tmp_path)
 
     with (
@@ -132,10 +124,9 @@ def test_apply_raises_when_hold_cannot_be_clamped(tmp_path: Path) -> None:
 
 
 def test_expired_hold_is_ignored_without_config_rewrite(
-    tmp_path: Path,
-    make_proc,
+    tmp_path: Path, make_proc, make_submodule_link
 ) -> None:
-    link = _make_link(tmp_path)
+    link = make_submodule_link(tmp_path)
     hold_config = tmp_path / ".repo-ops.toml"
     hold_config.write_text(
         '[[hold]]\npackage = "sub"\nmax_version = "1.0"\n'
@@ -168,9 +159,9 @@ def test_expired_hold_is_ignored_without_config_rewrite(
     ],
 )
 def test_apply_raises_when_a_held_sha_pin_cannot_be_clamped(
-    tmp_path: Path, make_proc, refs, reason: str
+    tmp_path: Path, make_proc, refs, reason: str, make_submodule_link
 ) -> None:
-    link = _make_link(tmp_path)
+    link = make_submodule_link(tmp_path)
     _write_global_hold(tmp_path)
 
     with (

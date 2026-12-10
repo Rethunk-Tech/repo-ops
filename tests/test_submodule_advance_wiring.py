@@ -15,8 +15,10 @@ Key invariants:
 
 from __future__ import annotations
 
+import contextlib
+from collections.abc import Iterator
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -33,11 +35,19 @@ from repo_ops_upgrade.post_apply_commit import (
 # ---------------------------------------------------------------------------
 
 
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    sub_mod._clear_submodule_tag_cache()
-    yield
-    sub_mod._clear_submodule_tag_cache()
+@contextlib.contextmanager
+def _advance_env(*, dirty: bool, make_proc) -> Iterator[MagicMock]:
+    """Patch the tag lookup, remote tags, dirty probe and run_git; yields the run_git mock."""
+    with (
+        patch("repo_ops_upgrade.submodules._current_submodule_tag", return_value="v1.0.0"),
+        patch(
+            "repo_ops_upgrade.submodules._fetch_remote_tags",
+            return_value=["v1.0.0", "v1.1.0"],
+        ),
+        patch("repo_ops_upgrade.submodules.is_git_dirty", return_value=dirty),
+        patch("repo_ops_upgrade.submodules.run_git", return_value=make_proc()) as mock_git,
+    ):
+        yield mock_git
 
 
 def _make_bundle(git_repo: Path, *, with_change: bool = False) -> RepoBundle:
@@ -267,34 +277,18 @@ def test_plan_repo_commit_includes_gitlink_via_extra_paths(tmp_path: Path, init_
 # ---------------------------------------------------------------------------
 
 
-def test_dirty_guard_prevents_checkout_when_dirty(tmp_path: Path, make_proc) -> None:
+def test_dirty_guard_prevents_checkout_when_dirty(
+    tmp_path: Path, make_proc, make_submodule_link
+) -> None:
     """apply_submodule_tag_advances skips a bump when the submodule is dirty.
 
     A dirty submodule checkout (uncommitted changes) must not be overwritten
     with git checkout — that could destroy work.  The dirty guard (allow_dirty=False)
     must prevent the fetch/checkout/add sequence from running.
     """
-    link = sub_mod.SubmoduleLink(
-        path="sub",
-        git_repo=(tmp_path / "sub").resolve(),
-        parent=tmp_path.resolve(),
-        url="https://example.com/sub.git",
-    )
-    (tmp_path / "sub").mkdir()
+    link = make_submodule_link(tmp_path)
 
-    with (
-        patch(
-            "repo_ops_upgrade.submodules._current_submodule_tag",
-            return_value="v1.0.0",
-        ),
-        patch(
-            "repo_ops_upgrade.submodules._fetch_remote_tags",
-            return_value=["v1.0.0", "v1.1.0"],
-        ),
-        # Repo is dirty
-        patch("repo_ops_upgrade.submodules.is_git_dirty", return_value=True),
-        patch("repo_ops_upgrade.submodules.run_git", return_value=make_proc()) as mock_git,
-    ):
+    with _advance_env(dirty=True, make_proc=make_proc) as mock_git:
         bumps = sub_mod.apply_submodule_tag_advances([link], allow_dirty=False)
 
     assert len(bumps) == 1
@@ -303,28 +297,13 @@ def test_dirty_guard_prevents_checkout_when_dirty(tmp_path: Path, make_proc) -> 
     mock_git.assert_not_called()
 
 
-def test_dirty_guard_allows_checkout_when_allow_dirty(tmp_path: Path, make_proc) -> None:
+def test_dirty_guard_allows_checkout_when_allow_dirty(
+    tmp_path: Path, make_proc, make_submodule_link
+) -> None:
     """allow_dirty=True bypasses the dirty guard and proceeds with checkout."""
-    link = sub_mod.SubmoduleLink(
-        path="sub",
-        git_repo=(tmp_path / "sub").resolve(),
-        parent=tmp_path.resolve(),
-        url="https://example.com/sub.git",
-    )
-    (tmp_path / "sub").mkdir()
+    link = make_submodule_link(tmp_path)
 
-    with (
-        patch(
-            "repo_ops_upgrade.submodules._current_submodule_tag",
-            return_value="v1.0.0",
-        ),
-        patch(
-            "repo_ops_upgrade.submodules._fetch_remote_tags",
-            return_value=["v1.0.0", "v1.1.0"],
-        ),
-        patch("repo_ops_upgrade.submodules.is_git_dirty", return_value=True),
-        patch("repo_ops_upgrade.submodules.run_git", return_value=make_proc()) as mock_git,
-    ):
+    with _advance_env(dirty=True, make_proc=make_proc) as mock_git:
         bumps = sub_mod.apply_submodule_tag_advances([link], allow_dirty=True)
 
     assert len(bumps) == 1
@@ -338,31 +317,16 @@ def test_dirty_guard_allows_checkout_when_allow_dirty(tmp_path: Path, make_proc)
 # ---------------------------------------------------------------------------
 
 
-def test_checkout_uses_detach_with_full_tag_ref(tmp_path: Path, make_proc) -> None:
+def test_checkout_uses_detach_with_full_tag_ref(
+    tmp_path: Path, make_proc, make_submodule_link
+) -> None:
     """apply_submodule_tag_advances checkouts with --detach refs/tags/<tag>.
 
     Bare `git checkout <tag>` is ambiguous when a branch shadows the tag name.
     """
-    link = sub_mod.SubmoduleLink(
-        path="sub",
-        git_repo=(tmp_path / "sub").resolve(),
-        parent=tmp_path.resolve(),
-        url="https://example.com/sub.git",
-    )
-    (tmp_path / "sub").mkdir()
+    link = make_submodule_link(tmp_path)
 
-    with (
-        patch(
-            "repo_ops_upgrade.submodules._current_submodule_tag",
-            return_value="v1.0.0",
-        ),
-        patch(
-            "repo_ops_upgrade.submodules._fetch_remote_tags",
-            return_value=["v1.0.0", "v1.1.0"],
-        ),
-        patch("repo_ops_upgrade.submodules.is_git_dirty", return_value=False),
-        patch("repo_ops_upgrade.submodules.run_git", return_value=make_proc()) as mock_git,
-    ):
+    with _advance_env(dirty=False, make_proc=make_proc) as mock_git:
         sub_mod.apply_submodule_tag_advances([link], allow_dirty=False)
 
     assert mock_git.call_count == 3

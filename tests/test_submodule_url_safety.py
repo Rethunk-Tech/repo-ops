@@ -22,8 +22,6 @@ import pytest
 
 from repo_ops_core.git import run_git
 from repo_ops_upgrade.submodules import (
-    SubmoduleLink,
-    _clear_submodule_tag_cache,
     _fetch_remote_tags,
     apply_submodule_tag_advances,
 )
@@ -31,25 +29,6 @@ from repo_ops_upgrade.submodules import (
 #: Malicious URLs a hostile `.gitmodules` in a scanned repo could contain.
 _EXT_TRANSPORT_URL = "ext::sh -c touch /tmp/pwned"
 _LEADING_DASH_URL = "--upload-pack=touch /tmp/pwned"
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    """Reset the in-process tag cache before (and after) each test."""
-    _clear_submodule_tag_cache()
-    yield
-    _clear_submodule_tag_cache()
-
-
-def _make_link(
-    tmp_path: Path,
-    *,
-    path: str = "sub",
-    url: str = _EXT_TRANSPORT_URL,
-) -> SubmoduleLink:
-    git_repo = (tmp_path / path).resolve()
-    git_repo.mkdir(parents=True, exist_ok=True)
-    return SubmoduleLink(path=path, git_repo=git_repo, parent=tmp_path.resolve(), url=url)
 
 
 # ---------------------------------------------------------------------------
@@ -82,9 +61,11 @@ def test_fetch_remote_tags_isolates_malicious_url(malicious_url: str, make_proc)
 
 
 @pytest.mark.parametrize("malicious_url", [_EXT_TRANSPORT_URL, _LEADING_DASH_URL])
-def test_apply_fetch_isolates_malicious_url(tmp_path: Path, malicious_url: str, make_proc) -> None:
+def test_apply_fetch_isolates_malicious_url(
+    tmp_path: Path, malicious_url: str, make_proc, make_submodule_link
+) -> None:
     """apply_submodule_tag_advances' fetch call must carry the same guards."""
-    link = _make_link(tmp_path, url=malicious_url)
+    link = make_submodule_link(tmp_path, url=malicious_url)
 
     with (
         patch("repo_ops_upgrade.submodules._current_submodule_tag", return_value="v1.0.0"),

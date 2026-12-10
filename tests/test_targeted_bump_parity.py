@@ -25,36 +25,14 @@ from repo_ops_upgrade.report import _behind_latest_hint
 
 _TRIED_FRAGMENT = "the targeted bump was attempted but could not move them"
 
-_BEHIND_LATEST_HINT_CASES = [
-    ("npm", (_TRIED_FRAGMENT, "bump manually")),
-    ("pnpm", (_TRIED_FRAGMENT, "bump manually")),
-    ("bun", (_TRIED_FRAGMENT, "bump manually")),
-    ("deno", (_TRIED_FRAGMENT, "bump manually")),
-    (
-        "poetry",
-        (_TRIED_FRAGMENT, "bump manually"),
-    ),
-    ("pdm", (_TRIED_FRAGMENT, "bump manually")),
-    (
-        "pipenv",
-        (_TRIED_FRAGMENT, "bump manually"),
-    ),
-    (
-        "pip-tools",
-        (_TRIED_FRAGMENT, "bump manually"),
-    ),
-]
+_MANAGERS = ["npm", "pnpm", "bun", "deno", "poetry", "pdm", "pipenv", "pip-tools"]
 
 
-@pytest.mark.parametrize(
-    "manager,expected_fragments",
-    _BEHIND_LATEST_HINT_CASES,
-    ids=[manager for manager, _ in _BEHIND_LATEST_HINT_CASES],
-)
-def test_behind_latest_hint(manager, expected_fragments) -> None:
+@pytest.mark.parametrize("manager", _MANAGERS)
+def test_behind_latest_hint(manager) -> None:
     hint = _behind_latest_hint(manager)
-    for fragment in expected_fragments:
-        assert fragment in hint
+    assert _TRIED_FRAGMENT in hint
+    assert "bump manually" in hint
 
 
 # ---------------------------------------------------------------------------

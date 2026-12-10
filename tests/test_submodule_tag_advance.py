@@ -21,7 +21,6 @@ from repo_ops_upgrade.submodules import (
     _REPORT_ONLY_PREFIX,
     SubmoduleLink,
     SubmoduleTagBump,
-    _clear_submodule_tag_cache,
     _fetch_remote_tags,
     _resolve_latest_submodule_tag,
     apply_submodule_tag_advances,
@@ -57,25 +56,6 @@ def test_sha_refresh_never_moves_a_release_pin_to_a_prerelease(prerelease: str) 
     release, pre = "a" * 40, "b" * 40
     refs = [(release, "v2.0.0"), (pre, prerelease)]
     assert resolve_sha_refresh(release, refs, context="test") is None
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    """Reset the in-process tag cache before (and after) each test."""
-    _clear_submodule_tag_cache()
-    yield
-    _clear_submodule_tag_cache()
-
-
-def _make_link(
-    tmp_path: Path,
-    *,
-    path: str = "sub",
-    url: str = "https://example.com/sub.git",
-) -> SubmoduleLink:
-    git_repo = (tmp_path / path).resolve()
-    git_repo.mkdir(parents=True, exist_ok=True)
-    return SubmoduleLink(path=path, git_repo=git_repo, parent=tmp_path.resolve(), url=url)
 
 
 # ---------------------------------------------------------------------------
@@ -211,8 +191,8 @@ def test_check_no_url_silently_skipped(tmp_path: Path) -> None:
     assert bumps == []
 
 
-def test_check_sha_only_pin_is_report_only(tmp_path: Path) -> None:
-    link = _make_link(tmp_path)
+def test_check_sha_only_pin_is_report_only(tmp_path: Path, make_submodule_link) -> None:
+    link = make_submodule_link(tmp_path)
     with patch("repo_ops_upgrade.submodules._current_submodule_tag", return_value=None):
         bumps = check_submodule_tag_advances([link])
     assert len(bumps) == 1
@@ -223,9 +203,9 @@ def test_check_sha_only_pin_is_report_only(tmp_path: Path) -> None:
 
 
 def test_check_sha_refresh_stays_within_major(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_submodule_link
 ) -> None:
-    link = _make_link(tmp_path)
+    link = make_submodule_link(tmp_path)
     current_sha = "a" * 40
     with (
         patch("repo_ops_upgrade.submodules._current_submodule_tag", return_value=None),
@@ -250,8 +230,8 @@ def test_check_sha_refresh_stays_within_major(
     assert bumps[0].latest_tag != "v2.0.0"
 
 
-def test_check_non_semver_tag_is_report_only(tmp_path: Path) -> None:
-    link = _make_link(tmp_path)
+def test_check_non_semver_tag_is_report_only(tmp_path: Path, make_submodule_link) -> None:
+    link = make_submodule_link(tmp_path)
     with patch("repo_ops_upgrade.submodules._current_submodule_tag", return_value="main"):
         bumps = check_submodule_tag_advances([link])
     assert len(bumps) == 1
@@ -260,8 +240,8 @@ def test_check_non_semver_tag_is_report_only(tmp_path: Path) -> None:
     assert bumps[0].current_tag == "main"
 
 
-def test_check_network_failure_is_report_only(tmp_path: Path) -> None:
-    link = _make_link(tmp_path)
+def test_check_network_failure_is_report_only(tmp_path: Path, make_submodule_link) -> None:
+    link = make_submodule_link(tmp_path)
     with (
         patch("repo_ops_upgrade.submodules._current_submodule_tag", return_value="v1.0.0"),
         patch("repo_ops_upgrade.submodules._fetch_remote_tags", return_value=None),
@@ -272,8 +252,8 @@ def test_check_network_failure_is_report_only(tmp_path: Path) -> None:
     assert "fetch failed" in bumps[0].latest_tag
 
 
-def test_check_already_at_latest_omitted(tmp_path: Path) -> None:
-    link = _make_link(tmp_path)
+def test_check_already_at_latest_omitted(tmp_path: Path, make_submodule_link) -> None:
+    link = make_submodule_link(tmp_path)
     with (
         patch("repo_ops_upgrade.submodules._current_submodule_tag", return_value="v1.2.3"),
         patch(
@@ -285,8 +265,8 @@ def test_check_already_at_latest_omitted(tmp_path: Path) -> None:
     assert bumps == []
 
 
-def test_check_actionable_bump_detected(tmp_path: Path) -> None:
-    link = _make_link(tmp_path)
+def test_check_actionable_bump_detected(tmp_path: Path, make_submodule_link) -> None:
+    link = make_submodule_link(tmp_path)
     with (
         patch("repo_ops_upgrade.submodules._current_submodule_tag", return_value="v1.0.0"),
         patch(
@@ -304,8 +284,10 @@ def test_check_actionable_bump_detected(tmp_path: Path) -> None:
     assert b.url == "https://example.com/sub.git"
 
 
-def test_check_cross_major_enabled_via_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    link = _make_link(tmp_path)
+def test_check_cross_major_enabled_via_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_submodule_link
+) -> None:
+    link = make_submodule_link(tmp_path)
     with (
         patch("repo_ops_upgrade.submodules._current_submodule_tag", return_value="v1.2.3"),
         patch(
@@ -318,12 +300,12 @@ def test_check_cross_major_enabled_via_env(tmp_path: Path, monkeypatch: pytest.M
     assert bumps[0].latest_tag == "v2.0.0"
 
 
-def test_check_multiple_submodules(tmp_path: Path) -> None:
+def test_check_multiple_submodules(tmp_path: Path, make_submodule_link) -> None:
     """Mixed bag: one actionable, one SHA-only, one already at latest."""
     links = [
-        _make_link(tmp_path, path="sub-a", url="https://example.com/a.git"),
-        _make_link(tmp_path, path="sub-b", url="https://example.com/b.git"),
-        _make_link(tmp_path, path="sub-c", url="https://example.com/c.git"),
+        make_submodule_link(tmp_path, path="sub-a", url="https://example.com/a.git"),
+        make_submodule_link(tmp_path, path="sub-b", url="https://example.com/b.git"),
+        make_submodule_link(tmp_path, path="sub-c", url="https://example.com/c.git"),
     ]
 
     def _fake_current_tag(git_repo: Path) -> str | None:
@@ -364,9 +346,11 @@ def test_check_multiple_submodules(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_apply_calls_fetch_checkout_add_for_actionable(tmp_path: Path, make_proc) -> None:
+def test_apply_calls_fetch_checkout_add_for_actionable(
+    tmp_path: Path, make_proc, make_submodule_link
+) -> None:
     """Apply issues fetch → checkout → add for each actionable bump."""
-    link = _make_link(tmp_path)
+    link = make_submodule_link(tmp_path)
 
     with (
         patch("repo_ops_upgrade.submodules._current_submodule_tag", return_value="v1.0.0"),
@@ -397,9 +381,9 @@ def test_apply_calls_fetch_checkout_add_for_actionable(tmp_path: Path, make_proc
 
 
 def test_apply_refreshes_sha_only_pin(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_proc
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_proc, make_submodule_link
 ) -> None:
-    link = _make_link(tmp_path)
+    link = make_submodule_link(tmp_path)
     current_sha = "a" * 40
     with (
         patch("repo_ops_upgrade.submodules._current_submodule_tag", return_value=None),
@@ -420,10 +404,12 @@ def test_apply_refreshes_sha_only_pin(
     assert mock_git.call_args_list[1][0][3] == "refs/tags/v1.1.0"
 
 
-def test_apply_continues_on_fetch_failure(tmp_path: Path, make_proc, capsys) -> None:
+def test_apply_continues_on_fetch_failure(
+    tmp_path: Path, make_proc, capsys, make_submodule_link
+) -> None:
     """A failing fetch for one submodule does not abort others."""
-    link_a = _make_link(tmp_path, path="sub-a", url="https://example.com/a.git")
-    link_b = _make_link(tmp_path, path="sub-b", url="https://example.com/b.git")
+    link_a = make_submodule_link(tmp_path, path="sub-a", url="https://example.com/a.git")
+    link_b = make_submodule_link(tmp_path, path="sub-b", url="https://example.com/b.git")
 
     def _fake_current(git_repo: Path) -> str:
         return "v1.0.0"
@@ -456,11 +442,11 @@ def test_apply_continues_on_fetch_failure(tmp_path: Path, make_proc, capsys) -> 
 
 @pytest.mark.parametrize("failing", ["fetch", "checkout"])
 def test_apply_oserror_in_git_is_a_report_only_failure(
-    tmp_path: Path, make_proc, failing: str
+    tmp_path: Path, make_proc, failing: str, make_submodule_link
 ) -> None:
     """An OSError from git fails that one bump (not actionable) and the others proceed."""
-    link_a = _make_link(tmp_path, path="sub-a", url="https://example.com/a.git")
-    link_b = _make_link(tmp_path, path="sub-b", url="https://example.com/b.git")
+    link_a = make_submodule_link(tmp_path, path="sub-a", url="https://example.com/a.git")
+    link_b = make_submodule_link(tmp_path, path="sub-b", url="https://example.com/b.git")
     seen: dict[str, int] = {}
 
     def _git(repo: Path, *args: str, **kw: object):

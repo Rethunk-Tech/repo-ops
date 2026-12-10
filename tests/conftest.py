@@ -19,6 +19,7 @@ import pytest
 
 from repo_ops_go import vulndb
 from repo_ops_models.models import Change, Workspace
+from repo_ops_upgrade.submodules import SubmoduleLink, _clear_submodule_tag_cache
 
 
 @pytest.fixture
@@ -102,6 +103,28 @@ def init_git_repo() -> Any:
             capture_output=True,
             text=True,
         ).stdout.strip()
+
+    return _factory
+
+
+@pytest.fixture(autouse=True)
+def _clear_submodule_cache() -> Iterator[None]:
+    """The in-process submodule tag cache must not leak between tests."""
+    _clear_submodule_tag_cache()
+    yield
+    _clear_submodule_tag_cache()
+
+
+@pytest.fixture
+def make_submodule_link() -> Any:
+    """Factory fixture: a ``SubmoduleLink`` for ``tmp_path/<path>`` under ``tmp_path``."""
+
+    def _factory(
+        root: Path, *, path: str = "sub", url: str = "https://example.com/sub.git"
+    ) -> SubmoduleLink:
+        git_repo = (root / path).resolve()
+        git_repo.mkdir(parents=True, exist_ok=True)
+        return SubmoduleLink(path=path, git_repo=git_repo, parent=root.resolve(), url=url)
 
     return _factory
 
