@@ -55,7 +55,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -74,6 +73,7 @@ from repo_ops_core.git import github_owner_repo as _owner_repo
 from repo_ops_core.git import github_remote as _github_remote
 from repo_ops_core.git import repo_label, run_git
 from repo_ops_core.version_utils import pep440_precedence, semver_tuple
+from repo_ops_core.walk import iter_scanned_dirs
 from repo_ops_lockfiles.parsers import (
     split_name_version,
     versions_bun_lock,
@@ -232,7 +232,7 @@ def _gh_list_dependabot_prs(
             "--state",
             "open",
             "--json",
-            "number,title,headRefName",
+            "number,title,headRefName,baseRefName",
         ]
     )
     if proc is None:
@@ -385,6 +385,8 @@ def _lockfile_versions(repo: str) -> set[str]:
 def _cargo_lock_entries(root: Path):
     """Yield (name, version) for every ``[[package]]`` in every Cargo.lock under *root*."""
     for cargo_lock in root.rglob("Cargo.lock"):
+        if _in_skip_dir(root, cargo_lock):
+            continue
         with contextlib.suppress(Exception):
             text = cargo_lock.read_text(encoding="utf-8", errors="replace")
             for block in re.split(r"\[\[package\]\]", text)[1:]:
@@ -392,6 +394,50 @@ def _cargo_lock_entries(root: Path):
                 ver_m = re.search(r'version\s*=\s*"([^"]+)"', block)
                 if name_m and ver_m:
                     yield name_m.group(1), ver_m.group(1)
+
+
+def _read_container_pins(directory: Path, result: dict[str, str]) -> None:
+    """Image pins in FROM lines.
+
+    Dependabot names these by image ("node", "oven/bun"), and the tag carries the
+    version; a suffixed tag like 26.9.0-slim compares correctly because
+    semver_tuple drops the suffix.  Keep the highest tag when a multi-stage file
+    pins one image more than once, so a stale early stage cannot mask a current one.
+    """
+    for cf in find_container_files(directory):
+        for ref in _parse_image_refs(cf):
+            if ref["is_stage_ref"] or not ref["tag"]:
+                continue
+            image, tag = ref["image"], ref["tag"]
+            seen = result.get(image)
+            if seen is None or semver_tuple(tag) > semver_tuple(seen):
+                result[image] = tag
+
+
+def _read_actions_pins(directory: Path, filenames: set[str], result: dict[str, str]) -> None:
+    """GitHub Actions pins.
+
+    Dependabot names these by the full `uses:` path (owner/repo/sub/path).  A SHA
+    pin carries its version in the trailing `# vX.Y` comment; a SHA with no
+    comment has no comparable version.
+    """
+    in_workflows = directory.parts[-2:] == (".github", "workflows")
+    for name in sorted(filenames):
+        if not (
+            name in ("action.yml", "action.yaml")
+            or (in_workflows and name.endswith((".yml", ".yaml")))
+        ):
+            continue
+        text = (directory / name).read_text(encoding="utf-8", errors="replace")
+        for m in _USES_PIN_RE.finditer(text):
+            action, ref, comment = m.groups()
+            tag = comment if _SHA_PIN_RE.fullmatch(ref) else ref
+            if not tag or not _VER_RE.match(tag):
+                continue
+            ver = _strip_v(tag)
+            seen = result.get(action)
+            if seen is None or semver_tuple(ver) > semver_tuple(seen):
+                result[action] = ver
 
 
 def _manifest_versions(repo: str) -> dict[str, str]:
@@ -418,48 +464,13 @@ def _manifest_versions(repo: str) -> dict[str, str]:
         if name not in result or _version_gte(ver, result[name]):
             result[name] = ver
 
-    # Containers: image pins in FROM lines.  Dependabot names these by image
-    # ("node", "oven/bun"), and the tag carries the version; a suffixed tag
-    # like 26.9.0-slim compares correctly because semver_tuple drops the
-    # suffix.  Keep the highest tag when a multi-stage file pins one image
-    # more than once, so a stale early stage cannot mask a current one.
-    with contextlib.suppress(Exception):
-        # find_container_files is per-directory, so walk the repo ourselves
-        # and prune the vendored trees before descending into them.
-        for dirpath, dirnames, _ in os.walk(root):
-            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
-            for cf in find_container_files(Path(dirpath)):
-                for ref in _parse_image_refs(cf):
-                    if ref["is_stage_ref"] or not ref["tag"]:
-                        continue
-                    image, tag = ref["image"], ref["tag"]
-                    seen = result.get(image)
-                    if seen is None or semver_tuple(tag) > semver_tuple(seen):
-                        result[image] = tag
-
-    # GitHub Actions: Dependabot names these by the full `uses:` path
-    # (owner/repo/sub/path).  A SHA pin carries its version in the trailing
-    # `# vX.Y` comment; a SHA with no comment has no comparable version.
-    with contextlib.suppress(Exception):
-        for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
-            in_workflows = Path(dirpath).parts[-2:] == (".github", "workflows")
-            for name in filenames:
-                if not (
-                    name in ("action.yml", "action.yaml")
-                    or (in_workflows and name.endswith((".yml", ".yaml")))
-                ):
-                    continue
-                text = (Path(dirpath) / name).read_text(encoding="utf-8", errors="replace")
-                for m in _USES_PIN_RE.finditer(text):
-                    action, ref, comment = m.groups()
-                    tag = comment if _SHA_PIN_RE.fullmatch(ref) else ref
-                    if not tag or not _VER_RE.match(tag):
-                        continue
-                    ver = _strip_v(tag)
-                    seen = result.get(action)
-                    if seen is None or semver_tuple(ver) > semver_tuple(seen):
-                        result[action] = ver
+    # One pass over the scanned directories (vendored trees pruned) feeds both
+    # readers below.
+    for mdir, filenames in iter_scanned_dirs(root):
+        with contextlib.suppress(Exception):
+            _read_container_pins(mdir, result)
+        with contextlib.suppress(Exception):
+            _read_actions_pins(mdir, filenames, result)
 
     return result
 
@@ -781,7 +792,6 @@ def scan_repos(
     roots: list[str],
     *,
     do_close: bool = False,
-    default_branch_comment: bool = True,
     repo_paths: list[str] | None = None,
 ) -> list[RepoResult]:
     """Discover repos, list Dependabot PRs, check supersession."""
@@ -816,7 +826,7 @@ def scan_repos(
         default_branch: str | None = None
         proc = run_git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD", timeout=5)
         if proc.returncode == 0 and proc.stdout.strip():
-            default_branch = proc.stdout.strip().replace("origin/", "")
+            default_branch = proc.stdout.strip().removeprefix("origin/")
 
         for pr_dict in pr_dicts:
             pr = DependabotPR(
@@ -827,6 +837,15 @@ def scan_repos(
                 repo_label_str=label,
             )
             pr.is_security = _is_security_title(pr.title)
+
+            # Supersession compares the default branch's files; a PR into
+            # another base (release/1.x) cannot be judged by them.
+            base = str(pr_dict.get("baseRefName") or "")
+            if default_branch and base and base != default_branch:
+                pr.is_unparseable = True
+                pr.unparseable_reason = f"targets {base}, not {default_branch}"
+                rr.prs.append(pr)
+                continue
 
             # Detect grouped PR
             group_m = _GROUP_RE.match(pr.title.strip())
@@ -1081,7 +1100,12 @@ def main(argv: list[str] | None = None) -> int:
         excluded_count=excluded_count,
         exclude_patterns=exclude_patterns,
     )
-    return 0
+    failed = any(
+        r.gh_error
+        or any(p.close_error and not p.close_error.startswith("not closed") for p in r.prs)
+        for r in results
+    )
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

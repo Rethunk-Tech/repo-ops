@@ -13,6 +13,7 @@ import pytest
 
 from repo_ops_dependabot.dependabot import (
     DependabotPR,
+    RepoResult,
     _check_superseded,
     _is_security_title,
     _lockfile_resolved,
@@ -1075,3 +1076,124 @@ def test_multi_package_title_needs_every_package_superseded() -> None:
         pr, set(), {}, lockfile_resolved={"foo": "2.0.0", "bar": "1.0.0"}
     )
     assert superseded is False
+
+
+def _synced_repo(tmp_path: Path, branch: str = "main") -> Path:
+    """A clone whose HEAD equals origin/<branch> (origin/HEAD set), lodash 4.17.21 locked."""
+    origin, repo = tmp_path / "origin.git", tmp_path / "repo"
+    _git(tmp_path, "init", "-q", "--bare", "-b", branch, str(origin))
+    _git(tmp_path, "clone", "-q", str(origin), str(repo))
+    (repo / "package-lock.json").write_text(_lock("4.17.21"), encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "init")
+    _git(repo, "push", "-q", "origin", f"HEAD:{branch}")
+    _git(repo, "remote", "set-head", "origin", branch)
+    return repo
+
+
+_LODASH_PR = {"number": 7, "title": "Bump lodash from 4.17.11 to 4.17.21", "headRefName": "x"}
+
+
+def _scan(repo: Path, prs: list[dict], *, close: bool = True, body: tuple[str, str] = ("", "")):
+    with (
+        patch(
+            "repo_ops_dependabot.dependabot._github_remote",
+            return_value="https://github.com/owner/repo",
+        ),
+        patch("repo_ops_dependabot.dependabot._gh_list_dependabot_prs", return_value=(prs, "")),
+        patch("repo_ops_dependabot.dependabot._gh_pr_body", return_value=body),
+        patch("repo_ops_dependabot.dependabot._gh_close_pr", return_value="") as mock_close,
+    ):
+        results = scan_repos([str(repo)], do_close=close, repo_paths=[str(repo)])
+    return results[0], mock_close
+
+
+def test_close_proceeds_on_a_clean_in_sync_checkout(tmp_path: Path) -> None:
+    rr, mock_close = _scan(_synced_repo(tmp_path), [_LODASH_PR])
+
+    mock_close.assert_called_once()
+    assert rr.prs[0].close_error == ""
+
+
+def test_close_refused_when_git_status_fails(tmp_path: Path) -> None:
+    from repo_ops_core.git import run_git as real_run_git
+
+    def run_git(repo, *args, **kw):
+        if args[:1] == ("status",):
+            return MagicMock(returncode=128, stdout="")
+        return real_run_git(repo, *args, **kw)
+
+    with patch("repo_ops_dependabot.dependabot.run_git", side_effect=run_git):
+        rr, mock_close = _scan(_synced_repo(tmp_path), [_LODASH_PR])
+
+    mock_close.assert_not_called()
+    assert "uncommitted changes" in rr.prs[0].close_error
+
+
+@pytest.mark.parametrize("branch", ["main", "rel/origin/x"])
+def test_pr_into_a_non_default_base_is_never_closed(tmp_path: Path, branch: str) -> None:
+    """The default branch is read whole, so 'origin/' inside its name survives."""
+    pr = {**_LODASH_PR, "baseRefName": "release/1.x"}
+    rr, mock_close = _scan(_synced_repo(tmp_path, branch), [pr])
+
+    mock_close.assert_not_called()
+    assert rr.prs[0].is_unparseable
+    assert rr.prs[0].unparseable_reason == f"targets release/1.x, not {branch}"
+
+
+def test_fetched_group_body_without_updates_is_never_closed(tmp_path: Path) -> None:
+    pr = {"number": 9, "title": "Bump the dev group with 2 updates", "headRefName": "g"}
+    rr, mock_close = _scan(_synced_repo(tmp_path), [pr], body=("Just prose.", ""))
+
+    mock_close.assert_not_called()
+    assert rr.prs[0].is_unparseable
+    assert "could not parse" in rr.prs[0].unparseable_reason
+
+
+def test_manifest_versions_ignores_vendored_cargo_lock(tmp_path: Path) -> None:
+    (tmp_path / "Cargo.lock").write_text(
+        '[[package]]\nname = "serde"\nversion = "1.0.0"\n', encoding="utf-8"
+    )
+    vendored = tmp_path / "node_modules" / "n"
+    vendored.mkdir(parents=True)
+    (vendored / "Cargo.lock").write_text(
+        '[[package]]\nname = "serde"\nversion = "9.9.9"\n', encoding="utf-8"
+    )
+
+    assert _manifest_versions(str(tmp_path))["serde"] == "1.0.0"
+
+
+def test_parse_group_body_two_cell_arrow_rows() -> None:
+    rows = _parse_group_body(
+        "| Package | Update |\n| --- | --- |\n| lodash | `4.17.11` → `4.17.21` |\n"
+    )
+
+    assert rows is not None
+    assert [(r.package, r.from_ver, r.to_ver) for r in rows] == [("lodash", "4.17.11", "4.17.21")]
+
+
+@pytest.mark.parametrize(
+    ("gh_error", "close_error", "rc"),
+    [("gh not on PATH", "", 1), ("", "boom", 1), ("", "not closed: dirty", 0), ("", "", 0)],
+)
+def test_exit_code_and_report_for_gh_failures(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    gh_error: str,
+    close_error: str,
+    rc: int,
+) -> None:
+    pr = DependabotPR(7, "Bump x from 1 to 2", "h", str(tmp_path), "lbl", superseded=True)
+    pr.close_error = close_error
+    rr = RepoResult(label="lbl", path=str(tmp_path), remote="o/r", prs=[pr], gh_error=gh_error)
+    with (
+        patch("repo_ops_dependabot.dependabot.discover_repos", return_value={"c": str(tmp_path)}),
+        patch("repo_ops_dependabot.dependabot.scan_repos", return_value=[rr]),
+    ):
+        assert main(["--close", str(tmp_path)]) == rc
+
+    out = capsys.readouterr().out
+    if gh_error:
+        assert f"gh error: {gh_error}" in out
+    elif close_error == "boom":
+        assert "close FAILED: boom" in out
