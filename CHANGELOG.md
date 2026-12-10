@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A rerun on a checkout that already holds its upgrades (kept after a failed verify) now fails with `[commit fail]`, exit 1 and a failure in the summary, instead of exiting 0 with `commit skip … (dirty worktree)`.
 - An unproven gh-actions tag is held (not reported as an outdated bump) in every repo but the canary, in plan and apply. The canary is the repo pinning the highest unproven tag, else the first repo of a fleet sweep; a single-clone run that is neither holds.
 - Verify runs a nested project's `<dir>-vuln` gate in the online pass, and restores NuGet packages online before the offline gates.
 - A scrubbed verify no longer fails `dotnet restore` with "unauthorized access": it reads a copy of `~/.nuget/NuGet/NuGet.Config` with its credential blocks removed.
