@@ -494,19 +494,3 @@ def _no_live_fork_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "repo_ops_core.owned.gh_fork_lookup", lambda slugs: dict.fromkeys(slugs, False)
     )
-
-
-@pytest.fixture
-def isolated_hold_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Point the global hold config at a tmp dir and drop the process cache.
-
-    ``_global_holds_cached``/``_repo_holds_cached`` are ``@cache``d for the
-    process lifetime, so without this every test after the first would keep
-    reusing whatever the first one loaded.
-    """
-    from repo_ops_core.holds import clear_hold_caches
-
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    clear_hold_caches()
-    yield
-    clear_hold_caches()

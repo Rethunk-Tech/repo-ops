@@ -227,7 +227,7 @@ def test_apply_crash_still_records_owned_edits_for_rollback(tmp_path: Path, root
     assert "package-lock.json" in out.owned_edits
 
 
-def test_fleet_sweep_leaves_a_dirty_actions_only_repo_alone(tmp_path: Path, root_npm_repo) -> None:
+def test_fleet_sweep_leaves_a_dirty_actions_only_repo_alone(tmp_path: Path, init_git_repo) -> None:
     """No manifest means no workspace dirty check; the workflows still must not be rewritten."""
     init_git_repo(tmp_path)
     _workflow(tmp_path)
