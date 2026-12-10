@@ -846,16 +846,14 @@ def _print_outcome(outcome: CommitOutcome) -> None:
 
 def _dirty_gitlink_paths_for_children(
     umbrella: Path,
-    submodule_paths: list[str],
     committed_child_repos: set[Path],
     submodule_links: list[SubmoduleLink],
 ) -> list[str]:
     """Return submodule gitlink paths in *umbrella* that: (a) are dirty and
     (b) correspond to a child repo that received a commit this run.
 
-    Only paths present in *submodule_paths* (derived from SubmoduleLinks whose
-    parent == umbrella) that also appear in *committed_child_repos* are
-    eligible — unrelated dirty files are never touched.
+    Only paths of SubmoduleLinks whose parent == umbrella and whose child
+    appears in *committed_child_repos* are eligible — unrelated dirty files are never touched.
     """
     # Map submodule path → child git_repo so we can cross-check against
     # committed_child_repos.
@@ -901,20 +899,16 @@ def commit_umbrella_submodule_pointers(
         return [], 0
 
     # Collect unique umbrella repos.
-    umbrella_repos: dict[Path, list[str]] = {}
-    for link in submodule_links:
-        parent = link.parent.resolve()
-        umbrella_repos.setdefault(parent, []).append(norm_rel(link.path))
+    umbrella_repos = {link.parent.resolve() for link in submodule_links}
 
     outcomes: list[CommitOutcome] = []
     exit_code = 0
 
-    for umbrella, submodule_paths in sorted(umbrella_repos.items(), key=lambda x: str(x[0])):
+    for umbrella in sorted(umbrella_repos, key=str):
         label = umbrella.name
 
         dirty_paths = _dirty_gitlink_paths_for_children(
             umbrella,
-            submodule_paths,
             committed_children,
             submodule_links,
         )
