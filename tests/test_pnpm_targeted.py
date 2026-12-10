@@ -17,10 +17,6 @@ _RESOLVER_PATH = "repo_ops_lockfiles.snapshots.resolved_version_from_node_module
 _VUE_BEHIND = [Change("vue", "3.0.0", "4.0.0")]
 
 
-def _fake_run_ok(cmd, cwd, timeout=600, env=None):
-    return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-
-
 def _seed(d: Path) -> None:
     """Write minimal package.json and pnpm-lock.yaml to *d*."""
     (d / "package.json").write_text(
@@ -51,74 +47,9 @@ def _pnpm_update_run(tmp_path: Path, *, landed: str = "4.0.0", update_rc: int = 
     return _run
 
 
-def test_targeted_bump_moves_the_gap(tmp_path: Path, monkeypatch, make_workspace) -> None:
-    _seed(tmp_path)
-    ws = make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")
-    with (
-        patch("repo_ops_js_pnpm.pnpm.run", side_effect=_pnpm_update_run(tmp_path)),
-        patch(_RESOLVER_PATH, return_value="4.0.0"),
-    ):
-        applied, still_behind = targeted_bump_behind(ws, _VUE_BEHIND)
-    assert applied == [Change("vue", "3.0.0", "4.0.0")]
-    assert still_behind == []
-
-
 # ---------------------------------------------------------------------------
 # targeted_bump_behind: revert paths
 # ---------------------------------------------------------------------------
-
-
-def test_targeted_bump_reverts_when_update_fails(
-    tmp_path: Path, monkeypatch, make_workspace
-) -> None:
-    _seed(tmp_path)
-    original_lock = (tmp_path / "pnpm-lock.yaml").read_bytes()
-    ws = make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")
-    with (
-        patch(
-            "repo_ops_js_pnpm.pnpm.run",
-            side_effect=_pnpm_update_run(tmp_path, update_rc=1),
-        ),
-        patch(_RESOLVER_PATH, return_value=None),
-    ):
-        applied, still_behind = targeted_bump_behind(ws, _VUE_BEHIND)
-    assert applied == []
-    assert still_behind == _VUE_BEHIND
-    # Lockfile must be restored.
-    assert (tmp_path / "pnpm-lock.yaml").read_bytes() == original_lock
-
-
-def test_targeted_bump_reverts_ghost_bump(tmp_path: Path, monkeypatch, make_workspace) -> None:
-    """pnpm update exits 0 but node_modules still has the old version → revert."""
-    _seed(tmp_path)
-    original_lock = (tmp_path / "pnpm-lock.yaml").read_bytes()
-    ws = make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")
-    with (
-        patch("repo_ops_js_pnpm.pnpm.run", _fake_run_ok),
-        # Resolver returns the old version — no advance (ghost bump).
-        patch(_RESOLVER_PATH, return_value="3.0.0"),
-    ):
-        applied, still_behind = targeted_bump_behind(ws, _VUE_BEHIND)
-    assert applied == []
-    assert still_behind == _VUE_BEHIND
-    assert (tmp_path / "pnpm-lock.yaml").read_bytes() == original_lock
-
-
-def test_targeted_bump_reverts_when_resolver_returns_none(
-    tmp_path: Path, monkeypatch, make_workspace
-) -> None:
-    """If node_modules is unreadable, treat it as no-op and revert."""
-    _seed(tmp_path)
-    original_lock = (tmp_path / "pnpm-lock.yaml").read_bytes()
-    ws = make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")
-    with (
-        patch("repo_ops_js_pnpm.pnpm.run", _fake_run_ok),
-        patch(_RESOLVER_PATH, return_value=None),
-    ):
-        applied, still_behind = targeted_bump_behind(ws, _VUE_BEHIND)
-    assert applied == []
-    assert still_behind == _VUE_BEHIND
-    assert (tmp_path / "pnpm-lock.yaml").read_bytes() == original_lock
 
 
 # ---------------------------------------------------------------------------

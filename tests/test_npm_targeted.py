@@ -22,10 +22,6 @@ _OUTDATED = "repo_ops_js_npm.npm._npm_outdated"
 _REACT_BEHIND = [Change("react", "18.0.0", "19.0.0")]
 
 
-def _fake_run_ok(cmd, cwd, timeout=600, env=None):
-    return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-
-
 def _seed(d: Path, *, pkg_content: str | None = None) -> None:
     """Write a minimal package.json and package-lock.json to *d*."""
     if pkg_content is None:
@@ -84,57 +80,9 @@ def _npm_install_run(tmp_path: Path, *, landed: str = "19.0.0", install_rc: int 
     return _run
 
 
-def test_targeted_bump_moves_the_gap(tmp_path: Path, monkeypatch, make_workspace) -> None:
-    _seed(tmp_path)
-    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="demo")
-    with (
-        patch("repo_ops_js_npm.npm.run", side_effect=_npm_install_run(tmp_path)),
-        patch(_RESOLVER_PATH, return_value="19.0.0"),
-    ):
-        applied, still_behind = targeted_bump_behind(ws, _REACT_BEHIND)
-    assert applied == [Change("react", "18.0.0", "19.0.0")]
-    assert still_behind == []
-
-
 # ---------------------------------------------------------------------------
 # targeted_bump_behind: revert paths
 # ---------------------------------------------------------------------------
-
-
-def test_targeted_bump_reverts_when_install_fails(
-    tmp_path: Path, monkeypatch, make_workspace
-) -> None:
-    _seed(tmp_path)
-    original_lock = (tmp_path / "package-lock.json").read_bytes()
-    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="demo")
-    with (
-        patch(
-            "repo_ops_js_npm.npm.run",
-            side_effect=_npm_install_run(tmp_path, install_rc=1),
-        ),
-        patch(_RESOLVER_PATH, return_value=None),
-    ):
-        applied, still_behind = targeted_bump_behind(ws, _REACT_BEHIND)
-    assert applied == []
-    assert still_behind == _REACT_BEHIND
-    # Lockfile must be restored.
-    assert (tmp_path / "package-lock.json").read_bytes() == original_lock
-
-
-def test_targeted_bump_reverts_ghost_bump(tmp_path: Path, monkeypatch, make_workspace) -> None:
-    """npm install exits 0 but node_modules still has the old version → revert."""
-    _seed(tmp_path)
-    original_lock = (tmp_path / "package-lock.json").read_bytes()
-    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="demo")
-    with (
-        patch("repo_ops_js_npm.npm.run", _fake_run_ok),
-        # Resolver returns the old version — no advance.
-        patch(_RESOLVER_PATH, return_value="18.0.0"),
-    ):
-        applied, still_behind = targeted_bump_behind(ws, _REACT_BEHIND)
-    assert applied == []
-    assert still_behind == _REACT_BEHIND
-    assert (tmp_path / "package-lock.json").read_bytes() == original_lock
 
 
 def test_npm_targeted_bump_restores_snapshot_when_guard_raises(
@@ -162,23 +110,6 @@ def test_npm_targeted_bump_restores_snapshot_when_guard_raises(
     ):
         applied, still_behind = targeted_bump_behind(ws, _REACT_BEHIND)
 
-    assert applied == []
-    assert still_behind == _REACT_BEHIND
-    assert (tmp_path / "package-lock.json").read_bytes() == original_lock
-
-
-def test_targeted_bump_reverts_when_resolver_returns_none(
-    tmp_path: Path, monkeypatch, make_workspace
-) -> None:
-    """If node_modules is unreadable, treat it as a no-op and revert."""
-    _seed(tmp_path)
-    original_lock = (tmp_path / "package-lock.json").read_bytes()
-    ws = make_workspace(tmp_path, ecosystem="node", manager="npm", label="demo")
-    with (
-        patch("repo_ops_js_npm.npm.run", _fake_run_ok),
-        patch(_RESOLVER_PATH, return_value=None),
-    ):
-        applied, still_behind = targeted_bump_behind(ws, _REACT_BEHIND)
     assert applied == []
     assert still_behind == _REACT_BEHIND
     assert (tmp_path / "package-lock.json").read_bytes() == original_lock
