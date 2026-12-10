@@ -7,6 +7,8 @@ import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from repo_ops_js_pnpm.pnpm import targeted_bump_behind
 from repo_ops_models import Change
 
@@ -182,16 +184,17 @@ def test_pnpm_targeted_bump_restores_snapshot_when_guard_raises(
     assert (tmp_path / "pnpm-lock.yaml").read_bytes() == original_lock
 
 
-def test_targeted_bump_counts_rc_to_release_as_advanced(
-    tmp_path: Path, monkeypatch, make_workspace
+@pytest.mark.parametrize("landed", ["4.0.0", "4.0.0-rc.2"], ids=["rc-to-release", "rc-to-next-rc"])
+def test_targeted_bump_counts_prerelease_moves_as_advanced(
+    tmp_path: Path, make_workspace, landed: str
 ) -> None:
     _seed(tmp_path)
     ws = make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")
-    behind = [Change("vue", "4.0.0-rc.1", "4.0.0")]
+    behind = [Change("vue", "4.0.0-rc.1", landed)]
     with (
-        patch("repo_ops_js_pnpm.pnpm.run", side_effect=_pnpm_update_run(tmp_path)),
-        patch(_RESOLVER_PATH, return_value="4.0.0"),
+        patch("repo_ops_js_pnpm.pnpm.run", side_effect=_pnpm_update_run(tmp_path, landed=landed)),
+        patch(_RESOLVER_PATH, return_value=landed),
     ):
         applied, still_behind = targeted_bump_behind(ws, behind)
-    assert applied == [Change("vue", "4.0.0-rc.1", "4.0.0")]
+    assert applied == [Change("vue", "4.0.0-rc.1", landed)]
     assert still_behind == []
