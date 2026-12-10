@@ -16,6 +16,7 @@ from repo_ops_js.guards import (
     unresolved_targets,
 )
 from repo_ops_js.holds import (
+    dep_section,
     direct_dependency_names,
     enforce_holds,
     exact_install_flag,
@@ -46,23 +47,16 @@ def _save_flag_for(name: str, pkg_data: dict[str, object]) -> list[str]:
     returns the matching combination of ``--save``, ``--save-dev``,
     ``--save-optional``, and ``--save-exact``.
     """
-    flags: list[str] = []
     section_flags = {
+        "dependencies": ["--save"],
         "devDependencies": ["--save-dev"],
         "optionalDependencies": ["--save-optional"],
         "peerDependencies": ["--save-peer"],
-        "dependencies": ["--save"],
     }
-    current_spec: str | None = None
-    for section, sflag in section_flags.items():
-        deps = pkg_data.get(section)
-        if isinstance(deps, dict) and name in deps:
-            flags = sflag
-            current_spec = str(deps[name])
-            break
-    if not flags:
-        # Package not found in any tracked section; default to --save.
-        flags = ["--save"]
+    found = dep_section(pkg_data, name, tuple(section_flags))
+    # Package not found in any tracked section; default to --save.
+    flags = section_flags[found[0]] if found else ["--save"]
+    current_spec = found[1] if found else None
     # Preserve exact pins: no leading ^/~ means the range is exact.
     if current_spec is not None:
         stripped = current_spec.strip()

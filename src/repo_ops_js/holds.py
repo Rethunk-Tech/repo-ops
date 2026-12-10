@@ -143,6 +143,19 @@ def hold_install_spec(ws: Workspace, name: str, rule: HoldRule) -> str:
     return f"^{release}" if width == 1 else f"~{release}" if width == 2 else release
 
 
+def dep_section(
+    pkg_data: dict[str, object],
+    name: str,
+    sections: tuple[str, ...] = ("dependencies", "devDependencies", "optionalDependencies"),
+) -> tuple[str, str] | None:
+    """(section, current spec) of the first of *sections* declaring *name*, else None."""
+    for section in sections:
+        deps = pkg_data.get(section)
+        if isinstance(deps, dict) and name in deps:
+            return section, str(deps[name])
+    return None
+
+
 def exact_install_flag(spec: str, flag: str) -> list[str]:
     """*flag* when *spec* is one bare release, so the manager saves it without ``^``."""
     return [flag] if re.fullmatch(r"\d+\.\d+\.\d+", spec) else []

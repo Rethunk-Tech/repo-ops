@@ -17,6 +17,7 @@ from repo_ops_js.guards import (
     unresolved_targets,
 )
 from repo_ops_js.holds import (
+    dep_section,
     direct_dependency_names,
     enforce_holds,
     exact_install_flag,
@@ -138,11 +139,8 @@ def _check_bun_dir(ws: Workspace) -> tuple[list[Change], list[Change]]:
 
 def _exact_flag(name: str, pkg_data: dict[str, object]) -> list[str]:
     """``--exact`` for a dep pinned to one version; ``bun add`` otherwise saves ``^``."""
-    for section in ("dependencies", "devDependencies", "optionalDependencies"):
-        deps = pkg_data.get(section)
-        if isinstance(deps, dict) and name in deps:
-            return ["--exact"] if str(deps[name]).strip()[:1].isdigit() else []
-    return []
+    found = dep_section(pkg_data, name)
+    return ["--exact"] if found and found[1].strip()[:1].isdigit() else []
 
 
 def targeted_bump_behind(
