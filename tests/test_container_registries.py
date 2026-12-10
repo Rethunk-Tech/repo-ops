@@ -23,6 +23,7 @@ from unittest.mock import MagicMock, patch
 from urllib.parse import urlsplit
 
 import pytest
+from _http_doubles import make_http_error, make_http_response
 
 from repo_ops_container.container import (
     _basic_auth_for_host,
@@ -51,28 +52,6 @@ def _make_ws(path: Path) -> Workspace:
         git_repo=path,
         label="",
     )
-
-
-def _make_http_response(
-    body: bytes, status: int = 200, headers: dict[str, str] | None = None
-) -> MagicMock:
-    """Build a mock HTTP response for urllib.request.urlopen context manager."""
-    resp = MagicMock()
-    resp.read.return_value = body
-    resp.status = status
-    resp.headers = MagicMock()
-    resp.headers.get = (
-        (lambda h, d="": (headers or {}).get(h, d)) if headers else (lambda h, d="": d)
-    )
-    resp.__enter__ = lambda s: s
-    resp.__exit__ = MagicMock(return_value=False)
-    return resp
-
-
-def _make_http_error(code: int, headers: dict[str, str] | None = None) -> urllib.error.HTTPError:
-    hdrs: Any = MagicMock()
-    hdrs.get = (lambda h, d="": (headers or {}).get(h, d)) if headers else (lambda h, d="": d)
-    return urllib.error.HTTPError(url="http://x", code=code, msg="", hdrs=hdrs, fp=None)
 
 
 # ---------------------------------------------------------------------------
@@ -156,7 +135,7 @@ def test_basic_auth_for_host(
 
 def test_fetch_token_docker_io_direct() -> None:
     """docker.io uses the known endpoint, no probe RTT."""
-    token_resp = _make_http_response(json.dumps({"token": "mytoken123"}).encode())
+    token_resp = make_http_response(json.dumps({"token": "mytoken123"}).encode())
 
     with patch("urllib.request.OpenerDirector.open", return_value=token_resp) as mock_open:
         result = _fetch_token_for_registry("registry-1.docker.io", "library/nginx", None)
@@ -169,13 +148,13 @@ def test_fetch_token_docker_io_direct() -> None:
 
 def test_fetch_token_generic_registry_challenge_flow() -> None:
     """Generic registry: probe /v2/ → 401 → parse challenge → fetch token."""
-    probe_error = _make_http_error(
+    probe_error = make_http_error(
         401,
         headers={
             "WWW-Authenticate": 'Bearer realm="https://quay.io/v2/auth",service="quay.io",scope="repository:org/img:pull"'
         },
     )
-    token_resp = _make_http_response(json.dumps({"token": "quay_token"}).encode())
+    token_resp = make_http_response(json.dumps({"token": "quay_token"}).encode())
 
     call_count = 0
 
@@ -201,7 +180,7 @@ def test_fetch_token_ignores_placeholder_scope_in_challenge() -> None:
     `repository:user/image:pull`; a token minted for that grants no access to
     the real repo, so every ghcr.io digest refresh failed closed.
     """
-    probe_error = _make_http_error(
+    probe_error = make_http_error(
         401,
         headers={
             "WWW-Authenticate": (
@@ -210,7 +189,7 @@ def test_fetch_token_ignores_placeholder_scope_in_challenge() -> None:
             )
         },
     )
-    token_resp = _make_http_response(json.dumps({"token": "ghcr_token"}).encode())
+    token_resp = make_http_response(json.dumps({"token": "ghcr_token"}).encode())
     requested_urls: list[str] = []
 
     def side_effect(req: Any, timeout: int = 10) -> Any:
@@ -233,7 +212,7 @@ def test_fetch_token_ignores_placeholder_scope_in_challenge() -> None:
 
 def test_fetch_token_generic_registry_200_probe_returns_none() -> None:
     """If /v2/ returns 200 (no auth needed), token is None."""
-    probe_resp = _make_http_response(b"{}")
+    probe_resp = make_http_response(b"{}")
 
     with patch("urllib.request.OpenerDirector.open", return_value=probe_resp):
         result = _fetch_token_for_registry("internal.registry.local", "app/img", None)
@@ -249,7 +228,7 @@ def test_fetch_token_rejects_http_and_off_host_realm() -> None:
 
     def side_effect(req: Any, timeout: int = 10) -> Any:
         seen.append(req)
-        raise _make_http_error(
+        raise make_http_error(
             401,
             headers={
                 "WWW-Authenticate": (
@@ -268,7 +247,7 @@ def test_fetch_token_rejects_http_and_off_host_realm() -> None:
 
     def off_host(req: Any, timeout: int = 10) -> Any:
         seen.append(req)
-        raise _make_http_error(
+        raise make_http_error(
             401,
             headers={
                 "WWW-Authenticate": (
@@ -289,7 +268,7 @@ def test_fetch_token_with_basic_auth_forwarded() -> None:
     creds = base64.b64encode(b"user:pass").decode()
     basic_auth = f"Basic {creds}"
 
-    token_resp = _make_http_response(json.dumps({"token": "authed_token"}).encode())
+    token_resp = make_http_response(json.dumps({"token": "authed_token"}).encode())
 
     with patch("urllib.request.OpenerDirector.open", return_value=token_resp) as mock_open:
         result = _fetch_token_for_registry("registry-1.docker.io", "library/nginx", basic_auth)
@@ -307,12 +286,12 @@ def test_fetch_token_with_basic_auth_forwarded() -> None:
 
 def test_fetch_tags_challenge_flow_quay(tmp_path: Path) -> None:
     """_fetch_tags for quay.io: probe→401→token→tags/list success."""
-    probe_error = _make_http_error(
+    probe_error = make_http_error(
         401,
         headers={"WWW-Authenticate": 'Bearer realm="https://quay.io/v2/auth",service="quay.io"'},
     )
-    token_resp = _make_http_response(json.dumps({"token": "quay_token"}).encode())
-    tags_resp = _make_http_response(
+    token_resp = make_http_response(json.dumps({"token": "quay_token"}).encode())
+    tags_resp = make_http_response(
         json.dumps({"name": "org/myapp", "tags": ["1.0", "1.1", "1.2"]}).encode()
     )
 
@@ -335,7 +314,7 @@ def test_fetch_tags_challenge_flow_quay(tmp_path: Path) -> None:
 
 def test_fetch_tags_challenge_flow_gcr(tmp_path: Path) -> None:
     """_fetch_tags for gcr.io: probe→401→token→tags/list success."""
-    probe_error = _make_http_error(
+    probe_error = make_http_error(
         401,
         headers={
             "WWW-Authenticate": (
@@ -344,8 +323,8 @@ def test_fetch_tags_challenge_flow_gcr(tmp_path: Path) -> None:
             )
         },
     )
-    token_resp = _make_http_response(json.dumps({"token": "gcr_token"}).encode())
-    tags_resp = _make_http_response(
+    token_resp = make_http_response(json.dumps({"token": "gcr_token"}).encode())
+    tags_resp = make_http_response(
         json.dumps({"name": "project/img", "tags": ["1.0", "1.1"]}).encode()
     )
 
@@ -370,7 +349,7 @@ def test_fetch_tags_challenge_flow_gcr(tmp_path: Path) -> None:
 
 def test_fetch_token_mcr_challenge_flow() -> None:
     """mcr.microsoft.com: probe→401→parse challenge→fetch token."""
-    probe_error = _make_http_error(
+    probe_error = make_http_error(
         401,
         headers={
             "WWW-Authenticate": (
@@ -380,7 +359,7 @@ def test_fetch_token_mcr_challenge_flow() -> None:
             )
         },
     )
-    token_resp = _make_http_response(json.dumps({"token": "mcr_token"}).encode())
+    token_resp = make_http_response(json.dumps({"token": "mcr_token"}).encode())
 
     call_count = 0
 
@@ -400,7 +379,7 @@ def test_fetch_token_mcr_challenge_flow() -> None:
 
 def test_fetch_tags_challenge_flow_mcr(tmp_path: Path) -> None:
     """_fetch_tags for mcr.microsoft.com uses the generic bearer challenge path."""
-    probe_error = _make_http_error(
+    probe_error = make_http_error(
         401,
         headers={
             "WWW-Authenticate": (
@@ -408,8 +387,8 @@ def test_fetch_tags_challenge_flow_mcr(tmp_path: Path) -> None:
             )
         },
     )
-    token_resp = _make_http_response(json.dumps({"token": "mcr_token"}).encode())
-    tags_resp = _make_http_response(
+    token_resp = make_http_response(json.dumps({"token": "mcr_token"}).encode())
+    tags_resp = make_http_response(
         json.dumps({"name": "dotnet/runtime", "tags": ["8.0", "8.0.1"]}).encode()
     )
 
@@ -437,8 +416,8 @@ def test_fetch_tags_with_basic_auth(tmp_path: Path) -> None:
     cfg_file = tmp_path / "config.json"
     cfg_file.write_text(json.dumps(cfg))
 
-    token_resp = _make_http_response(json.dumps({"token": "ghcr_token"}).encode())
-    tags_resp = _make_http_response(json.dumps({"tags": ["2.0", "2.1"]}).encode())
+    token_resp = make_http_response(json.dumps({"token": "ghcr_token"}).encode())
+    tags_resp = make_http_response(json.dumps({"tags": ["2.0", "2.1"]}).encode())
 
     call_n = 0
 
@@ -446,7 +425,7 @@ def test_fetch_tags_with_basic_auth(tmp_path: Path) -> None:
         nonlocal call_n
         call_n += 1
         if call_n == 1:
-            raise _make_http_error(
+            raise make_http_error(
                 401,
                 headers={
                     "WWW-Authenticate": 'Bearer realm="https://ghcr.io/token",service="ghcr.io"'
@@ -474,12 +453,12 @@ def test_fetch_tags_creds_store_only_still_works_anonymously(tmp_path: Path) -> 
     cfg_file.write_text(json.dumps(cfg))
 
     # ghcr.io: probe → 401 → token fetch (anonymous) → tags
-    probe_error = _make_http_error(
+    probe_error = make_http_error(
         401,
         headers={"WWW-Authenticate": 'Bearer realm="https://ghcr.io/token",service="ghcr.io"'},
     )
-    token_resp = _make_http_response(json.dumps({"token": "anon_token"}).encode())
-    tags_resp = _make_http_response(json.dumps({"tags": ["1.0"]}).encode())
+    token_resp = make_http_response(json.dumps({"token": "anon_token"}).encode())
+    tags_resp = make_http_response(json.dumps({"tags": ["1.0"]}).encode())
 
     call_n = 0
 
@@ -992,7 +971,7 @@ def test_resolve_manifest_digest_falls_back_to_get(head: str) -> None:
         resp.__enter__.return_value = resp
         if method == "HEAD":
             if head == "405":
-                raise _make_http_error(405)
+                raise make_http_error(405)
             resp.headers = {}
         else:
             resp.headers = {"Docker-Content-Digest": "sha256:got"}

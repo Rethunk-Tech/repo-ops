@@ -16,12 +16,12 @@ from __future__ import annotations
 import base64
 import json
 import subprocess
-import urllib.error
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from _http_doubles import make_http_error, make_http_response
 
 from repo_ops_container.container import (
     _cred_helper_name_for_host,
@@ -52,22 +52,6 @@ def _make_ws(path: Path) -> Workspace:
 def _docker_cfg(tmp_path: Path, cfg: dict) -> None:
     """Write *cfg* to tmp_path/config.json and set DOCKER_CONFIG."""
     (tmp_path / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
-
-
-def _make_http_response(body: bytes, headers: dict[str, str] | None = None) -> MagicMock:
-    resp = MagicMock()
-    resp.read.return_value = body
-    resp.headers = MagicMock()
-    resp.headers.get = lambda h, d="": (headers or {}).get(h, d)
-    resp.__enter__ = lambda s: s
-    resp.__exit__ = MagicMock(return_value=False)
-    return resp
-
-
-def _make_http_error(code: int, headers: dict[str, str] | None = None) -> urllib.error.HTTPError:
-    hdrs: Any = MagicMock()
-    hdrs.get = lambda h, d="": (headers or {}).get(h, d)
-    return urllib.error.HTTPError(url="http://x", code=code, msg="", hdrs=hdrs, fp=None)
 
 
 def _run_kwargs(spec: dict[str, Any], make_proc: Any) -> dict[str, Any]:
@@ -346,14 +330,14 @@ def test_fetch_tags_uses_cred_helper_for_private_registry(tmp_path: Path, make_p
     helper_proc = make_proc(stdout=json.dumps({"Username": "myuser", "Secret": "mytoken"}))
 
     # Sequence: probe /v2/ → 401 challenge, token fetch, then tags/list
-    probe_error = _make_http_error(
+    probe_error = make_http_error(
         401,
         headers={
             "WWW-Authenticate": 'Bearer realm="https://private.reg.io/token",service="private.reg.io"'
         },
     )
-    token_resp = _make_http_response(json.dumps({"token": "bearer123"}).encode())
-    tags_resp = _make_http_response(json.dumps({"tags": ["1.0", "1.1"]}).encode())
+    token_resp = make_http_response(json.dumps({"token": "bearer123"}).encode())
+    tags_resp = make_http_response(json.dumps({"tags": ["1.0", "1.1"]}).encode())
 
     call_n = 0
 

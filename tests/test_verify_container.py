@@ -8,27 +8,20 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from _http_doubles import make_http_error, make_http_response
 
 from repo_ops_models import OwnedEdit
 from repo_ops_upgrade.verify import verify_workspace
 
 
 def _resp(headers: dict[str, str] | None = None, body: bytes = b"{}") -> MagicMock:
-    resp = MagicMock()
-    resp.read.return_value = body
-    resp.headers = MagicMock()
-    resp.headers.get = lambda h, d="": (headers or {}).get(h, d)
-    resp.__enter__ = lambda s: s
-    resp.__exit__ = MagicMock(return_value=False)
-    return resp
+    return make_http_response(body, headers=headers)
 
 
 def _http_error(
     url: str, code: int, headers: dict[str, str] | None = None
 ) -> urllib.error.HTTPError:
-    hdrs: Any = MagicMock()
-    hdrs.get = (lambda h, d="": (headers or {}).get(h, d)) if headers else (lambda h, d="": d)
-    return urllib.error.HTTPError(url=url, code=code, msg="", hdrs=hdrs, fp=None)
+    return make_http_error(code, headers, url=url)
 
 
 def _open_ok(
