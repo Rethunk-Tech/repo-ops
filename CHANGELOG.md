@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `--skip-fresh` skips a repo only when gate's own reuse verdict (fingerprint and gate set included) says its stored pass is reusable, not on tree freshness alone.
 - pip-tools verify runs the project's declared gates once `requirements.txt` is in sync, instead of passing on the drift check alone.
 - The sandbox's memory scope, cap and gate state directory come from `gate --json limits`: nested-project and user-config caps apply, an enclosing lower cap is inherited instead of escaped by a sibling scope, and a custom `GATE_STATE_DIR` is bound writable.
 - Delegate signed, path-scoped upgrade and submodule commits to `rgit commit`.

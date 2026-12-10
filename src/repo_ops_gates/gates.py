@@ -127,7 +127,7 @@ def _matching_record(root: str) -> tuple[dict[str, object] | None, str | None]:
     if not root:
         return None, "missing"
     try:
-        proc = run(["gate", "--json", "record"], root, timeout=TIMEOUT_LIST)
+        proc = run(["gate", "--timeout", "0", "--json", "record"], root, timeout=TIMEOUT_LIST)
         view = json.loads(proc.stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return None, "stale"
@@ -210,8 +210,17 @@ def _run_one(
         # ``partial`` is a named ``gate run``: exit 0 there is not the whole gate.
         # ``--e2e`` only changes the names a run that still happens receives.
         if skip_fresh:
-            _, reason = _matching_record(root)
+            record, reason = _matching_record(root)
             if reason is None:
+                # A fresh tree is not enough: gate's reuse verdict also checks its
+                # fingerprint (config, toolchain, environment) and the gate set.
+                reuse = (record or {}).get("reuse")
+                if isinstance(reuse, dict) and reuse.get("reusable") is True:
+                    reason = ""
+                else:
+                    why = reuse.get("reason") if isinstance(reuse, dict) else None
+                    reason = why if isinstance(why, str) and why else "stale"
+            if reason == "":
                 result.status = "skipped"
                 result.skip_reason = "fresh"
                 return result
