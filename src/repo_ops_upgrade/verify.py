@@ -43,6 +43,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +55,7 @@ from repo_ops_core.config import (
 from repo_ops_core.constants import GO_MODULE_MODE_ENV, TIMEOUT_VERIFY
 from repo_ops_core.filesystem import cache_dir
 from repo_ops_core.process import run
+from repo_ops_core.walk import iter_scanned_dirs
 from repo_ops_js.workspaces import pm_ignore_scripts_env, pm_run_prefix, with_ignore_scripts
 from repo_ops_models import OwnedEdit, Workspace
 from repo_ops_py.requirements import parse_requirements_lines
@@ -224,7 +226,12 @@ _DOTNET_PROJECTS = ("*.csproj", "*.fsproj", "*.vbproj")
 def _nuget_restores(root: Path) -> list[list[str]]:
     """``dotnet restore`` commands: the root's solution, else each project under it."""
     sols = sorted([*root.glob("*.sln"), *root.glob("*.slnx")])
-    targets = sols or sorted(p for pat in _DOTNET_PROJECTS for p in root.rglob(pat))
+    targets = sols or sorted(
+        d / f
+        for d, files in iter_scanned_dirs(root)
+        for f in files
+        if any(fnmatch(f, pat) for pat in _DOTNET_PROJECTS)
+    )
     return [["dotnet", "restore", str(t)] for t in targets]
 
 
