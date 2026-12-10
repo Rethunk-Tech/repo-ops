@@ -75,7 +75,7 @@ def _has_actionable_work(bundles: dict[Path, RepoBundle]) -> bool:
             # counting them turns every plan into a permanent exit 1.
             if ab.status not in ("ok", "warn", "policy"):
                 return True
-            if "report only" in (ab.detail or "").lower():
+            if ab.report_only:
                 continue
             if ab.pin != ab.latest:
                 return True

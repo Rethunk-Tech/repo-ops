@@ -128,6 +128,11 @@ class ActionBump:
     status: str = "ok"
     detail: str | None = None
 
+    @property
+    def report_only(self) -> bool:
+        """True for rows apply never writes (newer major, SHA pin, canary hold)."""
+        return "report only" in (self.detail or "").lower()
+
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {
             "workflow": self.workflow,
@@ -189,7 +194,7 @@ class RepoBundle:
                     seen.add(key)
                     behind_latest += 1
                 continue
-            if "report only" in detail_lower:
+            if ab.report_only:
                 continue
             if ab.pin != ab.latest:
                 key = (ab.action, ab.pin)

@@ -258,7 +258,7 @@ def upgrade_scoped_paths(
             soup_paths.add(norm_rel(soup_rel))
 
     for ab in bundle.actions:
-        if ab.workflow and ab.status == "ok" and ab.pin != ab.latest:
+        if ab.workflow and ab.status == "ok" and not ab.report_only and ab.pin != ab.latest:
             # Stage only workflow files whose pins were actually changed this run.
             # Report-only, policy-fail, or already-current bumps (pin == latest)
             # must not cause a pre-dirty workflow to be staged.

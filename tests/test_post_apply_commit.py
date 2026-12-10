@@ -565,6 +565,34 @@ def test_actions_only_does_not_sweep_predirty_lockfile(tmp_path: Path, init_git_
     assert "yarn.lock" not in plan.files
 
 
+def test_report_only_action_row_does_not_scope_its_workflow(tmp_path: Path, init_git_repo) -> None:
+    init_git_repo(tmp_path)
+    wf_dir = tmp_path / ".github" / "workflows"
+    wf_dir.mkdir(parents=True)
+    wf = wf_dir / "ci.yml"
+    wf.write_text("on: push\n", encoding="utf-8")
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True)
+    wf.write_text("on: push  # operator edit\n", encoding="utf-8")
+
+    bundle = RepoBundle(
+        git_repo=tmp_path,
+        label="ro",
+        workspaces=[],
+        actions=[
+            ActionBump(
+                workflow=".github/workflows/ci.yml",
+                action="actions/checkout",
+                pin="v4",
+                latest="v5",
+                detail="newer major v5 available; not auto-applied (report only)",
+            )
+        ],
+    )
+    plan = post_apply_commit.plan_repo_commit(bundle)
+    assert ".github/workflows/ci.yml" not in plan.files
+
+
 # ---------------------------------------------------------------------------
 # prefix-boundary bug in upgrade_scoped_paths
 # ---------------------------------------------------------------------------
