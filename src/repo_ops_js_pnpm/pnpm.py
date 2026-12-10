@@ -29,6 +29,7 @@ from repo_ops_js.holds import (
     fold_held_into_behind,
     hold_install_spec,
     plan_held_changes,
+    promote_behind,
     resolve_package_hold,
 )
 from repo_ops_js.overrides import PROTOCOL_PREFIXES, release_unheld_pin
@@ -336,21 +337,7 @@ def _check_pnpm_dir(ws: Workspace) -> tuple[list[Change], list[Change]]:
     the returned still-behind list instead, matching what the targeted-bump
     apply path will actually do.
     """
-    changes, behind = _pnpm_outdated(ws)
-    if behind:
-        promoted: list[Change] = []
-        still_behind: list[Change] = []
-        for c in behind:
-            held_rule = resolve_package_hold(ws, c.name)
-            if not target_within_hold(c.to, held_rule):
-                still_behind.append(c)
-                continue
-            promoted.append(c)
-        for c in promoted:
-            if not any(existing.name == c.name for existing in changes):
-                changes.append(c)
-        return changes, still_behind
-    return changes, behind
+    return promote_behind(ws, *_pnpm_outdated(ws))
 
 
 def targeted_bump_behind(

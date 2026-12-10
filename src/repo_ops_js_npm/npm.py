@@ -8,7 +8,6 @@ from pathlib import Path
 
 from repo_ops_core.constants import TIMEOUT_APPLY, TIMEOUT_CHECK
 from repo_ops_core.filesystem import read_json_file
-from repo_ops_core.holds import target_within_hold
 from repo_ops_core.process import failure_text
 from repo_ops_core.version_utils import semver_precedence
 from repo_ops_js.guards import (
@@ -23,7 +22,7 @@ from repo_ops_js.holds import (
     exact_install_flag,
     fold_held_into_behind,
     plan_held_changes,
-    resolve_package_hold,
+    promote_behind,
 )
 from repo_ops_js.overrides import release_unheld_pin
 from repo_ops_js.targeted_bump import run_targeted_bump
@@ -211,21 +210,7 @@ def _check_npm_dir(ws: Workspace) -> tuple[list[Change], list[Change]]:
     the returned still-behind list instead, matching what the targeted-bump
     apply path will actually do.
     """
-    changes, behind = _npm_outdated(ws)
-    if behind:
-        promoted: list[Change] = []
-        still_behind: list[Change] = []
-        for c in behind:
-            held_rule = resolve_package_hold(ws, c.name)
-            if not target_within_hold(c.to, held_rule):
-                still_behind.append(c)
-                continue
-            promoted.append(c)
-        for c in promoted:
-            if not any(existing.name == c.name for existing in changes):
-                changes.append(c)
-        return changes, still_behind
-    return changes, behind
+    return promote_behind(ws, *_npm_outdated(ws))
 
 
 def apply_npm(ws: Workspace) -> list[Change]:

@@ -143,7 +143,7 @@ def test_check_npm_promotes_behind_when_targeted_enabled(
         _OUTDATED,
         return_value=(
             [Change("lodash", "4.17.20", "4.17.21")],
-            [Change("react", "18.0.0", "19.0.0")],
+            [Change("react", "18.0.0", "19.0.0"), Change("lodash", "4.17.20", "5.0.0")],
         ),
     ):
         changes, behind = check_npm(
@@ -153,6 +153,7 @@ def test_check_npm_promotes_behind_when_targeted_enabled(
     names = {c.name for c in changes}
     assert "lodash" in names
     assert "react" in names
+    assert [c.to for c in changes if c.name == "lodash"] == ["4.17.21"]
 
 
 def test_targeted_bump_uses_save_dev_for_dev_dep(

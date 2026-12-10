@@ -107,7 +107,7 @@ def test_check_npm_leaves_held_behind_unpromoted(tmp_path: Path, make_workspace,
     held = HoldRule(package="lodash", max_version="4.1")
     with (
         patch("repo_ops_js_npm.npm.run", return_value=make_proc(1, stdout=out)),
-        patch("repo_ops_js_npm.npm.resolve_package_hold", return_value=held),
+        patch("repo_ops_js.holds.resolve_package_hold", return_value=held),
     ):
         changes, behind = check_npm(
             make_workspace(tmp_path, ecosystem="node", manager="npm", label="d")

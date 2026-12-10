@@ -18,7 +18,6 @@ from ruamel.yaml.error import YAMLError
 
 from repo_ops_core.constants import TIMEOUT_APPLY
 from repo_ops_core.filesystem import guard_tool_writes, read_json_file
-from repo_ops_core.holds import target_within_hold
 from repo_ops_core.process import failure_text
 from repo_ops_core.version_utils import semver_precedence
 from repo_ops_js.guards import (
@@ -29,7 +28,7 @@ from repo_ops_js.holds import (
     enforce_holds,
     exact_install_flag,
     fold_held_into_behind,
-    resolve_package_hold,
+    promote_behind,
 )
 from repo_ops_js.overrides import (
     overrides_audit,
@@ -459,17 +458,8 @@ def check_yarn_snapshot(
         # Optionally move (not just report) the gap; applied bumps become planned
         # changes so plan previews what apply will land.
         applied, behind = targeted_bump_behind(mdir, behind, ws=ws)
-        for c in applied:
-            # Defense in depth: targeted_bump_behind already targets the hold
-            # ceiling instead of latest when a rule is active, so this should
-            # never trip in practice — but a held-and-over-ceiling landed
-            # version must never be promoted into the plan preview.
-            held_rule = resolve_package_hold(ws, c.name)
-            if not target_within_hold(c.to, held_rule):
-                behind.append(c)
-                continue
-            if not any(existing.name == c.name for existing in changes):
-                changes.append(c)
+        changes, held = promote_behind(ws, changes, applied)
+        behind.extend(held)
     # Pre-compute the ghost-bump guard probe and cache it so apply_yarn can
     # skip its own isolated copy when check ran first in the same process.
     # No resolutions ⇒ nothing for the guard to detect; skip the second isolate.

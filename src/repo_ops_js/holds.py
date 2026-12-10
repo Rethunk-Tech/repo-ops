@@ -197,6 +197,23 @@ def plan_held_changes(
     return out, behind
 
 
+def promote_behind(
+    ws: Workspace, changes: list[Change], behind: list[Change]
+) -> tuple[list[Change], list[Change]]:
+    """Move behind-latest rows the hold allows into *changes*; held rows stay behind.
+
+    A promoted row whose name *changes* already carries is dropped from the
+    behind list, not reported twice.
+    """
+    still_behind: list[Change] = []
+    for c in behind:
+        if not target_within_hold(c.to, resolve_package_hold(ws, c.name)):
+            still_behind.append(c)
+        elif not any(existing.name == c.name for existing in changes):
+            changes.append(c)
+    return changes, still_behind
+
+
 def _clamped(ws: Workspace, change: Change, rule: HoldRule) -> list[Change]:
     target = ceiling_version(ws, change.name, rule)
     if target is None:
