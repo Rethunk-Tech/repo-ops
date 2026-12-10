@@ -485,3 +485,28 @@ def test_discover_all_warns_for_a_missing_root(tmp_path: Path) -> None:
     diags = DiscoveryDiagnostics()
     assert discover_all([str(tmp_path / "nope")], diagnostics=diags) == []
     assert any("nope" in w["path"] for w in diags.warnings)
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        "not json",
+        "[]",
+        '{"workspace_root": 1, "workspace_members": [], "packages": []}',
+        '{"workspace_root": "/elsewhere", "workspace_members": [], "packages": []}',
+    ],
+)
+def test_cargo_metadata_invalid_or_foreign_root_falls_back_to_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, metadata: str
+):
+    """Malformed metadata or one for a different workspace root keeps manifest members."""
+    repo = tmp_path / "cargo-bad-metadata"
+    repo.mkdir()
+    (repo / "Cargo.toml").write_text('[workspace]\nmembers = ["crates/*"]\n')
+    monkeypatch.setattr("repo_ops_upgrade.discovery.shutil.which", lambda _: "/usr/bin/cargo")
+    monkeypatch.setattr(
+        "repo_ops_upgrade.discovery.run",
+        lambda *a, **k: subprocess.CompletedProcess(a[0], 0, metadata, ""),
+    )
+
+    assert cargo_workspace_members(repo) == {"crates/*"}
