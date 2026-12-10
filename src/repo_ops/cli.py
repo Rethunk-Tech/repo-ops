@@ -119,9 +119,6 @@ def _wants_subcommand_help(remainder: list[str]) -> bool:
 # Sweeps that run every checkout's package managers, linters and tests: their memory, page cache and
 # socket buffers otherwise land in the caller's cgroup (an agent session's cap), so they get their own.
 _SCOPED_COMMANDS = frozenset({"plan", "apply", "gates"})
-_SCOPE_MEMORY = "24G"
-
-
 def _in_own_scope() -> bool:
     try:
         cgroup = Path("/proc/self/cgroup").read_text()
@@ -147,7 +144,7 @@ def _scope_argv(argv: list[str]) -> list[str] | None:
         "--collect",
         f"--unit=repo-ops-{os.getpid()}",
         "-p",
-        f"MemoryMax={_SCOPE_MEMORY}",
+        f"MemoryMax={GATE_MEMORY_DEFAULT}",
         "-p",
         "MemorySwapMax=0",
         "--",

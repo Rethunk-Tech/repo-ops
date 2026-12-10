@@ -488,7 +488,6 @@ def _sandboxed_argv(
 
 
 GATE_MEMORY_DEFAULT = "24G"
-_GATE_MEMORY_DEFAULT = "24G"
 _scope_warned = False
 
 
