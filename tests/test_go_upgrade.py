@@ -237,6 +237,29 @@ def test_apply_go_explicit_mode_uses_get_separator(tmp_path, fake_run: Any) -> N
     assert ["go", "mod", "tidy"] in fake_run.calls
 
 
+def test_apply_go_raises_when_go_get_fails(tmp_path) -> None:
+    ws = Workspace(path=tmp_path, ecosystem="go", manager="go", git_repo=tmp_path, label="mod")
+
+    def fake_run(cmd, cwd, timeout=0, env=None):
+        failed = cmd[:2] == ["go", "get"]
+        return type(
+            "Proc",
+            (),
+            {
+                "returncode": 1 if failed else 0,
+                "stdout": "",
+                "stderr": "cannot find module" if failed else "",
+            },
+        )()
+
+    with (
+        patch("repo_ops_go.go.run", side_effect=fake_run),
+        patch("repo_ops_go.go._explicit_go_get_targets", return_value=["example.com/foo@v1.0.1"]),
+        pytest.raises(RuntimeError, match=r"\[env\].*cannot find module"),
+    ):
+        apply_go(ws)
+
+
 def test_raise_on_downgrade_flags_lowered_require_only() -> None:
     before = {"example.com/a": "v1.2.0", "example.com/b": "v0.0.0-20260917231906-eeb232e0883d"}
     _raise_on_downgrade(before, {"example.com/a": "v1.3.0", "example.com/c": "v1.0.0"})
