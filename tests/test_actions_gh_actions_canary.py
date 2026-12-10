@@ -303,3 +303,44 @@ def test_state_dir_follows_gate_rule(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     assert actions_mod._state_dir() == tmp_path / "xdg" / "repo-ops"
     monkeypatch.setenv("GATE_STATE_DIR", str(tmp_path / "gate"))
     assert actions_mod._state_dir() == tmp_path / "gate" / "repo-ops"
+
+
+def test_save_proven_tags_keeps_tags_another_process_proved() -> None:
+    actions_mod._save_proven_tags({"v1.1"})
+    actions_mod._CANARY_SWEEP["proven"] = {"v1.2"}  # this process never saw v1.1
+    actions_mod._save_proven_tags({"v1.2"})
+
+    assert json.loads(actions_mod._proven_tags_path().read_text())["proven"] == ["v1.1", "v1.2"]
+
+
+@pytest.mark.parametrize(
+    ("outcome", "expected"),
+    [
+        (OSError("no git"), "main"),
+        (subprocess.TimeoutExpired("git", 10), "main"),
+        (MagicMock(returncode=1, stdout="", stderr=""), "main"),
+        (MagicMock(returncode=0, stdout="origin/trunk\n", stderr=""), "trunk"),
+    ],
+)
+def test_default_branch_falls_back_to_main(tmp_path: Path, outcome: object, expected: str) -> None:
+    effect = (
+        {"side_effect": outcome}
+        if isinstance(outcome, BaseException)
+        else {"return_value": outcome}
+    )
+    with patch("repo_ops_upgrade.actions.run", **effect):
+        assert actions_mod._default_branch(tmp_path) == expected
+
+
+def test_tag_nodes_to_info_peels_annotated_tags_and_flags_truncation() -> None:
+    nodes = [
+        {"name": "v2", "target": {"oid": "tagobj", "target": {"oid": "CCC"}}},
+        {"name": "v2.1.0", "target": {"oid": "ddd"}},
+        {"name": "nightly", "target": {"oid": "eee"}},
+        {"name": None, "target": {"oid": "fff"}},
+    ]
+    info = actions_mod._tag_nodes_to_info(nodes, truncated=True)
+    assert info["sha_to_tags"] == {"ccc": ["v2"], "ddd": ["v2.1.0"], "eee": ["nightly"]}
+    assert info["bare_majors"] == {2}
+    assert info["max_major"] == 2
+    assert info["truncated"] is True
