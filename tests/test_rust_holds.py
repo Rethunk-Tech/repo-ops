@@ -88,9 +88,7 @@ def test_cargo_registry_versions_follows_seek_pagination() -> None:
 def test_cargo_registry_versions_failure_is_not_cached() -> None:
     requests: list[tuple[str, str, dict[str, str]]] = []
     with (
-        patch(
-            _REGISTRY_CONNECTION, side_effect=_fake_open([{}], status=500, requests=requests)
-        ),
+        patch(_REGISTRY_CONNECTION, side_effect=_fake_open([{}], status=500, requests=requests)),
         pytest.raises(RuntimeError, match="HTTP 500"),
     ):
         _cargo_registry_versions(_CRATE)
@@ -113,9 +111,7 @@ def test_cargo_registry_versions_failure_is_not_cached() -> None:
         ),
     ],
 )
-def test_cargo_registry_versions_rejects_bad_responses(
-    status: int, document, message: str
-) -> None:
+def test_cargo_registry_versions_rejects_bad_responses(status: int, document, message: str) -> None:
     fake = _fake_open([document], status=status)
     with patch(_REGISTRY_CONNECTION, side_effect=fake), pytest.raises(RuntimeError, match=message):
         _cargo_registry_versions(_CRATE)
