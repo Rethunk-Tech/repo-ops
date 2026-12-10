@@ -28,6 +28,8 @@ from repo_ops_core.version_utils import (
 from repo_ops_go.vulndb import safe_go_target
 from repo_ops_models import Change, Workspace
 
+# argv chunking, not a cap: 41 of 85 fleet go.mod files have more than 40 requires
+# (max 230, so at most 6 `go get` batches).
 _GO_GET_BATCH = 40
 
 logger = logging.getLogger(__name__)
@@ -517,57 +519,37 @@ def _go_list_updates(ws: Workspace) -> Iterator[dict]:
         yield mod
 
 
-def _changes_from_go_list_json(ws: Workspace) -> list[Change]:
+def _screened_go_updates(ws: Workspace) -> Iterator[tuple[str, str, str]]:
+    """``(path, current, target)`` for each recorded require that has a held, screened update."""
     recorded: set[str] | None = None
     have_recorded = False
-    changes: list[Change] = []
-    for mod in _go_list_updates(ws):
-        update = mod.get("Update")
-        if not update:
-            continue
-        path = mod.get("Path") or update.get("Path") or "?"
-        cur = mod.get("Version") or "?"
-        new = update.get("Version") or "?"
-        if not have_recorded:
-            recorded = _gomod_require_paths(ws)
-            have_recorded = True
-        if recorded is not None and path not in recorded:
-            continue
-        held = _held_target(ws, path, cur, new)
-        screened = _screened_target(ws, path, cur, held) if held is not None else None
-        if screened is None:
-            continue
-        changes.append(Change(path, cur, screened))
-    return changes
-
-
-def _explicit_go_get_targets(ws: Workspace) -> list[str]:
-    recorded: set[str] | None = None
-    have_recorded = False
-    targets: list[str] = []
     for mod in _go_list_updates(ws):
         update = mod.get("Update")
         if not update:
             continue
         path = mod.get("Path") or update.get("Path")
         version = update.get("Version")
-        if path and version:
-            if not have_recorded:
-                recorded = _gomod_require_paths(ws)
-                have_recorded = True
-            if recorded is not None and path not in recorded:
-                continue
-            current = mod.get("Version") or ""
-            held = _held_target(ws, path, current, version)
-            if held is None:
-                continue
-            screened = _screened_target(ws, path, current, held)
-            if screened is None:
-                continue
-            spec = f"{path}@{screened}"
-            if _valid_go_get_target(spec):
-                targets.append(spec)
-    return targets
+        if not (path and version):
+            continue
+        if not have_recorded:
+            recorded = _gomod_require_paths(ws)
+            have_recorded = True
+        if recorded is not None and path not in recorded:
+            continue
+        current = mod.get("Version") or ""
+        held = _held_target(ws, path, current, version)
+        screened = _screened_target(ws, path, current, held) if held is not None else None
+        if screened is not None:
+            yield path, current, screened
+
+
+def _changes_from_go_list_json(ws: Workspace) -> list[Change]:
+    return [Change(path, cur or "?", new) for path, cur, new in _screened_go_updates(ws)]
+
+
+def _explicit_go_get_targets(ws: Workspace) -> list[str]:
+    specs = (f"{path}@{new}" for path, _, new in _screened_go_updates(ws))
+    return [spec for spec in specs if _valid_go_get_target(spec)]
 
 
 def check_go(ws: Workspace) -> list[Change]:
