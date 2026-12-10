@@ -33,7 +33,7 @@ _GO_GET_BATCH = 40
 logger = logging.getLogger(__name__)
 
 # Regex for ``go X.Y`` or ``go X.Y.Z`` directive lines in go.mod / go.work.
-_GO_DIRECTIVE_RE = re.compile(r"^go\s+(\d+\.\d+(?:\.\d+)?)$", re.MULTILINE)
+_GO_DIRECTIVE_RE = re.compile(r"^go\s+(\d+\.\d+(?:\.\d+)?)[ \t]*(?://.*)?$", re.MULTILINE)
 
 # Map: workspace path → go.work directory (go workspace file, not an OCI registry).
 # Populated by discovery (register_go_work_dir); consulted by classify_go_error
@@ -348,17 +348,20 @@ def _go_work_use_members(go_work_dir: Path) -> list[Path]:
     except OSError:
         return []
     members: list[Path] = []
-    # Multi-line form: use (\n  ./a\n  ./b\n)
-    block = re.search(r"\buse\s*\(([^)]*)\)", text, re.DOTALL)
-    if block:
-        for raw in block.group(1).splitlines():
-            p = raw.strip()
-            if p:
-                members.append((go_work_dir / p).resolve())
-    else:
-        # Single-line form: use ./foo
-        for m in re.finditer(r"^use\s+(\.\/\S+)", text, re.MULTILINE):
-            members.append((go_work_dir / m.group(1)).resolve())
+    in_block = False
+    for raw in text.splitlines():
+        line = raw.split("//", 1)[0].strip()
+        if in_block:
+            if line == ")":
+                in_block = False
+            elif line:
+                members.append((go_work_dir / line.strip('"`')).resolve())
+        elif line.startswith("use"):
+            rest = line[3:].strip()
+            if rest == "(":
+                in_block = True
+            elif rest and line[3:4] in (" ", "\t"):
+                members.append((go_work_dir / rest.strip('"`')).resolve())
     return members
 
 

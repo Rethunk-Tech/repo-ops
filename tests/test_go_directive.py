@@ -97,6 +97,25 @@ def test_plan_go_work_picks_highest_member(tmp_path: Path) -> None:
     assert changes[0].to == "1.25"
 
 
+@pytest.mark.parametrize(
+    "work_text",
+    [
+        "go 1.22 // pinned\n\nuse (\n\t./a // main\n)\n",
+        'go 1.22\n\nuse (\n\t"./a"\n)\n',
+        "go 1.22\n\nuse ./b\nuse (\n\t./a\n)\n",
+    ],
+)
+def test_plan_go_work_tolerates_comments_quotes_and_mixed_use(
+    tmp_path: Path, work_text: str
+) -> None:
+    for name in ("a", "b"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "go.mod").write_text("module m\n\ngo 1.24\n")
+    (tmp_path / "go.work").write_text(work_text)
+    changes = _plan_go_work_directive_changes(tmp_path)
+    assert [(c.from_ver, c.to) for c in changes] == [("1.22", "1.24")]
+
+
 def test_plan_go_work_patch_version(tmp_path: Path) -> None:
     """Three-component patch versions are compared correctly."""
     mod = tmp_path / "api"
