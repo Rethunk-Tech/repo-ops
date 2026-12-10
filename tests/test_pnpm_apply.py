@@ -56,7 +56,7 @@ def test_apply_pnpm_targeted_bump_defers_ghost_to_retry(
             "repo_ops_js_pnpm.pnpm.targeted_bump_behind",
             side_effect=fake_targeted_bump,
         ),
-        patch("repo_ops_js_pnpm.pnpm.enforce_holds", return_value=[]),
+        patch("repo_ops_js.holds.enforce_holds", return_value=[]),
     ):
         behind = apply_pnpm(
             make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")

@@ -103,7 +103,7 @@ def test_npm_targeted_bump_restores_snapshot_when_guard_raises(
     with (
         patch("repo_ops_js_npm.npm.run", fake_run),
         patch(
-            "repo_ops_js_npm.npm.resolved_version_from_node_modules",
+            "repo_ops_js.targeted_bump.resolved_version_from_node_modules",
             return_value="19.0.0",
         ),
         patch("repo_ops_js_npm.npm.assert_targets_resolved", fake_guard),

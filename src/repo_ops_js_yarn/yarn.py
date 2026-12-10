@@ -25,7 +25,7 @@ from repo_ops_js.guards import (
     unresolved_targets,
 )
 from repo_ops_js.holds import (
-    enforce_holds,
+    enforce_candidate_holds,
     exact_install_flag,
     fold_held_into_behind,
     promote_behind,
@@ -35,7 +35,7 @@ from repo_ops_js.overrides import (
     package_json_paths,
     release_unheld_pin,
 )
-from repo_ops_js.targeted_bump import run_targeted_bump
+from repo_ops_js.targeted_bump import run_targeted_bumps
 from repo_ops_js.workspaces import (
     corepack_prepare,
     pm_run,
@@ -382,24 +382,16 @@ def targeted_bump_behind(
     def resolve_landed(name: str) -> str | None:
         return _resolved_versions(lock).get(name)
 
-    applied: list[Change] = []
-    still_behind: list[Change] = []
-    for change in behind:
-        resolved = run_targeted_bump(
-            ws,
-            mdir,
-            change,
-            manager="yarn",
-            run_bump=run_bump,
-            resolve_landed=resolve_landed,
-            release_pin=release_unheld_pin,
-            verify=None,
-        )
-        if resolved is None:
-            still_behind.append(change)
-        else:
-            applied.append(resolved)
-    return applied, still_behind
+    return run_targeted_bumps(
+        ws,
+        mdir,
+        behind,
+        manager="yarn",
+        run_bump=run_bump,
+        resolve_landed=resolve_landed,
+        release_pin=release_unheld_pin,
+        verify=None,
+    )
 
 
 def _is_yarn_classic(ws: Workspace) -> bool:
@@ -598,10 +590,11 @@ def apply_yarn(ws: Workspace) -> list[Change]:
     # active ceiling, including a package already sitting above a *newly
     # added* hold from before the hold existed — direct_dependency_names
     # catches those since they won't appear in changes/behind either.
-    candidate_names = _direct_dep_names(ws.path) | {c.name for c in (*applied, *behind)}
-    held = enforce_holds(
+    held = enforce_candidate_holds(
         ws,
-        candidate_names,
+        _direct_dep_names(ws.path),
+        applied,
+        behind,
         manager="yarn",
         run_install=lambda name, spec: _yarn_hold_install(ws.path, name, spec),
     )

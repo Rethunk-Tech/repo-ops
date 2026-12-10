@@ -75,7 +75,7 @@ def test_bun_targeted_bump_restores_snapshot_when_guard_raises(tmp_path: Path, m
     with (
         patch("repo_ops_js_bun.bun.run", fake_run),
         patch(
-            "repo_ops_js_bun.bun.resolved_version_from_node_modules",
+            "repo_ops_js.targeted_bump.resolved_version_from_node_modules",
             return_value="4.0.0",
         ),
         patch("repo_ops_js_bun.bun.assert_targets_resolved", fake_guard),

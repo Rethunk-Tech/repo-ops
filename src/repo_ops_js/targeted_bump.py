@@ -21,6 +21,7 @@ from pathlib import Path
 from repo_ops_core.version_utils import semver_precedence
 from repo_ops_js.holds import hold_install_spec, resolve_package_hold
 from repo_ops_lockfiles.snapshots import (
+    resolved_version_from_node_modules,
     restore_workspace_snapshot,
     snapshot_workspace_files,
 )
@@ -81,3 +82,49 @@ def run_targeted_bump(
         return resolved_change
     restore_workspace_snapshot(mdir, snap, manager)
     return None
+
+
+def run_targeted_bumps(
+    ws: Workspace | None,
+    mdir: Path,
+    behind: list[Change],
+    *,
+    manager: str,
+    run_bump: Callable[[str, str], bool],
+    release_pin: Callable[[Path, str], object],
+    verify: Callable[[Workspace, list[Change], str], None] | None,
+    resolve_landed: Callable[[str], str | None] | None = None,
+) -> tuple[list[Change], list[Change]]:
+    """:func:`run_targeted_bump` over *behind*; returns ``(applied, still_behind)``.
+
+    The default *resolve_landed* reads ``node_modules`` in the workspace, then in
+    *mdir* (the monorepo root holding the hoisted copy).
+    """
+    if resolve_landed is None:
+        if ws is None:
+            raise ValueError("a default resolve_landed needs a workspace")
+        member = ws
+
+        def resolve_landed(name: str) -> str | None:
+            return resolved_version_from_node_modules(
+                member.path, name
+            ) or resolved_version_from_node_modules(mdir, name)
+
+    applied: list[Change] = []
+    still_behind: list[Change] = []
+    for change in behind:
+        resolved = run_targeted_bump(
+            ws,
+            mdir,
+            change,
+            manager=manager,
+            run_bump=run_bump,
+            resolve_landed=resolve_landed,
+            release_pin=release_pin,
+            verify=verify,
+        )
+        if resolved is None:
+            still_behind.append(change)
+        else:
+            applied.append(resolved)
+    return applied, still_behind

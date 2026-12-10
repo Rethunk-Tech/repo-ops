@@ -19,7 +19,7 @@ from repo_ops_js.guards import (
 from repo_ops_js.holds import (
     dep_section,
     direct_dependency_names,
-    enforce_holds,
+    enforce_candidate_holds,
     exact_install_flag,
     fold_held_into_behind,
     hold_version_spec,
@@ -28,14 +28,13 @@ from repo_ops_js.holds import (
     resolved,
 )
 from repo_ops_js.overrides import release_unheld_pin
-from repo_ops_js.targeted_bump import run_targeted_bump
+from repo_ops_js.targeted_bump import run_targeted_bumps
 from repo_ops_js.workspaces import (
     apply_with_members,
     check_with_members,
     with_ignore_scripts,
 )
 from repo_ops_lockfiles.parsers import bun_lock_missing_optionals
-from repo_ops_lockfiles.snapshots import resolved_version_from_node_modules
 from repo_ops_models import Change, Workspace
 
 # `bun outdated` has no --json flag (bun 1.4). It always prints a table led by a `bun outdated vX (hash)` banner.  Parse
@@ -182,29 +181,15 @@ def targeted_bump_behind(
         )
         return install.returncode == 0
 
-    def resolve_landed(name: str) -> str | None:
-        return resolved_version_from_node_modules(
-            ws.path, name
-        ) or resolved_version_from_node_modules(mdir, name)
-
-    applied: list[Change] = []
-    still_behind: list[Change] = []
-    for change in behind:
-        resolved = run_targeted_bump(
-            ws,
-            mdir,
-            change,
-            manager="bun",
-            run_bump=run_bump,
-            resolve_landed=resolve_landed,
-            release_pin=release_unheld_pin,
-            verify=assert_targets_resolved,
-        )
-        if resolved is None:
-            still_behind.append(change)
-        else:
-            applied.append(resolved)
-    return applied, still_behind
+    return run_targeted_bumps(
+        ws,
+        mdir,
+        behind,
+        manager="bun",
+        run_bump=run_bump,
+        release_pin=release_unheld_pin,
+        verify=assert_targets_resolved,
+    )
 
 
 def _update_advised(ws: Workspace, skip: set[str]) -> list[Change]:
@@ -257,12 +242,12 @@ def _finalize_bun_apply(
     covers those since they won't appear in ``changes``/``behind`` either).
     """
     applied, behind = targeted_bump_behind(ws, behind, root=root)
-    candidate_names = direct_dependency_names(read_json_file(ws.path / "package.json") or {}) | {
-        c.name for c in (*changes, *applied, *behind)
-    }
-    held = enforce_holds(
+    held = enforce_candidate_holds(
         ws,
-        candidate_names,
+        direct_dependency_names(read_json_file(ws.path / "package.json") or {}),
+        changes,
+        applied,
+        behind,
         manager="bun",
         run_install=lambda name, spec: run(
             with_ignore_scripts(

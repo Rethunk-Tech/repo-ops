@@ -112,7 +112,7 @@ def test_apply_bun_targeted_bump_defers_ghost_to_retry(monkeypatch, ghost_ws: Wo
             "repo_ops_js_bun.bun.targeted_bump_behind",
             side_effect=fake_targeted_bump,
         ),
-        patch("repo_ops_js_bun.bun.enforce_holds", return_value=[]),
+        patch("repo_ops_js.holds.enforce_holds", return_value=[]),
     ):
         behind = apply_bun(ghost_ws)
 
@@ -155,7 +155,7 @@ def test_apply_bun_bare_update_defers_ghost_to_retry(
             "repo_ops_js_bun.bun.targeted_bump_behind",
             side_effect=fake_targeted_bump,
         ),
-        patch("repo_ops_js_bun.bun.enforce_holds", return_value=[]),
+        patch("repo_ops_js.holds.enforce_holds", return_value=[]),
     ):
         behind = apply_bun(ghost_ws)
 
@@ -366,7 +366,7 @@ def test_apply_bun_audit_skips_held_package_and_reports_it(ghost_ws: Workspace) 
         patch("repo_ops_js_bun.bun.run", fake_run),
         patch("repo_ops_js_bun.bun.check_bun", return_value=([], [])),
         patch("repo_ops_js_bun.bun.resolve_package_hold", hold),
-        patch("repo_ops_js_bun.bun.enforce_holds", return_value=[]),
+        patch("repo_ops_js.holds.enforce_holds", return_value=[]),
     ):
         behind = apply_bun(ghost_ws)
 

@@ -24,7 +24,7 @@ from repo_ops_js.guards import (
 )
 from repo_ops_js.holds import (
     direct_dependency_names,
-    enforce_holds,
+    enforce_candidate_holds,
     exact_install_flag,
     fold_held_into_behind,
     hold_install_spec,
@@ -33,7 +33,7 @@ from repo_ops_js.holds import (
     resolve_package_hold,
 )
 from repo_ops_js.overrides import PROTOCOL_PREFIXES, release_unheld_pin
-from repo_ops_js.targeted_bump import run_targeted_bump
+from repo_ops_js.targeted_bump import run_targeted_bumps
 from repo_ops_js.workspaces import (
     apply_with_members,
     check_with_members,
@@ -384,60 +384,46 @@ def targeted_bump_behind(
     # node_modules when the member directory has no linked copy.
     mdir = root or ws.path
 
-    def resolve_landed(name: str) -> str | None:
-        return resolved_version_from_node_modules(
-            ws.path, name
-        ) or resolved_version_from_node_modules(mdir, name)
-
     for change in behind:
-        if change.name in catalog_names:
-            snap = snapshot_workspace_files(ws.path, "pnpm")
-            held_rule = resolve_package_hold(ws, change.name)
-            target = (
-                hold_install_spec(ws, change.name, held_rule)
-                if held_rule is not None
-                else change.to
-            )
-            if not target or not _rewrite_catalog_package(ws, change.name, target):
-                still_behind.append(change)
-                continue
-            if held_rule is None:
-                release_unheld_pin(ws.path, change.name)
-            install = run(["pnpm", "install"], ws.path, timeout=TIMEOUT_APPLY)
-            landed: str | None = None
-            if install.returncode == 0:
-                landed = resolved_version_from_node_modules(ws.path, change.name)
-            advanced = bool(landed) and semver_precedence(landed) > semver_precedence(
-                change.from_ver
-            )
-            if landed and advanced:
-                resolved_change = Change(change.name, change.from_ver, landed)
-                try:
-                    assert_targets_resolved(ws, [resolved_change], manager="pnpm")
-                except RuntimeError:
-                    restore_workspace_snapshot(ws.path, snap, "pnpm")
-                    still_behind.append(change)
-                else:
-                    applied.append(resolved_change)
-            else:
+        if change.name not in catalog_names:
+            continue
+        snap = snapshot_workspace_files(ws.path, "pnpm")
+        held_rule = resolve_package_hold(ws, change.name)
+        target = (
+            hold_install_spec(ws, change.name, held_rule) if held_rule is not None else change.to
+        )
+        if not target or not _rewrite_catalog_package(ws, change.name, target):
+            still_behind.append(change)
+            continue
+        if held_rule is None:
+            release_unheld_pin(ws.path, change.name)
+        install = run(["pnpm", "install"], ws.path, timeout=TIMEOUT_APPLY)
+        landed: str | None = None
+        if install.returncode == 0:
+            landed = resolved_version_from_node_modules(ws.path, change.name)
+        advanced = bool(landed) and semver_precedence(landed) > semver_precedence(change.from_ver)
+        if landed and advanced:
+            resolved_change = Change(change.name, change.from_ver, landed)
+            try:
+                assert_targets_resolved(ws, [resolved_change], manager="pnpm")
+            except RuntimeError:
                 restore_workspace_snapshot(ws.path, snap, "pnpm")
                 still_behind.append(change)
-            continue
-        resolved = run_targeted_bump(
-            ws,
-            mdir,
-            change,
-            manager="pnpm",
-            run_bump=run_bump,
-            resolve_landed=resolve_landed,
-            release_pin=release_unheld_pin,
-            verify=assert_targets_resolved,
-        )
-        if resolved is None:
-            still_behind.append(change)
+            else:
+                applied.append(resolved_change)
         else:
-            applied.append(resolved)
-    return applied, still_behind
+            restore_workspace_snapshot(ws.path, snap, "pnpm")
+            still_behind.append(change)
+    rest, rest_behind = run_targeted_bumps(
+        ws,
+        mdir,
+        [c for c in behind if c.name not in catalog_names],
+        manager="pnpm",
+        run_bump=run_bump,
+        release_pin=release_unheld_pin,
+        verify=assert_targets_resolved,
+    )
+    return [*applied, *rest], [*still_behind, *rest_behind]
 
 
 def _clamp_pnpm(ws: Workspace, name: str, spec: str) -> Any:
@@ -492,12 +478,12 @@ def _apply_pnpm_dir(ws: Workspace, root: Path) -> list[Change]:
     # it is for npm/yarn/bun, which are already per-package for the
     # major-crossing case. Also catches a package already sitting above a
     # *newly added* hold ceiling from before the hold existed.
-    candidate_names = direct_dependency_names(read_json_file(ws.path / "package.json") or {}) | {
-        c.name for c in (*changes, *applied, *behind)
-    }
-    held = enforce_holds(
+    held = enforce_candidate_holds(
         ws,
-        candidate_names,
+        direct_dependency_names(read_json_file(ws.path / "package.json") or {}),
+        changes,
+        applied,
+        behind,
         manager="pnpm",
         run_install=lambda name, spec: _clamp_pnpm(ws, name, spec),
     )

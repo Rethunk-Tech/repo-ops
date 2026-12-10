@@ -329,6 +329,22 @@ def enforce_holds(
     return corrected
 
 
+def enforce_candidate_holds(
+    ws: Workspace,
+    direct: set[str],
+    *rows: list[Change],
+    manager: str,
+    run_install: Callable[[str, str], _RunResult],
+) -> list[Change]:
+    """:func:`enforce_holds` over *direct* plus every name in *rows*.
+
+    *direct* keeps a package already above a newly added ceiling in scope even
+    though no row mentions it.
+    """
+    names = direct | {c.name for group in rows for c in group}
+    return enforce_holds(ws, names, manager=manager, run_install=run_install)
+
+
 def fold_held_into_behind(held: list[Change], behind: list[Change]) -> list[Change]:
     """Merge :func:`enforce_holds`' corrections into ``behind`` by name.
 
