@@ -10,11 +10,10 @@ from io import StringIO
 from pathlib import Path
 from typing import Any
 
-from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
 from repo_ops_core.constants import TIMEOUT_APPLY, TIMEOUT_CHECK
-from repo_ops_core.filesystem import guarded_write, is_under_root, read_json_file
+from repo_ops_core.filesystem import guarded_write, is_under_root, read_json_file, round_trip_yaml
 from repo_ops_core.holds import target_within_hold
 from repo_ops_core.version_utils import normalize_version, semver_precedence, semver_tuple
 from repo_ops_js.guards import (
@@ -47,19 +46,6 @@ from repo_ops_lockfiles.snapshots import (
 from repo_ops_models import Change, Workspace
 
 run = pm_run
-
-
-def _yaml_loader() -> YAML:
-    yaml = YAML(typ="rt")
-    yaml.preserve_quotes = True
-    yaml.width = 4096
-    # Round-trip mode preserves most formatting on a no-op load+dump, but
-    # block-sequence indent is a dump-time setting, not inferred from the
-    # loaded document — without this, rewriting pnpm-workspace.yaml would
-    # reformat every block sequence to ruamel's default (offset=0) instead
-    # of leaving it untouched.
-    yaml.indent(mapping=2, sequence=4, offset=2)
-    return yaml
 
 
 def _catalog_workspace_path(ws: Workspace) -> Path:
@@ -102,7 +88,7 @@ def _parse_catalog_specs(path: Path, mtime_ns: int, size: int) -> dict[str, list
     if not path.is_file():
         return {}
     try:
-        data = _yaml_loader().load(path)
+        data = round_trip_yaml().load(path)
     except (OSError, YAMLError):
         return {}
     specs: dict[str, list[str]] = {}
@@ -166,7 +152,7 @@ def _rewrite_catalog_package(ws: Workspace, package: str, target: str) -> bool:
     if not path.is_file() or not is_under_root(ws.git_repo, path):
         return False
     try:
-        yaml = _yaml_loader()
+        yaml = round_trip_yaml()
         data = yaml.load(path)
     except (OSError, YAMLError):
         return False

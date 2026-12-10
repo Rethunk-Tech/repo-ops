@@ -8,11 +8,11 @@ from unittest.mock import patch
 
 import pytest
 
+from repo_ops_core.filesystem import round_trip_yaml
 from repo_ops_upgrade.actions import scan_actions
 from repo_ops_upgrade.workflow_uses import (
     PinReplacement,
     WorkflowParseError,
-    _yaml_loader,
     parse_uses_ref,
     parse_workflow_uses,
     update_workflow_pins,
@@ -153,7 +153,7 @@ def test_parse_real_ci_workflow(repo_ops_workflows: Path) -> None:
 
 
 def test_workflow_roundtrip_preserves_on_trigger(repo_ops_workflows: Path) -> None:
-    data = _yaml_loader().load(repo_ops_workflows / "ci.yml")
+    data = round_trip_yaml().load(repo_ops_workflows / "ci.yml")
     assert "on" in data
     on = data["on"]
     assert "push" in on

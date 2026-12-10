@@ -12,11 +12,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.error import YAMLError
 
-from repo_ops_core.filesystem import guarded_write
+from repo_ops_core.filesystem import guarded_write, round_trip_yaml
 from repo_ops_core.git import git_repo_for
 
 # Trailing version hint comment: "# v4" or "# v4.1.2"
@@ -111,16 +110,11 @@ def _walk_collect(node: Any, workflow: str, out: list[UsesPin]) -> None:
             _walk_collect(item, workflow, out)
 
 
-def _yaml_loader() -> YAML:
-    yaml = YAML(typ="rt")
-    return yaml
-
-
 def parse_workflow_uses(path: Path, *, workflow_rel: str | None = None) -> list[UsesPin]:
     """Load workflow YAML and collect every ``uses:`` scalar (steps, jobs, etc.)."""
     rel = workflow_rel if workflow_rel is not None else path.name
     try:
-        data = _yaml_loader().load(path)
+        data = round_trip_yaml().load(path)
     except YAMLError as exc:
         raise WorkflowParseError(f"{rel}: {exc}") from exc
     except OSError as exc:

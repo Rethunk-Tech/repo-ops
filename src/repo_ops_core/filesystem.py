@@ -16,6 +16,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from ruamel.yaml import YAML
+
 from repo_ops_core.constants import EXCLUDE_PATH_FRAGMENTS
 from repo_ops_core.git import run_git
 
@@ -149,6 +151,20 @@ def guard_tree_writes(root: Path, applier: str, tree: Path | None = None) -> boo
         warn_skip(applier, f"link {rel} resolves outside the repo")
         return False
     return True
+
+
+def round_trip_yaml() -> YAML:
+    """Round-trip YAML that rewrites with the quoting, width and sequence indent of the source."""
+    yaml = YAML(typ="rt")
+    yaml.preserve_quotes = True
+    yaml.width = 4096
+    # Round-trip mode preserves most formatting on a no-op load+dump, but
+    # block-sequence indent is a dump-time setting, not inferred from the
+    # loaded document — without this, rewriting pnpm-workspace.yaml would
+    # reformat every block sequence to ruamel's default (offset=0) instead
+    # of leaving it untouched.
+    yaml.indent(mapping=2, sequence=4, offset=2)
+    return yaml
 
 
 def read_text_exact(path: Path, *, errors: str = "strict") -> str:
