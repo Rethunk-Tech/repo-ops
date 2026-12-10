@@ -172,3 +172,8 @@ def test_resolve_version_reports_commit_and_falls_back() -> None:
         assert cli._resolve_version() == "1.2.3"
     with patch.object(cli.importlib.metadata, "distribution", side_effect=PackageNotFoundError):
         assert cli._resolve_version() == "unknown"
+
+
+def test_positive_int_rejects_non_numeric() -> None:
+    with pytest.raises(argparse.ArgumentTypeError):
+        positive_int("abc")
