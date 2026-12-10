@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import importlib.metadata
 import json
 import os
@@ -12,15 +13,18 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
-from repo_ops._register import register_all
-from repo_ops_core.cli import build_upgrade_parser
-from repo_ops_core.owned import build_owned_parser, main_owned
 from repo_ops_core.process import GATE_MEMORY_DEFAULT
-from repo_ops_dependabot.dependabot import build_dependabot_parser
-from repo_ops_dependabot.dependabot import main as dependabot_main
-from repo_ops_gates.gates import build_gates_parser, main_gates
-from repo_ops_upgrade.run import build_report_parser, main_apply, main_plan, main_report
+
+
+def _lazy(module: str, attr: str, **fixed: object) -> Callable[..., Any]:
+    """Import *module* on first call so `--version` and `--help` skip the subcommand packages."""
+
+    def call(*args: object) -> Any:
+        return getattr(importlib.import_module(module), attr)(*args, **fixed)
+
+    return call
 
 
 @dataclass(frozen=True)
@@ -35,33 +39,33 @@ class _Subcommand:
 
 _SUBCOMMANDS: dict[str, _Subcommand] = {
     "plan": _Subcommand(
-        main_plan,
-        lambda: build_upgrade_parser(apply=False),
+        _lazy("repo_ops_upgrade.run", "main_plan"),
+        _lazy("repo_ops_core.cli", "build_upgrade_parser", apply=False),
         "Upgrade plan: deps + Actions + remediations (read-only)",
     ),
     "apply": _Subcommand(
-        main_apply,
-        lambda: build_upgrade_parser(apply=True),
+        _lazy("repo_ops_upgrade.run", "main_apply"),
+        _lazy("repo_ops_core.cli", "build_upgrade_parser", apply=True),
         "Update, verify and commit dependencies",
     ),
     "gates": _Subcommand(
-        main_gates,
-        build_gates_parser,
+        _lazy("repo_ops_gates.gates", "main_gates"),
+        _lazy("repo_ops_gates.gates", "build_gates_parser"),
         "Run every repo's own gate across the fleet; exits non-zero on any failure",
     ),
     "dependabot": _Subcommand(
-        dependabot_main,
-        build_dependabot_parser,
+        _lazy("repo_ops_dependabot.dependabot", "main"),
+        _lazy("repo_ops_dependabot.dependabot", "build_dependabot_parser"),
         "List superseded Dependabot PRs; --close closes them",
     ),
     "owned": _Subcommand(
-        main_owned,
-        build_owned_parser,
+        _lazy("repo_ops_core.owned", "main_owned"),
+        _lazy("repo_ops_core.owned", "build_owned_parser"),
         "Say which checkouts a sweep touches or skips (excluded, not our org, fork)",
     ),
     "report": _Subcommand(
-        main_report,
-        build_report_parser,
+        _lazy("repo_ops_upgrade.run", "main_report"),
+        _lazy("repo_ops_upgrade.run", "build_report_parser"),
         "Print failed, skipped and held packages from a run (read-only)",
     ),
 }
@@ -192,6 +196,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command in _REGISTER_COMMANDS:
+        from repo_ops._register import register_all
+
         register_all()
 
     handler = _SUBCOMMANDS[args.command].handler
