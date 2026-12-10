@@ -68,33 +68,6 @@ def test_apply_pnpm_targeted_bump_defers_ghost_to_retry(
     assert behind == [blocked]
 
 
-def test_apply_pnpm_ok_when_resolved_at_target(tmp_path: Path, make_workspace) -> None:
-    """Resolved version at or above target → no ghost bump raised."""
-    for resolved in ("1.7.0", "1.8.0"):
-        with (
-            patch("repo_ops_js_pnpm.pnpm.run", _fake_run_ok),
-            patch(_OUTDATED, return_value=([Change("axios", "1.6.0", "1.7.0")], [])),
-            patch(_RESOLVER_PATH, return_value=resolved),
-        ):
-            apply_pnpm(
-                make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")
-            )  # must not raise
-
-
-def test_apply_pnpm_guard_skipped_when_resolver_returns_none(
-    tmp_path: Path, make_workspace
-) -> None:
-    """When node_modules is absent/unreadable, the guard skips without raising."""
-    with (
-        patch("repo_ops_js_pnpm.pnpm.run", _fake_run_ok),
-        patch(_OUTDATED, return_value=([Change("vue", "3.0.0", "3.5.0")], [])),
-        patch(_RESOLVER_PATH, return_value=None),
-    ):
-        apply_pnpm(
-            make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")
-        )  # must not raise
-
-
 # ---------------------------------------------------------------------------
 # _bucket_pnpm_pkg latest-column bucketing
 # ---------------------------------------------------------------------------

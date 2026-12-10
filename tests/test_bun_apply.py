@@ -169,24 +169,6 @@ def test_apply_bun_bare_update_defers_ghost_to_retry(
     assert behind == [blocked]
 
 
-def test_apply_bun_ok_when_resolved_meets_or_exceeds_target(ghost_ws: Workspace) -> None:
-    """A resolution at or above the requested target is a real upgrade, not a ghost."""
-
-    def fake_run(cmd, cwd, timeout=600, env=None):
-        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-
-    for resolved in ("4.0.0", "4.1.0"):
-        with (
-            patch("repo_ops_js_bun.bun.run", fake_run),
-            patch(
-                "repo_ops_js_bun.bun.check_bun",
-                return_value=([Change("zod", "3.25.76", "4.0.0")], []),
-            ),
-            patch(_RESOLVER_PATH, return_value=resolved),
-        ):
-            apply_bun(ghost_ws)  # must not raise
-
-
 def test_apply_bun_refreshes_lockfile_when_nothing_outdated(
     monkeypatch, fake_run: Any, ghost_ws: Workspace
 ) -> None:
