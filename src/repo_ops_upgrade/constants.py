@@ -9,7 +9,6 @@ from repo_ops_core.constants import SKIP_DIRS
 __all__ = [
     "BIOME_PKG",
     "CODEGEN_TRIGGERS",
-    "GO_UPGRADE_RE",
     "PLAYWRIGHT_PKG",
     "YARN_ISOLATED_COPY_SKIP",
     "YARN_ISOLATED_YARN_SKIP",
@@ -24,8 +23,6 @@ YARN_ISOLATED_YARN_SKIP = {
     "install-state.gz",
     "build-state.yml",
 }
-
-GO_UPGRADE_RE = re.compile(r"\[([^\]]+)\]")
 
 CODEGEN_TRIGGERS = (
     "@grpc/",
