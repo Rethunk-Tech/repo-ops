@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from repo_ops_core.process import GATE_MEMORY_DEFAULT
+from repo_ops_core.process import GATE_MEMORY_DEFAULT, scope_prefix
 
 
 def _lazy(module: str, attr: str, **fixed: object) -> Callable[..., Any]:
@@ -134,17 +134,7 @@ def _scope_argv(argv: list[str]) -> list[str] | None:
     ):
         return None
     return [
-        "systemd-run",
-        "--user",
-        "--scope",
-        "-q",
-        "--collect",
-        f"--unit=repo-ops-{os.getpid()}",
-        "-p",
-        f"MemoryMax={GATE_MEMORY_DEFAULT}",
-        "-p",
-        "MemorySwapMax=0",
-        "--",
+        *scope_prefix(GATE_MEMORY_DEFAULT, extra=["--collect", f"--unit=repo-ops-{os.getpid()}"]),
         sys.executable,
         "-m",
         "repo_ops.cli",

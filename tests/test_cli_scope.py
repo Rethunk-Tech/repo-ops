@@ -21,7 +21,7 @@ def _argv(
 def test_apply_reruns_in_a_capped_scope() -> None:
     argv = _argv(["apply", "/some/repo"])
     assert argv is not None
-    assert argv[:4] == ["systemd-run", "--user", "--scope", "-q"]
+    assert argv[:4] == ["systemd-run", "--user", "--scope", "--quiet"]
     assert "MemoryMax=24G" in argv
     assert argv[-4:] == ["-m", "repo_ops.cli", "apply", "/some/repo"]
 
