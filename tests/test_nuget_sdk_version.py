@@ -189,6 +189,19 @@ def test_sdk_versions_keep_the_channels_that_load(monkeypatch: pytest.MonkeyPatc
     assert nuget.sdk_versions() == ("9.0.300", "9.0.124")
 
 
+def test_sdk_versions_fetch_only_the_requested_channel(monkeypatch: pytest.MonkeyPatch) -> None:
+    documents = {nuget._SDK_INDEX: INDEX, **RELEASES}
+    fetched: list[str] = []
+
+    def spy(url: str) -> object:
+        fetched.append(url)
+        return documents[url]
+
+    monkeypatch.setattr(nuget, "_get_json", spy)
+    assert nuget.sdk_versions("9.0") == ("9.0.300", "9.0.124")
+    assert fetched == [nuget._SDK_INDEX, "https://dotnet.test/9.0/releases.json"]
+
+
 @pytest.mark.parametrize(
     ("returncode", "stdout", "expected"),
     [

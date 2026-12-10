@@ -132,8 +132,8 @@ def sdk_pin(global_json: Path) -> tuple[str, str | None] | None:
 
 
 @cache
-def sdk_versions() -> tuple[str, ...]:
-    """Every SDK version the Microsoft releases index lists, across its channels."""
+def sdk_versions(channel: str | None = None) -> tuple[str, ...]:
+    """SDK versions the Microsoft releases index lists, for one ``major.minor`` channel or all."""
     try:
         index = _get_json(_SDK_INDEX)
     except (OSError, ValueError):
@@ -141,8 +141,10 @@ def sdk_versions() -> tuple[str, ...]:
         return ()
     channels = index.get("releases-index") if isinstance(index, dict) else None
     found: list[str] = []
-    for channel in channels if isinstance(channels, list) else []:
-        url = channel.get("releases.json") if isinstance(channel, dict) else None
+    for entry in channels if isinstance(channels, list) else []:
+        if not isinstance(entry, dict) or channel not in (None, entry.get("channel-version")):
+            continue
+        url = entry.get("releases.json")
         if not isinstance(url, str):
             continue
         try:
@@ -171,7 +173,7 @@ def _sdk_band(version: str) -> tuple[int, int, int]:
 def _sdk_target(current: str) -> str | None:
     """Newest SDK in *current*'s feature band and major, or None when already newest."""
     band = _sdk_band(current)
-    candidates = [v for v in sdk_versions() if _sdk_band(v) == band]
+    candidates = [v for v in sdk_versions(f"{band[0]}.{band[1]}") if _sdk_band(v) == band]
     best = max(candidates, key=nuget_version_key, default=None)
     if best is None or nuget_version_key(best) <= nuget_version_key(current):
         return None
@@ -454,8 +456,8 @@ def _latest(ws: Workspace, package: str, current: str) -> str | None:
     return max(versions, key=nuget_version_key, default=None)
 
 
-def _candidates(ws: Workspace) -> tuple[list[Change], list[Change]]:
-    """(bumps a hold allows, bumps a hold blocks) for every outdated pin."""
+def _plan(ws: Workspace) -> tuple[list[Change], list[Change], list[tuple[Path, str, str]]]:
+    """(bumps a hold allows, bumps a hold blocks, global.json SDK rewrites) for every outdated pin."""
     allowed: list[Change] = []
     held: list[Change] = []
     for package, current in _pins(ws.path):
@@ -477,8 +479,8 @@ def _candidates(ws: Workspace) -> tuple[list[Change], list[Change]]:
         if best is not None and nuget_version_key(best) > nuget_version_key(current):
             allowed.append(Change(package, current, best))
         held.append(change)
-    sdk_allowed, sdk_held, _rewrites = _sdk_candidates(ws)
-    return allowed + sdk_allowed, held + sdk_held
+    sdk_allowed, sdk_held, rewrites = _sdk_candidates(ws)
+    return allowed + sdk_allowed, held + sdk_held, rewrites
 
 
 def _rewrite(path: Path, package: str, old: str, new: str, root: Path) -> bool:
@@ -528,24 +530,24 @@ def _restore(ws: Workspace) -> str | None:
 
 
 def check_nuget(ws: Workspace) -> tuple[list[Change], list[Change]]:
-    return _candidates(ws)
+    allowed, held, _ = _plan(ws)
+    return allowed, held
 
 
 def apply_nuget(ws: Workspace) -> list[Change]:
     """Bump each pin and restore; return the bumps that did not land plus the held ones."""
-    allowed, held = _candidates(ws)
+    allowed, held, sdk_rewrites = _plan(ws)
     if not guard_tool_writes(ws.git_repo, "nuget", *find_nuget_files(ws.path)):
         return [*allowed, *held]
     remaining = list(held)
-    _sdk_allowed, _sdk_held, sdk_rewrites = _sdk_candidates(ws)
     for path, old, new in sdk_rewrites:
         # No restore: the SDK is chosen by the installer that reads global.json,
         # not by the package restore this workspace validates.
         _rewrite_sdk(path, old, new, ws.git_repo)
+    files = find_nuget_files(ws.path)
     for change in allowed:
         if change.name == SDK_NAME:
             continue
-        files = find_nuget_files(ws.path)
         snapshots = {path: snapshot_file(path, ws.git_repo) for path in files}
         touched = [
             path
