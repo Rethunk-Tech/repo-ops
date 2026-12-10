@@ -13,11 +13,7 @@ from repo_ops_core.filesystem import should_exclude
 from repo_ops_core.git import git_common_dir
 
 
-def discover_repos(
-    roots: list[str],
-    *,
-    timeout: float | None = None,
-) -> dict[str, str]:
+def discover_repos(roots: list[str]) -> dict[str, str]:
     """Map git-common-dir -> representative working tree path.
 
     ``find`` does not follow symlinks (safer for large monorepo trees).
@@ -26,12 +22,9 @@ def discover_repos(
     Prunes directories in SKIP_DIRS except ``.git`` (we must match repo roots).
     After printing a ``.git`` directory, prune so ``find`` does not descend into it.
 
-    The ``find`` subprocess timeout defaults to ``FIND_TIMEOUT``; pass ``timeout`` to override.
-
     Missing or non-directory roots emit a WARN on stderr and are skipped
     (same spirit as CLI ``resolve_scan_roots``, which rejects them hard).
     """
-    _timeout: float = timeout if timeout is not None else FIND_TIMEOUT
     candidates: list[str] = []
     # .git is in SKIP_DIRS for os.walk-style tools but must not be pruned here:
     # pruning .git prevents ever matching ``-name .git`` on the repo metadata dir.
@@ -83,7 +76,7 @@ def discover_repos(
                 cmd,
                 capture_output=True,
                 text=True,
-                timeout=_timeout,
+                timeout=FIND_TIMEOUT,
             )
         except subprocess.TimeoutExpired:
             print(f"WARN: find timed out under {root_path}", file=sys.stderr)
