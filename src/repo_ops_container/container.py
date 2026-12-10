@@ -839,7 +839,8 @@ def _fetch_tags(image: str) -> list[str] | None:
                 tags.extend(str(t) for t in page)
                 m = _LINK_NEXT_RE.search(resp.headers.get("Link") or "")
                 url = urllib.parse.urljoin(url, m.group(1)) if m else None
-        return tags
+        # Still paging after the cap: an incomplete list would make a stale tag look latest.
+        return tags if url is None else None
     except Exception:
         # Bare catch-all is intentional (matches this function's "returns None
         # on any error" contract): URLError/OSError/JSONDecodeError are all

@@ -135,6 +135,31 @@ def test_apply_container_raises_when_no_tag_satisfies_ceiling(tmp_path, make_wor
         container.apply_container(ws)
 
 
+@pytest.mark.parametrize(
+    ("ref", "tags", "digest", "message"),
+    [
+        ("1.5.0", None, None, "tag fetch failed"),
+        (f"1.5.0@sha256:{'a' * 64}", ["1.4.0", "1.5.0"], None, "digest query failed"),
+    ],
+)
+def test_apply_container_raises_on_registry_failure_leaving_file_untouched(
+    tmp_path, make_workspace, ref, tags, digest, message
+) -> None:
+    dockerfile = _dockerfile(tmp_path, ref=ref)
+    before = dockerfile.read_bytes()
+    ws = make_workspace(tmp_path, ecosystem="container", manager="container", label="repo")
+    _write_global_hold(tmp_path)
+
+    with (
+        patch.object(container, "_fetch_tags", return_value=tags),
+        patch.object(container, "_fetch_manifest_digest", return_value=digest),
+        pytest.raises(RuntimeError, match=message),
+    ):
+        container.apply_container(ws)
+
+    assert dockerfile.read_bytes() == before
+
+
 def test_apply_container_ignores_expired_hold_without_rewriting_config(
     tmp_path,
     make_workspace,

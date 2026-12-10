@@ -1005,3 +1005,19 @@ def test_resolve_manifest_digest_falls_back_to_get(head: str) -> None:
     ):
         assert _resolve_manifest_digest("reg.io/a/b", "1") == ("sha256:got", None)
     assert calls == ["HEAD", "GET"]
+
+
+def test_fetch_tags_returns_none_when_pages_never_end() -> None:
+    from repo_ops_container.container import _fetch_tags
+
+    resp = MagicMock()
+    resp.__enter__.return_value = resp
+    resp.read.return_value = b'{"tags": ["1"]}'
+    resp.headers = {"Link": '</v2/a/b/tags/list?last=1>; rel="next"'}
+
+    with (
+        patch("repo_ops_container.container.open_url", return_value=resp),
+        patch("repo_ops_container.container._fetch_token_for_registry", return_value=None),
+        patch("repo_ops_container.container._resolve_auth_for_host", return_value=None),
+    ):
+        assert _fetch_tags("reg.io/a/b") is None
