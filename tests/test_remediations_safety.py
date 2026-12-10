@@ -77,7 +77,7 @@ _FMT_CASES = [
         unchanged_name="other.go",
         unchanged_content="package main\nfunc other() {}\n",
         change_pkg="golang.org/x/net",
-        apply_fn=go_rem.apply_gofmt,
+        apply_fn=go_rem.REMEDIATIONS[0].apply,
         run_patch_target="repo_ops_upgrade_remediations_go.remediations.run",
         no_op_detail="no changed .go source files",
         tool_argv0="gofmt",
@@ -94,7 +94,7 @@ _FMT_CASES = [
         unchanged_name="src/lib.rs",
         unchanged_content="pub fn helper() {}\n",
         change_pkg="serde",
-        apply_fn=rust_rem.apply_cargo_fix,
+        apply_fn=rust_rem.REMEDIATIONS[0].apply,
         run_patch_target="repo_ops_upgrade_remediations_rust.remediations.run",
         no_op_detail="no changed .rs source files",
         tool_argv0="cargo",
@@ -190,9 +190,6 @@ class _MissingToolCase:
     manager: str
     manifest_name: str
     manifest_content: str
-    detect_fn: str
-    report_fn: str
-    apply_fn: str
     hook_name: str
     change_pkg: str
 
@@ -204,9 +201,6 @@ _MISSING_TOOL_CASES = [
         "go",
         "go.mod",
         "module example.com/m\n",
-        "detect_gofmt",
-        "report_gofmt",
-        "apply_gofmt",
         "gofmt",
         "pkg",
     ),
@@ -216,9 +210,6 @@ _MISSING_TOOL_CASES = [
         "cargo",
         "Cargo.toml",
         "[package]\nname = 'foo'\n",
-        "detect_cargo_fix",
-        "report_cargo_fix",
-        "apply_cargo_fix",
         "cargo_fix",
         "serde",
     ),
@@ -228,9 +219,6 @@ _MISSING_TOOL_CASES = [
         "uv",
         "ruff.toml",
         "line-length = 88\n",
-        "detect_ruff",
-        "report_ruff",
-        "apply_ruff",
         "ruff_fix",
         "httpx",
     ),
@@ -255,7 +243,7 @@ class TestToolMissingYieldsSkip:
 
         with patch(f"{case.rem.__name__}.shutil") as mock_sh:
             mock_sh.which.return_value = None
-            detected = getattr(case.rem, case.detect_fn)(ws, ctx)
+            detected = case.rem.REMEDIATIONS[0].detect(ws, ctx)
 
         assert detected is False
 
@@ -275,9 +263,9 @@ class TestToolMissingYieldsSkip:
 
         fake = case.rem.RemediationHook(
             case.hook_name,
-            getattr(case.rem, case.detect_fn),
-            getattr(case.rem, case.report_fn),
-            getattr(case.rem, case.apply_fn),
+            case.rem.REMEDIATIONS[0].detect,
+            case.rem.REMEDIATIONS[0].report,
+            case.rem.REMEDIATIONS[0].apply,
         )
         with (
             patch.object(case.rem, "REMEDIATIONS", [fake]),

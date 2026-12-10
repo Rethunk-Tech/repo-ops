@@ -60,7 +60,7 @@ def test_detect_gofmt(
     ws = make_workspace(tmp_path, ecosystem=ecosystem, manager="go", label="test")
     changes = [make_change("golang.org/x/net")] if has_change else []
     ctx: dict[str, Any] = {"changes": changes, "apply": apply}
-    assert go_rem.detect_gofmt(ws, ctx) is expected
+    assert go_rem.REMEDIATIONS[0].detect(ws, ctx) is expected
 
 
 # ── report_gofmt ─────────────────────────────────────────────────────────────
@@ -69,7 +69,7 @@ def test_detect_gofmt(
 def test_report_gofmt_returns_useful_message(tmp_path: Path, make_workspace) -> None:
     ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="test")
     ctx: dict[str, Any] = {"changes": [], "apply": False}
-    lines = go_rem.report_gofmt(ws, ctx)
+    lines = go_rem.REMEDIATIONS[0].report(ws, ctx)
     assert len(lines) == 1
     assert "gofmt" in lines[0]
     assert "REMEDIATE" in lines[0]
@@ -85,7 +85,7 @@ def test_apply_gofmt_success(tmp_path: Path, make_workspace, make_proc) -> None:
 
     with patch("repo_ops_upgrade_remediations_go.remediations.run") as mock_run:
         mock_run.return_value = ok_proc
-        ok, detail = go_rem.apply_gofmt(ws, ctx)
+        ok, detail = go_rem.REMEDIATIONS[0].apply(ws, ctx)
 
     assert ok is True
     assert "(ok)" in detail
@@ -100,7 +100,7 @@ def test_apply_gofmt_failure_captures_stderr(tmp_path: Path, make_workspace, mak
 
     with patch("repo_ops_upgrade_remediations_go.remediations.run") as mock_run:
         mock_run.return_value = fail_proc
-        ok, detail = go_rem.apply_gofmt(ws, ctx)
+        ok, detail = go_rem.REMEDIATIONS[0].apply(ws, ctx)
 
     assert ok is False
     assert "gofmt" in detail
@@ -117,9 +117,9 @@ def test_run_remediations_plan_mode(tmp_path: Path, make_workspace, make_change)
 
     fake = go_rem.RemediationHook(
         "gofmt",
-        go_rem.detect_gofmt,
-        go_rem.report_gofmt,
-        go_rem.apply_gofmt,
+        go_rem.REMEDIATIONS[0].detect,
+        go_rem.REMEDIATIONS[0].report,
+        go_rem.REMEDIATIONS[0].apply,
     )
     with patch.object(go_rem, "REMEDIATIONS", [fake]):
         run_hooks(go_rem.REMEDIATIONS, result, apply=False)
@@ -139,9 +139,9 @@ def test_run_remediations_apply_mode(
     ok_proc = make_proc(0)
     fake = go_rem.RemediationHook(
         "gofmt",
-        go_rem.detect_gofmt,
-        go_rem.report_gofmt,
-        go_rem.apply_gofmt,
+        go_rem.REMEDIATIONS[0].detect,
+        go_rem.REMEDIATIONS[0].report,
+        go_rem.REMEDIATIONS[0].apply,
     )
     with (
         patch.object(go_rem, "REMEDIATIONS", [fake]),

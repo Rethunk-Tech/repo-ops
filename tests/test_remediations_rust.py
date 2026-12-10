@@ -60,7 +60,7 @@ def test_detect_cargo_fix(
     ws = make_workspace(tmp_path, ecosystem=ecosystem, manager="cargo", label="test")
     changes = [make_change("serde")] if has_change else []
     ctx: dict[str, Any] = {"changes": changes, "apply": apply}
-    assert rust_rem.detect_cargo_fix(ws, ctx) is expected
+    assert rust_rem.REMEDIATIONS[0].detect(ws, ctx) is expected
 
 
 # ── report_cargo_fix ─────────────────────────────────────────────────────────
@@ -69,7 +69,7 @@ def test_detect_cargo_fix(
 def test_report_cargo_fix_returns_useful_message(tmp_path: Path, make_workspace) -> None:
     ws = make_workspace(tmp_path, ecosystem="rust", manager="cargo", label="test")
     ctx: dict[str, Any] = {"changes": [], "apply": False}
-    lines = rust_rem.report_cargo_fix(ws, ctx)
+    lines = rust_rem.REMEDIATIONS[0].report(ws, ctx)
     assert len(lines) == 1
     assert "cargo_fix" in lines[0]
     assert "REMEDIATE" in lines[0]
@@ -85,7 +85,7 @@ def test_apply_cargo_fix_success(tmp_path: Path, make_workspace, make_proc) -> N
 
     with patch("repo_ops_upgrade_remediations_rust.remediations.run") as mock_run:
         mock_run.return_value = ok_proc
-        ok, detail = rust_rem.apply_cargo_fix(ws, ctx)
+        ok, detail = rust_rem.REMEDIATIONS[0].apply(ws, ctx)
 
     assert ok is True
     assert "(ok)" in detail
@@ -100,7 +100,7 @@ def test_apply_cargo_fix_failure_captures_stderr(tmp_path: Path, make_workspace,
 
     with patch("repo_ops_upgrade_remediations_rust.remediations.run") as mock_run:
         mock_run.return_value = fail_proc
-        ok, detail = rust_rem.apply_cargo_fix(ws, ctx)
+        ok, detail = rust_rem.REMEDIATIONS[0].apply(ws, ctx)
 
     assert ok is False
     assert "cargo fmt" in detail
@@ -116,7 +116,7 @@ def test_apply_cargo_fix_uses_stdout_when_stderr_empty(
 
     with patch("repo_ops_upgrade_remediations_rust.remediations.run") as mock_run:
         mock_run.return_value = fail_proc
-        ok, detail = rust_rem.apply_cargo_fix(ws, ctx)
+        ok, detail = rust_rem.REMEDIATIONS[0].apply(ws, ctx)
 
     assert ok is False
     assert "some stdout error" in detail
@@ -132,9 +132,9 @@ def test_run_remediations_plan_mode(tmp_path: Path, make_workspace, make_change)
 
     fake = rust_rem.RemediationHook(
         "cargo_fix",
-        rust_rem.detect_cargo_fix,
-        rust_rem.report_cargo_fix,
-        rust_rem.apply_cargo_fix,
+        rust_rem.REMEDIATIONS[0].detect,
+        rust_rem.REMEDIATIONS[0].report,
+        rust_rem.REMEDIATIONS[0].apply,
     )
     with patch.object(rust_rem, "REMEDIATIONS", [fake]):
         run_hooks(rust_rem.REMEDIATIONS, result, apply=False)
@@ -154,9 +154,9 @@ def test_run_remediations_apply_mode(
     ok_proc = make_proc(0)
     fake = rust_rem.RemediationHook(
         "cargo_fix",
-        rust_rem.detect_cargo_fix,
-        rust_rem.report_cargo_fix,
-        rust_rem.apply_cargo_fix,
+        rust_rem.REMEDIATIONS[0].detect,
+        rust_rem.REMEDIATIONS[0].report,
+        rust_rem.REMEDIATIONS[0].apply,
     )
     with (
         patch.object(rust_rem, "REMEDIATIONS", [fake]),

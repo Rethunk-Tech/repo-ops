@@ -65,9 +65,6 @@ _cargo_fix_hook = make_fmt_hook(
     plan_message="REMEDIATE cargo_fix: would run cargo fmt (normalize Rust formatting)",
     success_label="cargo fmt (ok)",
 )
-detect_cargo_fix = _cargo_fix_hook.detect
-report_cargo_fix = _cargo_fix_hook.report
-apply_cargo_fix = _cargo_fix_hook.apply
 
 
 # ── registry ─────────────────────────────────────────────────────────────────

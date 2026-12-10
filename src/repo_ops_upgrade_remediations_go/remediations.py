@@ -62,9 +62,6 @@ _gofmt_hook = make_fmt_hook(
     detailed_report=True,
     no_changes_plan_detail=("REMEDIATE gofmt: no changed .go source files (would skip formatting)"),
 )
-detect_gofmt = _gofmt_hook.detect
-report_gofmt = _gofmt_hook.report
-apply_gofmt = _gofmt_hook.apply
 
 
 # ── registry ─────────────────────────────────────────────────────────────────
