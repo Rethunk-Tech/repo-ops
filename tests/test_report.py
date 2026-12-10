@@ -490,3 +490,9 @@ def test_report_names_the_run_and_says_when_nothing_is_wrong(
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].startswith(run_id)
     assert lines[-1] == f"{run_id}: nothing failed, skipped or held"
+
+
+def test_report_without_runs_dir_exits_1(tmp_path: Path, monkeypatch, capsys) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    assert main_report([]) == 1
+    assert "no runs directory" in capsys.readouterr().err
