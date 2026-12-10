@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- pip-tools verify runs the project's declared gates once `requirements.txt` is in sync, instead of passing on the drift check alone.
 - The sandbox's memory scope, cap and gate state directory come from `gate --json limits`: nested-project and user-config caps apply, an enclosing lower cap is inherited instead of escaped by a sibling scope, and a custom `GATE_STATE_DIR` is bound writable.
 - Delegate signed, path-scoped upgrade and submodule commits to `rgit commit`.
 - A report-only or canary-held Actions row no longer puts its workflow into the commit scope, so an operator-dirty workflow cannot drop the dependency commit.

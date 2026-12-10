@@ -49,12 +49,15 @@ def test_pip_tools_verify_passes_when_in_sync(tmp_path: Path, make_workspace, ma
             "repo_ops_upgrade.verify.run",
             return_value=make_proc(0, compiled),
         ),
+        patch("repo_ops_upgrade.verify._gate_verify", return_value="gate: tests failed") as gate,
     ):
         result = verify_workspace(
             make_workspace(tmp_path, ecosystem="python", manager="pip-tools", label="demo"),
         )
 
-    assert result is None, f"expected None (in sync), got: {result!r}"
+    # In sync hands over to gate: its verdict, not a silent pass, is the result.
+    assert result == "gate: tests failed"
+    gate.assert_called_once()
 
 
 def test_pip_tools_verify_treats_dot_and_dash_names_as_one_package(
@@ -67,6 +70,7 @@ def test_pip_tools_verify_treats_dot_and_dash_names_as_one_package(
     with (
         patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/uv"),
         patch("repo_ops_upgrade.verify.run", return_value=make_proc(0, "zope-interface==7.2\n")),
+        patch("repo_ops_upgrade.verify._gate_verify", return_value=None),
     ):
         result = verify_workspace(
             make_workspace(tmp_path, ecosystem="python", manager="pip-tools", label="demo"),

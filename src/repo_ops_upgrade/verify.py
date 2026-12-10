@@ -531,9 +531,8 @@ def _verify_pip_tools(ws: Workspace, *, timeout: int, source: str = "default") -
         return "requirements.txt missing after apply"
     current = parse_requirements_lines(req_txt.read_text(encoding="utf-8", errors="replace"))
     proposed = parse_requirements_lines(compiled)
-    if not proposed:
-        return None
     drift = {pkg for pkg in set(current) | set(proposed) if current.get(pkg) != proposed.get(pkg)}
-    if drift:
+    if proposed and drift:
         return f"requirements.txt is out of sync: {', '.join(sorted(drift))}"
-    return None
+    # In sync is not verified: the project's own declared gates still run.
+    return _gate_verify(ws, timeout=timeout, source=source)
