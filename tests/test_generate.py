@@ -108,3 +108,9 @@ def test_generate_runs_without_secret_env(tmp_path: Path, monkeypatch, init_git_
     (tmp_path / ".repo-ops.toml").write_text(f"[generate]\nrun = {cmd}\n")
     detail, _changed = run_generate(tmp_path)
     assert detail is None
+
+
+def test_a_comment_only_generate_run_is_a_no_op(tmp_path: Path, init_git_repo) -> None:
+    init_git_repo(tmp_path, commit=True, filename="package.json", content="{}\n")
+    (tmp_path / ".repo-ops.toml").write_text('[generate]\nrun = "# noop"\n')
+    assert run_generate(tmp_path) == (None, set())

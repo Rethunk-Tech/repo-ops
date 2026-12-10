@@ -25,7 +25,9 @@ def run_generate(repo: Path) -> tuple[str | None, set[str]]:
     raw = table.get("run") if isinstance(table, dict) else None
     if not isinstance(raw, str) or not raw.strip():
         return None, set()
-    argv = shlex.split(raw)
+    argv = shlex.split(raw, comments=True)
+    if not argv:  # only a shell comment
+        return None, set()
     before = capture_worktree_state(repo)
     try:
         # Same budget as verify: a generate failure is a verify failure.
