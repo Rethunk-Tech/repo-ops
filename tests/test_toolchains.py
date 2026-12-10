@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -222,7 +223,8 @@ def test_invalid_feed_json_leaves_pins(tmp_path: Path, monkeypatch: pytest.Monke
 def test_local_go_version_reads_go_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.undo()
     go = tmp_path / "go"
-    monkeypatch.setenv("PATH", str(tmp_path))
+    # run() wraps the command in a sandbox launcher found on PATH, so keep the real PATH behind the fake go.
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
 
     def _version() -> str | None:
         toolchains._local_go_version.cache_clear()

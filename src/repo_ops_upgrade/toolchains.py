@@ -67,13 +67,7 @@ def _json_list(url: str) -> list[dict]:
 def _local_go_version() -> str | None:
     """Installed toolchain from ``go env GOVERSION``, or None if go is missing."""
     try:
-        proc = subprocess.run(
-            ["go", "env", "GOVERSION"],
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT_CHECK,
-            check=False,
-        )
+        proc = run(["go", "env", "GOVERSION"], Path.cwd(), timeout=TIMEOUT_CHECK)
     except (OSError, subprocess.TimeoutExpired):
         return None
     if proc.returncode != 0:

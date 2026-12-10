@@ -539,14 +539,9 @@ def _actionlint_config_bytes(repo: Path) -> bytes:
 def _get_actionlint_version() -> str:
     """Return the ``actionlint --version`` string, cached in-process."""
     try:
-        proc = subprocess.run(
-            ["actionlint", "--version"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
+        proc = run(["actionlint", "--version"], Path.cwd(), timeout=10)
         return (proc.stdout.strip() or proc.stderr.strip() or "unknown").splitlines()[0]
-    except Exception:
+    except (OSError, subprocess.TimeoutExpired, IndexError):
         return "unknown"
 
 
