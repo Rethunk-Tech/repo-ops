@@ -91,6 +91,11 @@ def test_merge_action_only_bundles(tmp_path: Path) -> None:
     assert tmp_path.resolve() in bundles
     assert bundles[tmp_path.resolve()].workspaces == []
 
+    # A supplied repo map is used as-is: no second discovery.
+    with patch("repo_ops_upgrade.discovery.discover_repos", side_effect=AssertionError):
+        again = merge_action_only_bundles({}, [str(tmp_path)], {"k": str(tmp_path)})
+    assert tmp_path.resolve() in again
+
 
 def test_scan_actions_empty_repo(tmp_path: Path) -> None:
     from repo_ops_upgrade.actions import scan_actions

@@ -186,6 +186,8 @@ class DiscoveryDiagnostics:
     warnings: list[dict[str, str]] = field(default_factory=list)
     skipped: list[dict[str, str]] = field(default_factory=list)
     _seen_skips: set[tuple[str, str]] = field(default_factory=set)
+    # git repos found while walking, so the action-only merge need not rediscover them
+    repos: dict[str, str] = field(default_factory=dict)
 
     def skip(self, path: Path, ecosystem: str, reason: str) -> None:
         """Record a manifest that was found but is not actionable.
@@ -501,6 +503,7 @@ def discover_workspaces_in_root(
     # and lets per-repo workspace-member suppression run in tree order.
     dir_iter: list[tuple[Path, set[str]]] = []
     repos = discover_repos([str(root)])
+    diagnostics.repos.update(repos)
     for repo_s, prune in _unignored_repos(repos):
         dir_iter.extend(iter_scanned_dirs(Path(repo_s), prune=prune))
     if not dir_iter:
@@ -577,9 +580,15 @@ def group_by_repo(workspaces: list[Workspace], roots: list[str]) -> dict[Path, R
 def merge_action_only_bundles(
     bundles: dict[Path, RepoBundle],
     roots: list[str],
+    repos: dict[str, str] | None = None,
 ) -> dict[Path, RepoBundle]:
-    """Add git repos that have workflows but no dependency workspaces."""
-    for repo_s, _ in _unignored_repos(discover_repos(roots)):
+    """Add git repos that have workflows but no dependency workspaces.
+
+    *repos* is a ``discover_repos`` result to reuse; omitted, it is discovered.
+    """
+    if repos is None:
+        repos = discover_repos(roots)
+    for repo_s, _ in _unignored_repos(repos):
         git_repo = Path(repo_s).resolve()
         if git_repo in bundles:
             continue
