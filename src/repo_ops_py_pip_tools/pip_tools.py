@@ -46,26 +46,6 @@ _REQ_NAME_RE = re.compile(r"^([A-Za-z0-9_.-]+)")
 _HOLDS_FILE = ".repo-ops-holds.txt"
 
 
-def _requirements_in_names(req_in: Path) -> set[str]:
-    """Direct dependency names from requirements.in (name only, spec ignored).
-
-    ``parse_requirements_lines`` only matches exact ``==`` pins (the compiled
-    requirements.txt format) and returns nothing useful for a loose-spec
-    source file like requirements.in, so this is a dedicated name-only parser.
-    """
-    if not req_in.exists():
-        return set()
-    names: set[str] = set()
-    for line in req_in.read_text(encoding="utf-8", errors="replace").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or line.startswith("-"):
-            continue
-        m = _REQ_NAME_RE.match(line)
-        if m:
-            names.add(m.group(1))
-    return names
-
-
 def _requirements_in_constraints(req_in: Path) -> dict[str, str]:
     if not req_in.exists():
         return {}
@@ -124,7 +104,7 @@ def _hold_constraints_file(ws: Workspace, req_in: Path):
     symlink that the confined write follows.
     """
     lines: list[str] = []
-    for name in sorted(_requirements_in_names(req_in)):
+    for name in sorted(_requirements_in_constraints(req_in)):
         rule = resolve_package_hold(ws, name)
         if rule is not None:
             lines.append(f"{name}{hold_ceiling_spec(rule.max_version)}")
