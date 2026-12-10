@@ -31,6 +31,8 @@ def _workspace(tmp_path: Path, init_git_repo) -> Workspace:
 def test_apply_biome_runs_safe_check_write_never_unsafe(tmp_path: Path, make_proc) -> None:
     ws = Workspace(path=tmp_path, ecosystem="node", manager="npm", git_repo=tmp_path, label="d")
     (tmp_path / "biome.json").write_text("{}")
+    (tmp_path / "node_modules" / ".bin").mkdir(parents=True)
+    (tmp_path / "node_modules" / ".bin" / "biome").write_text("")
     calls: list[list[str]] = []
 
     def fake_run(cmd, *_a, **_k):

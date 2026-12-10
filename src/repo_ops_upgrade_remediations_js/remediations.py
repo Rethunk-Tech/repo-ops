@@ -156,17 +156,20 @@ def report_biome(ws: Workspace, ctx: dict[str, Any]) -> list[str]:
 
 
 def apply_biome(ws: Workspace, ctx: dict[str, Any]) -> ApplyResult:
-    prefix = pm_exec_prefix(ws.manager)
     ok = True
     last_err = ""
     leftover = False
     if not guard_tree_writes(ws.git_repo, "biome", ws.path):
         return True, "biome (skipped: a link resolves outside the repo)"
+    # `npx biome` would fetch the unrelated registry package "biome".
+    if not _biome_bin(ws).exists():
+        return True, "biome (skipped: no local node_modules/.bin/biome)"
+    prefix = [str(_biome_bin(ws))]
     for cfg in _find_biome_configs(ws.path):
         cfg_dir = cfg.parent
         scope = [] if cfg_dir == ws.path else [f"--config-path={cfg_dir}"]
         proc = run(
-            [*prefix, "biome", "migrate", "--write", *scope],
+            [*prefix, "migrate", "--write", *scope],
             ws.path,
             timeout=TIMEOUT_APPLY,
             scrub_auth=True,
@@ -178,7 +181,7 @@ def apply_biome(ws: Workspace, ctx: dict[str, Any]) -> ApplyResult:
         # Safe fixes only, never --unsafe. Exit 1 means diagnostics remain, which
         # verify judges; the edits are owned like any other this run wrote.
         check = run(
-            [*prefix, "biome", "check", "--write", *scope],
+            [*prefix, "check", "--write", *scope],
             ws.path,
             timeout=TIMEOUT_APPLY,
             scrub_auth=True,
@@ -212,9 +215,10 @@ _BROWSER_PROBE: dict[str, bool] = {}
 _BROWSER_PROBE_LOCK = threading.Lock()
 
 
-def _playwright_missing_browsers(ws: Workspace, version: str) -> bool:
+def _playwright_missing_browsers(ws: Workspace, version: str | None) -> bool:
+    """*version* is the installed one; without it the answer is not cached."""
     with _BROWSER_PROBE_LOCK:
-        if version in _BROWSER_PROBE:
+        if version is not None and version in _BROWSER_PROBE:
             return _BROWSER_PROBE[version]
     prefix = pm_exec_prefix(ws.manager)
     proc = run(
@@ -227,13 +231,12 @@ def _playwright_missing_browsers(ws: Workspace, version: str) -> bool:
     # there, and a "Download url:" beside it either way, so the paths are the
     # only thing that says what is actually on disk.
     locations = _INSTALL_LOCATION.findall(proc.stdout + proc.stderr)
-    missing = (
-        False
-        if proc.returncode != 0 or not locations
-        else any(not Path(loc).exists() for loc in locations)
-    )
-    with _BROWSER_PROBE_LOCK:
-        _BROWSER_PROBE[version] = missing
+    if proc.returncode != 0 or not locations:
+        return False
+    missing = any(not Path(loc).exists() for loc in locations)
+    if version is not None:
+        with _BROWSER_PROBE_LOCK:
+            _BROWSER_PROBE[version] = missing
     return missing
 
 
@@ -258,7 +261,9 @@ def detect_playwright(ws: Workspace, ctx: dict[str, Any]) -> bool:
     # plan/detect never triggers a PM subprocess just to probe browsers.
     if not ctx.get("apply", True):
         return False
-    return _playwright_missing_browsers(ws, str(deps[PLAYWRIGHT_PKG]))
+    return _playwright_missing_browsers(
+        ws, resolved_version_from_node_modules(ws.path, PLAYWRIGHT_PKG)
+    )
 
 
 def report_playwright(ws: Workspace, ctx: dict[str, Any]) -> list[str]:

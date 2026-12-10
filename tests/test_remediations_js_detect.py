@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from repo_ops_models import Change
 from repo_ops_upgrade_remediations_js import remediations
 
@@ -209,3 +211,19 @@ def test_detect_biome_reads_jsonc_config_with_comments(
     ws = make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")
     assert remediations.detect_biome(ws, {"changes": []}) is True
     assert "unreadable" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ('/* a\n b */ {"$schema": "x/schemas/1.9.4/y", /* c */ "k": "a//b\\\\ \\" c"}', "1.9.4"),
+        ('{"$schema": "x/schemas/1.9.4/y"} // tail', "1.9.4"),
+        ('{"$schema": "x/schemas/1.9.4/y"} /* open', "1.9.4"),
+        ('{"$schema": "x/schemas/1.9.4/y"', None),
+    ],
+    ids=["block-and-string-escapes", "line-comment-at-eof", "unterminated-block", "truncated"],
+)
+def test_schema_version_from_jsonc(tmp_path: Path, text: str, expected: str | None) -> None:
+    cfg = tmp_path / "biome.jsonc"
+    cfg.write_text(text, encoding="utf-8")
+    assert remediations._schema_version_from_config(cfg) == expected

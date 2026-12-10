@@ -172,9 +172,17 @@ def test_js_detect_requires_node_ecosystem(tmp_path: Path) -> None:
     assert remediations.detect_pm_pin(go_ws, ctx) is False
 
 
+def _local_biome(tmp_path: Path) -> Path:
+    bin_ = tmp_path / "node_modules" / ".bin" / "biome"
+    bin_.parent.mkdir(parents=True)
+    bin_.write_text("")
+    return bin_
+
+
 def test_apply_biome_success(tmp_path: Path, make_proc) -> None:
     (tmp_path / "package.json").write_text(json.dumps({}))
     (tmp_path / "biome.json").write_text("{}")
+    local = _local_biome(tmp_path)
     ws = _sample_workspace(tmp_path)
     with patch(
         "repo_ops_upgrade_remediations_js.remediations.run",
@@ -184,10 +192,59 @@ def test_apply_biome_success(tmp_path: Path, make_proc) -> None:
     assert ok is True
     assert "(ok)" in detail
     cmd = mock_run.call_args_list[0][0][0]
-    assert cmd[0] == "bunx"
-    assert "biome" in cmd and "migrate" in cmd and "--write" in cmd
+    assert cmd[0] == str(local)
+    assert "migrate" in cmd and "--write" in cmd
     check = mock_run.call_args_list[1][0][0]
     assert "check" in check and "--write" in check and "--unsafe" not in check
+
+
+def test_apply_biome_skips_without_local_bin(tmp_path: Path) -> None:
+    (tmp_path / "biome.json").write_text("{}")
+    with patch("repo_ops_upgrade_remediations_js.remediations.run") as mock_run:
+        ok, detail = remediations.apply_biome(_sample_workspace(tmp_path), {})
+    assert ok is True and "skipped" in detail
+    mock_run.assert_not_called()
+
+
+def test_apply_hooks_report_failure_on_nonzero(tmp_path: Path, make_proc) -> None:
+    (tmp_path / "package.json").write_text(
+        json.dumps({"scripts": {"generate:proto": "buf generate"}})
+    )
+    (tmp_path / "biome.json").write_text("{}")
+    _local_biome(tmp_path)
+    ws = _sample_workspace(tmp_path)
+    with patch(
+        "repo_ops_upgrade_remediations_js.remediations.run",
+        return_value=make_proc(1, stderr="boom"),
+    ):
+        for apply in (
+            remediations.apply_biome,
+            remediations.apply_playwright,
+            remediations.apply_codegen,
+        ):
+            ok, detail = apply(ws, {})
+            assert ok is False and "failed: boom" in detail
+
+
+def test_playwright_probe_cache_keyed_by_installed_version(tmp_path: Path, make_proc) -> None:
+    ws = _sample_workspace(tmp_path)
+    ok_out = f"Install location: {tmp_path / 'absent'}\n"
+    with (
+        patch.dict(remediations._BROWSER_PROBE, clear=True),
+        patch.object(remediations, "run", return_value=make_proc(0, stdout=ok_out)) as mock_run,
+    ):
+        assert remediations._playwright_missing_browsers(ws, "1.50.1") is True
+        assert remediations._playwright_missing_browsers(ws, "1.50.1") is True
+        assert mock_run.call_count == 1
+        assert remediations._playwright_missing_browsers(ws, "1.51.0") is True
+        assert mock_run.call_count == 2
+    with (
+        patch.dict(remediations._BROWSER_PROBE, clear=True),
+        patch.object(remediations, "run", return_value=make_proc(1)) as mock_run,
+    ):
+        assert remediations._playwright_missing_browsers(ws, "1.50.1") is False
+        assert remediations._playwright_missing_browsers(ws, "1.50.1") is False
+        assert mock_run.call_count == 2
 
 
 def test_apply_playwright_success(tmp_path: Path, make_proc) -> None:
