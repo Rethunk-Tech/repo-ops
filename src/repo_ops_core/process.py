@@ -128,7 +128,7 @@ def isolate_user_config(scratch: Path) -> None:
     atexit.register(shutil.rmtree, scratch, ignore_errors=True)
     env = {"CARGO_INSTALL_ROOT": str(scratch / "cargo")}
     home = Path.home()
-    xdg = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    xdg = xdg_base("XDG_CONFIG_HOME", ".config")
     sources = {
         "GIT_CONFIG_GLOBAL": (
             Path(os.environ.get("GIT_CONFIG_GLOBAL") or home / ".gitconfig"),

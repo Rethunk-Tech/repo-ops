@@ -384,6 +384,14 @@ def test_scrub_drops_credential_lines_and_keeps_neighbours(name: str, line: str,
     assert out == keep
 
 
+def test_global_config_path_ignores_relative_xdg(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", "rel")
+    assert config.global_config_path() == tmp_path / ".config" / "repo-ops" / "config.toml"
+
+
 def test_systemd_run_version_is_asked_once_per_process() -> None:
 
     with patch.object(process.subprocess, "run") as fake:

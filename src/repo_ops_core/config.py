@@ -15,10 +15,11 @@ Keys:
 
 from __future__ import annotations
 
-import os
 import tomllib
 from pathlib import Path
 from typing import Any
+
+from repo_ops_core.filesystem import xdg_base
 
 
 class ConfigError(ValueError):
@@ -77,9 +78,7 @@ def _read_strict(path: Path) -> dict[str, Any]:
 
 def global_config_path() -> Path:
     """``$XDG_CONFIG_HOME/repo-ops/config.toml``."""
-    xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
-    base = Path(xdg) if xdg else Path.home() / ".config"
-    return base / "repo-ops" / "config.toml"
+    return xdg_base("XDG_CONFIG_HOME", ".config") / "repo-ops" / "config.toml"
 
 
 def load_global_config() -> dict[str, Any]:
