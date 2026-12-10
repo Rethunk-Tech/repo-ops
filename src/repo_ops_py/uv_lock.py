@@ -5,10 +5,21 @@ from __future__ import annotations
 import re
 
 from repo_ops_core.constants import TIMEOUT_APPLY, TIMEOUT_CHECK
-from repo_ops_core.filesystem import guard_tool_writes, restore_file, snapshot_file
+from repo_ops_core.filesystem import (
+    guard_tool_writes,
+    guarded_write,
+    is_under_root,
+    restore_file,
+    snapshot_file,
+)
 from repo_ops_core.holds import promote_unheld, resolve_package_hold, target_within_hold
 from repo_ops_core.process import run
-from repo_ops_core.version_utils import pep440_precedence, semver_tuple
+from repo_ops_core.version_utils import (
+    hold_ceiling_spec,
+    pep440_precedence,
+    semver_tuple,
+    version_satisfies_ceiling,
+)
 from repo_ops_lockfiles.parsers import toml_lock_versions
 from repo_ops_models import Change, Workspace
 from repo_ops_py.direct_requirements import (
@@ -19,7 +30,6 @@ from repo_ops_py.direct_requirements import (
 )
 from repo_ops_py.holds import ceiling_target
 from repo_ops_py.holds import filter_held_changes as _filter_held_changes
-from repo_ops_py.version_ceiling import enforce_version_ceilings
 
 # ---------------------------------------------------------------------------
 # Package version-ceiling ("hold") rules
@@ -44,14 +54,36 @@ def _enforce_version_ceilings(ws: Workspace) -> None:
     move, so a package already past a brand-new ceiling never appears in
     ``check_uv_lock``'s changes.
     """
-    enforce_version_ceilings(
-        ws,
-        tool="uv",
-        manifest_name="pyproject.toml",
-        lock_versions=_uv_lock_versions,
-        clamp_command=lambda name, spec: ["uv", "lock", "--upgrade-package", spec],
-        run=run,
-    )
+    versions = _uv_lock_versions(ws)
+    if not versions:
+        return
+    manifest = ws.path / "pyproject.toml"
+    if not is_under_root(ws.git_repo, manifest):
+        # The clamp rewrites the manifest through uv, and the restore below
+        # writes it directly; neither is safe outside the repo.
+        return
+    for name, resolved in versions.items():
+        rule = resolve_package_hold(ws, name)
+        if rule is None or version_satisfies_ceiling(resolved, rule.max_version):
+            continue
+        spec = f"{name}{hold_ceiling_spec(rule.max_version)}"
+        original: bytes | None = manifest.read_bytes() if manifest.exists() else None
+        try:
+            proc = run(["uv", "lock", "--upgrade-package", spec], ws.path, timeout=TIMEOUT_APPLY)
+        finally:
+            if original is not None:
+                guarded_write(manifest, original, ws.git_repo, appender="uv")
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"hold: failed to clamp {name} back to <={rule.max_version} "
+                f"(uv): {proc.stderr.strip()}"
+            )
+        landed = _uv_lock_versions(ws).get(name)
+        if landed is None or not version_satisfies_ceiling(landed, rule.max_version):
+            raise RuntimeError(
+                f"hold: {name} still at {landed or resolved} after clamp "
+                f"attempt, expected <= {rule.max_version} (uv)"
+            )
 
 
 def _uv_latest_direct_changes(ws: Workspace) -> list[Change]:
