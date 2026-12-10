@@ -382,4 +382,6 @@ def _no_live_tag_prefetch(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def _no_live_fork_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     """A test never asks GitHub whether a fixture origin is a fork."""
-    monkeypatch.setattr("repo_ops_core.owned.gh_fork_lookup", lambda slugs: {})
+    monkeypatch.setattr(
+        "repo_ops_core.owned.gh_fork_lookup", lambda slugs: dict.fromkeys(slugs, False)
+    )

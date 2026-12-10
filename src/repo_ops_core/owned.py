@@ -80,7 +80,8 @@ def _fork_cache() -> Path:
 
 
 def gh_fork_lookup(slugs: set[str]) -> dict[str, bool]:
-    """Whether GitHub says each ``org/repo`` is a fork; a slug gh cannot answer for is absent.
+    """Whether GitHub says each ``org/repo`` is a fork; a slug gh cannot answer for is absent
+    (callers must then treat it as foreign).
 
     Whether a repo is a fork never changes, so every answer is kept on disk and
     one aliased query asks for the rest.
@@ -93,13 +94,18 @@ def gh_fork_lookup(slugs: set[str]) -> dict[str, bool]:
     known: dict[str, bool] = cached if isinstance(cached, dict) else {}
     todo = sorted(s for s in slugs if s not in known)
     if todo:
+        params = "".join(f"$o{i}: String!, $n{i}: String!, " for i in range(len(todo)))
         fields = " ".join(
-            f'r{i}: repository(owner: "{s.split("/")[0]}", name: "{s.split("/")[1]}") {{ isFork }}'
-            for i, s in enumerate(todo)
+            f"r{i}: repository(owner: $o{i}, name: $n{i}) {{ isFork }}" for i in range(len(todo))
         )
+        variables = [
+            arg
+            for i, slug in enumerate(todo)
+            for arg in ("-f", f"o{i}={slug.split('/')[0]}", "-f", f"n{i}={slug.split('/')[1]}")
+        ]
         try:
             proc = subprocess.run(
-                ["gh", "api", "graphql", "-f", f"query=query {{ {fields} }}"],
+                ["gh", "api", "graphql", "-f", f"query=query({params}) {{ {fields} }}", *variables],
                 capture_output=True,
                 text=True,
                 timeout=60,
@@ -146,7 +152,9 @@ def foreign_repos(
             undecided[repo] = slug
     forks = ask(set(undecided.values())) if undecided else {}
     for repo, slug in undecided.items():
-        if forks.get(slug):
+        if slug not in forks:
+            out[repo] = f"fork status unknown: {repo}"
+        elif forks[slug]:
             out[repo] = f"fork: {repo}"
     return out
 

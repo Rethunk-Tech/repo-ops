@@ -154,6 +154,14 @@ def test_github_fork_without_upstream_is_foreign(tmp_path: Path) -> None:
     assert asked == [{"rethunk-tech/wails", "rethunk-tech/ours"}]
 
 
+def test_github_repo_gh_cannot_answer_for_is_foreign(tmp_path: Path) -> None:
+    ours = _repo(tmp_path / "ours", "git@github.com:Rethunk-Tech/ours.git")
+
+    got = foreign_repos([ours], lambda slugs: {})
+
+    assert got[ours].startswith("fork status unknown")
+
+
 def test_owned_cli_json_reports_every_path(tmp_path: Path, monkeypatch, capsys) -> None:
     (tmp_path / "repo-ops").mkdir()
     (tmp_path / "repo-ops" / "config.toml").write_text(
