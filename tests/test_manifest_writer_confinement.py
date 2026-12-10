@@ -20,12 +20,18 @@ def _repo_workspace(tmp_path: Path, manager: str = "pnpm") -> Workspace:
     return Workspace(path=repo, git_repo=repo, ecosystem="node", manager=manager, label="repo")
 
 
+def _escape(ws: Workspace, tmp_path: Path, name: str, body: str) -> Path:
+    """Symlink ``ws.path/name`` to a fresh file outside the repo; return that file."""
+    outside = tmp_path / "outside" / name
+    outside.parent.mkdir()
+    outside.write_text(body, encoding="utf-8")
+    (ws.path / name).symlink_to(outside)
+    return outside
+
+
 def test_pnpm_catalog_rewrite_does_not_write_through_symlink(tmp_path: Path) -> None:
     ws = _repo_workspace(tmp_path)
-    outside = tmp_path / "outside" / "pnpm-workspace.yaml"
-    outside.parent.mkdir()
-    outside.write_text("catalog:\n  react: 18.2.0\n", encoding="utf-8")
-    (ws.path / "pnpm-workspace.yaml").symlink_to(outside)
+    outside = _escape(ws, tmp_path, "pnpm-workspace.yaml", "catalog:\n  react: 18.2.0\n")
 
     assert pnpm._rewrite_catalog_package(ws, "react", "18.3.0") is False
     assert outside.read_text(encoding="utf-8") == "catalog:\n  react: 18.2.0\n"
@@ -33,10 +39,7 @@ def test_pnpm_catalog_rewrite_does_not_write_through_symlink(tmp_path: Path) -> 
 
 def test_pm_pin_does_not_write_through_symlink(tmp_path: Path) -> None:
     ws = _repo_workspace(tmp_path, manager="npm")
-    outside = tmp_path / "outside" / "package.json"
-    outside.parent.mkdir()
-    outside.write_text(json.dumps({"packageManager": "npm@10.0.0"}), encoding="utf-8")
-    (ws.path / "package.json").symlink_to(outside)
+    outside = _escape(ws, tmp_path, "package.json", json.dumps({"packageManager": "npm@10.0.0"}))
 
     with patch.object(remediations, "_pm_target_version", return_value="10.9.0"):
         ok, detail = remediations.apply_pm_pin(ws, {})
@@ -49,10 +52,7 @@ def test_pm_pin_does_not_write_through_symlink(tmp_path: Path) -> None:
 def test_pip_tools_bump_does_not_write_through_symlink(tmp_path: Path) -> None:
     ws = _repo_workspace(tmp_path)
     ws = replace(ws, ecosystem="python", manager="pip-tools")
-    outside = tmp_path / "outside" / "requirements.in"
-    outside.parent.mkdir()
-    outside.write_text("flask>=2.0\n", encoding="utf-8")
-    (ws.path / "requirements.in").symlink_to(outside)
+    outside = _escape(ws, tmp_path, "requirements.in", "flask>=2.0\n")
 
     remaining = pip_tools._apply_pip_tools_targeted_bumps(ws, [Change("flask", "2.0", "3.0")])
 
@@ -82,11 +82,8 @@ def test_pip_tools_bump_skips_symlinked_output(tmp_path: Path) -> None:
     """A failed bump would unlink a requirements.txt pointing outside the repo."""
     ws = _repo_workspace(tmp_path)
     ws = replace(ws, ecosystem="python", manager="pip-tools")
-    outside = tmp_path / "outside" / "requirements.txt"
-    outside.parent.mkdir()
-    outside.write_text("flask==2.0\n", encoding="utf-8")
     (ws.path / "requirements.in").write_text("flask>=2.0\n", encoding="utf-8")
-    (ws.path / "requirements.txt").symlink_to(outside)
+    outside = _escape(ws, tmp_path, "requirements.txt", "flask==2.0\n")
 
     with (
         patch.object(pip_tools, "_compile_requirements") as compile_mock,
@@ -105,11 +102,8 @@ def test_apply_pip_tools_skips_symlinked_output(tmp_path: Path) -> None:
     """uv pip compile -o writes through the link, so the workspace is skipped."""
     ws = _repo_workspace(tmp_path)
     ws = replace(ws, ecosystem="python", manager="pip-tools")
-    outside = tmp_path / "outside" / "requirements.txt"
-    outside.parent.mkdir()
-    outside.write_text("flask==2.0\n", encoding="utf-8")
     (ws.path / "requirements.in").write_text("flask>=2.0\n", encoding="utf-8")
-    (ws.path / "requirements.txt").symlink_to(outside)
+    outside = _escape(ws, tmp_path, "requirements.txt", "flask==2.0\n")
 
     with patch.object(pip_tools, "_compile_requirements") as compile_mock:
         assert pip_tools.apply_pip_tools(ws) is None
