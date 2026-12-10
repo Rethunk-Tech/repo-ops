@@ -135,6 +135,8 @@ def test_missing_owned_orgs_is_a_config_error_and_nothing_is_owned(
     monkeypatch.chdir(tmp_path)
     assert main_plan([str(tmp_path)]) == 2
     assert "owned_orgs is not set" in capsys.readouterr().err
+    assert main_owned([str(tmp_path)]) == 2
+    assert "owned_orgs is not set" in capsys.readouterr().err
 
 
 def test_github_fork_without_upstream_is_foreign(tmp_path: Path) -> None:

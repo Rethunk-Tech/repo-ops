@@ -152,6 +152,17 @@ def test_main_gates_empty_root_exits_0(tmp_path: Path, monkeypatch: pytest.Monke
     assert main_gates(["--jobs", "1", str(empty)]) == 0
 
 
+def test_main_gates_without_owned_orgs_returns_2(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _install_gate(tmp_path, monkeypatch, {"listing": {"gates": []}})
+    (Path(os.environ["XDG_CONFIG_HOME"]) / "repo-ops" / "config.toml").write_text(
+        'exclude = ["x"]\n'
+    )
+    assert main_gates(["--jobs", "1", str(tmp_path)]) == 2
+    assert "owned_orgs is not set" in capsys.readouterr().err
+
+
 def test_report_helpers(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     args = build_gates_parser().parse_args(["--e2e", "--skip-fresh"])
     assert args.e2e is True
