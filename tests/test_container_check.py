@@ -12,7 +12,7 @@ from unittest.mock import patch
 import pytest
 
 from repo_ops_container.container import (
-    _is_semver_tag,
+    _is_pinnable_image_tag,
     _normalize_docker_image,
     _parse_compose_images,
     _parse_from_lines,
@@ -203,7 +203,7 @@ def test_parse_compose_images(text: str, expected: list[dict[str, Any]]) -> None
 
 
 # ---------------------------------------------------------------------------
-# _is_semver_tag
+# _is_pinnable_image_tag
 # ---------------------------------------------------------------------------
 
 
@@ -222,8 +222,8 @@ def test_parse_compose_images(text: str, expected: list[dict[str, Any]]) -> None
         ("main", False),
     ],
 )
-def test_is_semver_tag(tag: str, expected: bool) -> None:
-    assert _is_semver_tag(tag) is expected
+def test_is_pinnable_image_tag(tag: str, expected: bool) -> None:
+    assert _is_pinnable_image_tag(tag) is expected
 
 
 # ---------------------------------------------------------------------------

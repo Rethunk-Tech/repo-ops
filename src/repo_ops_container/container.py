@@ -933,7 +933,7 @@ def _extract_suffix(tag: str) -> str | None:
     return None
 
 
-def _is_semver_tag(tag: str) -> bool:
+def _is_pinnable_image_tag(tag: str) -> bool:
     return bool(_SEMVER_SUFFIX_RE.match(tag)) and tag not in _NON_SEMVER_TAGS
 
 
@@ -970,7 +970,7 @@ def _resolve_latest_tag(
     - Returns None if no suitable candidate is found or *current_tag* is
       non-semver (report-only caller).
     """
-    if not _is_semver_tag(current_tag):
+    if not _is_pinnable_image_tag(current_tag):
         return None
 
     suffix = _extract_suffix(current_tag)
@@ -986,7 +986,7 @@ def _resolve_latest_tag(
     # Build candidate list: same suffix and precision, semver-parseable
     candidates: list[tuple[tuple[int, ...], str]] = []
     for t in available_tags:
-        if not _is_semver_tag(t):
+        if not _is_pinnable_image_tag(t):
             continue
         t_suffix = _extract_suffix(t)
         if t_suffix != suffix or t.startswith("v") != current_tag.startswith("v"):
@@ -1086,7 +1086,7 @@ def _resolve_hold_tag_target(current_tag: str, tags: list[str], rule: HoldRule) 
     candidates: list[tuple[tuple[int, ...], str]] = []
     for tag in tags:
         if (
-            not _is_semver_tag(tag)
+            not _is_pinnable_image_tag(tag)
             or _extract_suffix(tag) != suffix
             or tag.startswith("v") != current_tag.startswith("v")
         ):
@@ -1124,7 +1124,7 @@ def _resolve_tag_target(ws: Workspace, image: str, tag: str) -> tuple[str | None
     when the tag is already current, and ``(None, reason)`` when the pin is
     not actionable and the caller should emit a report-only change.
     """
-    if not _is_semver_tag(tag):
+    if not _is_pinnable_image_tag(tag):
         return None, "non-semver tag; manual review required"
 
     available = _fetch_tags(image)
@@ -1208,7 +1208,7 @@ def check_container(ws: Workspace) -> list[Change]:
                 # to the old image, so both move together as one change.
                 # Rolling tags (v1, ubuntu-24-04) have no newer tag to move to;
                 # only their digest is refreshed below.
-                rolling = not _is_semver_tag(tag) and tag not in _NON_SEMVER_TAGS
+                rolling = not _is_pinnable_image_tag(tag) and tag not in _NON_SEMVER_TAGS
                 target_tag, reason = (
                     (None, None) if rolling else _resolve_tag_target(ws, image, tag)
                 )
