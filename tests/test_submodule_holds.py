@@ -158,3 +158,26 @@ def test_expired_hold_is_ignored_without_config_rewrite(
     assert len(bumps) == 1
     assert bumps[0].latest_tag == "v1.5.0"
     assert hold_config.read_bytes() == original_hold_config
+
+
+@pytest.mark.parametrize(
+    ("refs", "reason"),
+    [
+        (None, "tag fetch failed while resolving SHA pin"),
+        ([("a" * 40, "v1.5.0"), ("b" * 40, "v1.6.0")], "no available tag satisfies ceiling"),
+    ],
+)
+def test_apply_raises_when_a_held_sha_pin_cannot_be_clamped(
+    tmp_path: Path, make_proc, refs, reason: str
+) -> None:
+    link = _make_link(tmp_path)
+    _write_global_hold(tmp_path)
+
+    with (
+        patch.object(submodules, "_current_submodule_tag", return_value=None),
+        patch.object(submodules, "_current_submodule_sha", return_value="a" * 40),
+        patch.object(submodules, "_fetch_remote_tag_refs", return_value=refs),
+        patch.object(submodules, "run_git", return_value=make_proc()),
+        pytest.raises(RuntimeError, match=reason),
+    ):
+        apply_submodule_tag_advances([link], allow_dirty=True)
