@@ -720,3 +720,20 @@ def run(
         input=stdin,
     )
     return proc
+
+
+def failure_text(
+    proc: subprocess.CompletedProcess[str], label: str, *, tail_lines: int = 12
+) -> str:
+    """Failure message for a non-zero *proc*: stderr, else stdout, else *label*.
+
+    Some tools (Corepack, bun) print errors on stdout; when the output tail has lines
+    the message lacks, they are appended so the useful lines survive a one-line stderr.
+    """
+    msg = proc.stderr.strip() or proc.stdout.strip() or label
+    combined = f"{proc.stderr or ''}\n{proc.stdout or ''}"
+    lines = [ln for ln in combined.splitlines() if ln.strip()]
+    tail = "\n".join(lines[-tail_lines:]).strip()
+    if tail and tail not in msg:
+        msg = f"{msg}\n{tail}"
+    return msg

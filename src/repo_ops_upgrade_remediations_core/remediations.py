@@ -37,12 +37,12 @@ class RemediationHook:
     files: Callable[[Any], list[str]] | None = field(default=None)
 
 
-def stderr_tail(text: str, *, max_chars: int = 200) -> str:
-    """Return a short trailing snippet of *text* for remediation failure details."""
+def stderr_tail(text: str, *, max_chars: int = 200, prefix: str = "") -> str:
+    """Return a short trailing snippet of *text* for failure details, *prefix* when cut."""
     s = (text or "").strip()
     if not s:
         return "non-zero exit"
-    return s if len(s) <= max_chars else s[-max_chars:]
+    return s if len(s) <= max_chars else prefix + s[-max_chars:]
 
 
 def changed_files_since_head(

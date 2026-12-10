@@ -19,6 +19,7 @@ from ruamel.yaml.error import YAMLError
 from repo_ops_core.constants import TIMEOUT_APPLY
 from repo_ops_core.filesystem import guard_tool_writes, read_json_file
 from repo_ops_core.holds import target_within_hold
+from repo_ops_core.process import failure_text
 from repo_ops_core.version_utils import semver_precedence
 from repo_ops_js.guards import (
     fold_blocked_into_behind,
@@ -51,7 +52,6 @@ from repo_ops_upgrade.constants import YARN_ISOLATED_COPY_SKIP, YARN_ISOLATED_YA
 run = pm_run
 
 
-_STDERR_TAIL_LINES = 12
 _TIMEOUT_NPM_INFO = 60
 
 # Cap on concurrent yarn isolated-copy extractions. Each check/guard run copies
@@ -186,25 +186,6 @@ def _yarn_up_cmd() -> list[str]:
     touching the range; range-breaking bumps are the targeted pass's job.
     """
     return ["yarn", "up", "-R", "*"]
-
-
-def _stderr_tail(proc: subprocess.CompletedProcess[str]) -> str:
-    combined = (
-        (proc.stderr or "") + ("\n" if proc.stderr and proc.stdout else "") + (proc.stdout or "")
-    )
-    lines = [ln for ln in combined.strip().splitlines() if ln.strip()]
-    if not lines:
-        return ""
-    tail = "\n".join(lines[-_STDERR_TAIL_LINES:])
-    return f"{tail}\n" if tail else ""
-
-
-def _command_failure(label: str, proc: subprocess.CompletedProcess[str]) -> RuntimeError:
-    detail = _stderr_tail(proc)
-    msg = proc.stderr.strip() or label
-    if detail and detail.strip() not in msg:
-        msg = f"{msg}\n{detail.rstrip()}"
-    return RuntimeError(msg)
 
 
 def _isolated_yarn_ignore(src: str, names: list[str]) -> set[str]:
@@ -468,10 +449,10 @@ def check_yarn_snapshot(
         corepack_prepare("yarn", mdir)
         proc = run(_yarn_up_cmd(), mdir, timeout=TIMEOUT_APPLY)
         if proc.returncode != 0:
-            raise _command_failure("yarn up failed", proc)
+            raise RuntimeError(failure_text(proc, "yarn up failed"))
         proc2 = run(["yarn", "install"], mdir, timeout=TIMEOUT_APPLY)
         if proc2.returncode != 0:
-            raise _command_failure("yarn install failed", proc2)
+            raise RuntimeError(failure_text(proc2, "yarn install failed"))
         after_snap = snapshot_workspace_files(mdir, "yarn")
         changes = diff_workspace_snapshots(before_snap, after_snap, "yarn")
         pkg_path = mdir / "package.json"
@@ -609,10 +590,10 @@ def apply_yarn(ws: Workspace) -> list[Change]:
     corepack_prepare("yarn", ws.path)
     proc = run(_yarn_up_cmd(), ws.path, timeout=TIMEOUT_APPLY)
     if proc.returncode != 0:
-        raise _command_failure("yarn up failed", proc)
+        raise RuntimeError(failure_text(proc, "yarn up failed"))
     proc2 = run(["yarn", "install"], ws.path, timeout=TIMEOUT_APPLY)
     if proc2.returncode != 0:
-        raise _command_failure("yarn install failed", proc2)
+        raise RuntimeError(failure_text(proc2, "yarn install failed"))
 
     # --- ghost-bump guard: verify installs against plan ----------------------
     if guardable and _is_pnp_workspace(ws.path):

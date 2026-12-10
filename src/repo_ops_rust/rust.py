@@ -33,7 +33,7 @@ from repo_ops_core.holds import (
     resolve_package_hold,
     target_within_hold,
 )
-from repo_ops_core.process import run
+from repo_ops_core.process import failure_text, run
 from repo_ops_core.requirement import requirement_satisfied
 from repo_ops_core.version_utils import semver_tuple, version_parts, version_satisfies_ceiling
 from repo_ops_models import Change, Workspace
@@ -589,7 +589,7 @@ def check_rust(
 ) -> list[Change] | tuple[list[Change], list[Change]]:
     proc = run(["cargo", "update", "--dry-run"], ws.path, timeout=TIMEOUT_CHECK)
     if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or "cargo update --dry-run failed")
+        raise RuntimeError(failure_text(proc, "cargo update --dry-run failed"))
     changes: list[Change] = []
     for line in (proc.stdout + proc.stderr).splitlines():
         m = re.search(r"Updating\s+(\S+)\s+v([0-9A-Za-z.+-]+)\s+->\s+v([0-9A-Za-z.+-]+)", line)
@@ -614,13 +614,13 @@ def apply_rust(ws: Workspace) -> list[Change] | None:
     _cargo_latest_direct_changes(ws)
     proc = run(["cargo", "update"], ws.path, timeout=TIMEOUT_APPLY)
     if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or "cargo update failed")
+        raise RuntimeError(failure_text(proc, "cargo update failed"))
     _enforce_version_ceilings(ws)
     remaining = _apply_cargo_targeted_bumps(ws, _cargo_latest_direct_changes(ws))
     # A major bump pulls in a new dependency graph whose transitives a second
     # apply would still refresh; do it now, then re-clamp held crates.
     proc = run(["cargo", "update"], ws.path, timeout=TIMEOUT_APPLY)
     if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or "cargo update failed")
+        raise RuntimeError(failure_text(proc, "cargo update failed"))
     _enforce_version_ceilings(ws)
     return remaining

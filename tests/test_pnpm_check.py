@@ -7,6 +7,8 @@ import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from repo_ops_js_pnpm.pnpm import check_pnpm
 
 
@@ -68,3 +70,14 @@ def test_check_pnpm_parses_dict_and_list_outdated_shapes(tmp_path: Path, make_wo
         with patch("repo_ops_js_pnpm.pnpm.run", _make_run(stdout)):
             changes, _ = check_pnpm(ws)
         assert [(c.name, c.from_ver, c.to) for c in changes] == [("left-pad", "1.0.0", "1.1.0")]
+
+
+def test_check_pnpm_outdated_failure_raises_with_stderr(tmp_path: Path, make_workspace) -> None:
+    def fake_run(cmd, cwd, timeout=600, env=None):
+        return subprocess.CompletedProcess(cmd, 2, stdout="", stderr="ERR_PNPM_BOOM")
+
+    with (
+        patch("repo_ops_js_pnpm.pnpm.run", fake_run),
+        pytest.raises(RuntimeError, match="ERR_PNPM_BOOM"),
+    ):
+        check_pnpm(make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo"))

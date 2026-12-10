@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from repo_ops_core.process import failure_text
 from repo_ops_js_yarn.yarn import (
-    _command_failure,
     _copy_yarn_workspace_to_temp,
     _extraction_root,
     _isolated_yarn_ignore,
@@ -110,17 +110,17 @@ def test_isolated_copy_keeps_nested_workspace_and_drops_skip_dirs(tmp_path: Path
     assert _copy_yarn_workspace_to_temp(ws, dest_root) == copied
 
 
-def test_yarn_failure_message_uses_stderr_then_appends_a_distinct_output_tail() -> None:
+def test_failure_text_uses_stderr_then_appends_a_distinct_output_tail() -> None:
     empty = subprocess.CompletedProcess(["yarn"], 1, stdout="", stderr="")
-    assert str(_command_failure("yarn up failed", empty)) == "yarn up failed"
+    assert failure_text(empty, "yarn up failed") == "yarn up failed"
 
     stderr_only = subprocess.CompletedProcess(["yarn"], 1, stdout="", stderr="boom\n")
-    assert str(_command_failure("yarn up failed", stderr_only)) == "boom"
+    assert failure_text(stderr_only, "yarn up failed") == "boom"
 
     mixed = subprocess.CompletedProcess(
         ["yarn"], 1, stdout="install log line\n", stderr="error: fail\n"
     )
-    msg = str(_command_failure("yarn up failed", mixed))
+    msg = failure_text(mixed, "yarn up failed")
     assert msg.startswith("error: fail")
     assert "install log line" in msg
 

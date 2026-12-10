@@ -9,7 +9,7 @@ from pathlib import Path
 from repo_ops_core.constants import TIMEOUT_APPLY, TIMEOUT_CHECK
 from repo_ops_core.filesystem import read_json_file
 from repo_ops_core.holds import target_within_hold
-from repo_ops_core.process import run
+from repo_ops_core.process import failure_text, run
 from repo_ops_js.expo import with_expo_alignment
 from repo_ops_js.guards import (
     assert_targets_resolved,
@@ -132,7 +132,7 @@ def check_bun(ws: Workspace, *, members: bool = True) -> tuple[list[Change], lis
 def _check_bun_dir(ws: Workspace) -> tuple[list[Change], list[Change]]:
     proc = run(["bun", "outdated"], ws.path, timeout=TIMEOUT_CHECK)
     if proc.returncode not in (0, 1):
-        raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "bun outdated failed")
+        raise RuntimeError(failure_text(proc, "bun outdated failed"))
     changes, behind = _changes_from_bun_text(proc.stdout, ws=ws)
     return with_expo_alignment(ws, changes), behind
 
@@ -240,7 +240,7 @@ def _update_advised(ws: Workspace, skip: set[str]) -> list[Change]:
             with_ignore_scripts(["bun", "update", "--", *names]), ws.path, timeout=TIMEOUT_APPLY
         )
         if proc.returncode != 0:
-            raise RuntimeError(proc.stderr.strip() or "bun update failed")
+            raise RuntimeError(failure_text(proc, "bun update failed"))
     return held
 
 
@@ -323,14 +323,14 @@ def _apply_bun_dir(ws: Workspace, root: Path) -> list[Change]:
             timeout=TIMEOUT_APPLY,
         )
         if proc.returncode != 0:
-            raise RuntimeError(proc.stderr.strip() or "bun update failed")
+            raise RuntimeError(failure_text(proc, "bun update failed"))
     # Bare ``bun update`` also runs after targeted bumps: it is the only step
     # that refreshes transitive lockfile entries, and skipping it left them for
     # a second apply. It stays within each package.json range, and
     # ``_finalize_bun_apply`` re-enforces hold ceilings afterwards.
     proc = run(with_ignore_scripts(["bun", "update"]), ws.path, timeout=TIMEOUT_APPLY)
     if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or "bun update failed")
+        raise RuntimeError(failure_text(proc, "bun update failed"))
     guardable = requested or [
         ch
         for ch in changes

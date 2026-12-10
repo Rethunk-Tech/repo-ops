@@ -20,12 +20,13 @@ from repo_ops_core.filesystem import (
     warn_skip,
 )
 from repo_ops_core.holds import resolve_package_hold, target_within_hold
-from repo_ops_core.process import run
+from repo_ops_core.process import failure_text, run
 from repo_ops_core.version_utils import hold_ceiling_spec, version_parts
 from repo_ops_models import Change, Workspace
 from repo_ops_py.direct_requirements import requirement_satisfied
 from repo_ops_py.pypi import pypi_latest as _pypi_latest
 from repo_ops_py.requirements import normalize_requirement_name, parse_requirements_lines
+from repo_ops_upgrade_remediations_core import stderr_tail
 
 # ---------------------------------------------------------------------------
 # Package version-ceiling ("hold") rules
@@ -200,11 +201,6 @@ _UNSOLVABLE_PIN_RE = re.compile(r"no version of ([A-Za-z0-9_.-]+)==")
 _MAX_PIN_HOLDS = 8
 
 
-def _stderr_tail(text: str, limit: int = 1500) -> str:
-    text = text.strip()
-    return text if len(text) <= limit else "..." + text[-limit:]
-
-
 def _run_uv_compile(
     ws: Workspace,
     cmd: list[str],
@@ -319,11 +315,11 @@ def check_pip_tools(
             if proc.returncode == 0 and proc.stdout.strip():
                 proposed = parse_requirements_lines(proc.stdout)
             elif proc.returncode != 0:
-                raise RuntimeError(proc.stderr.strip() or "pip-compile failed")
+                raise RuntimeError(failure_text(proc, "pip-compile failed"))
     if not proposed:
         if uv_failed and not shutil.which("pip-compile"):
             raise RuntimeError(
-                f"pip-compile not on PATH and uv pip compile failed: {_stderr_tail(uv_stderr)}"
+                f"pip-compile not on PATH and uv pip compile failed: {stderr_tail(uv_stderr, max_chars=1500, prefix='...')}"
             )
         return [], _pip_tools_latest_direct_changes(ws)
     changes: list[Change] = []
@@ -364,7 +360,7 @@ def _compile_requirements(
         print(f"WARN uv pip compile failed: {proc.stderr.strip()}", file=sys.stderr)
     if not shutil.which("pip-compile"):
         raise RuntimeError(
-            f"pip-compile not on PATH and uv pip compile failed: {_stderr_tail(uv_stderr)}"
+            f"pip-compile not on PATH and uv pip compile failed: {stderr_tail(uv_stderr, max_chars=1500, prefix='...')}"
         )
     proc = run(
         _with_constraints(
@@ -382,7 +378,7 @@ def _compile_requirements(
         timeout=TIMEOUT_APPLY,
     )
     if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or "pip-compile failed")
+        raise RuntimeError(failure_text(proc, "pip-compile failed"))
 
 
 def _pip_tools_bumped_requirement(requirement: str, latest: str) -> str:

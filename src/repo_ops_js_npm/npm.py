@@ -9,6 +9,7 @@ from pathlib import Path
 from repo_ops_core.constants import TIMEOUT_APPLY, TIMEOUT_CHECK
 from repo_ops_core.filesystem import read_json_file
 from repo_ops_core.holds import target_within_hold
+from repo_ops_core.process import failure_text
 from repo_ops_core.version_utils import semver_precedence
 from repo_ops_js.guards import (
     assert_targets_resolved,
@@ -136,7 +137,7 @@ def _npm_outdated(ws: Workspace) -> tuple[list[Change], list[Change]]:
     """
     proc = run(["npm", "outdated", "--json"], ws.path, timeout=TIMEOUT_CHECK)
     if proc.returncode not in (0, 1):
-        raise RuntimeError(proc.stderr.strip() or "npm outdated failed")
+        raise RuntimeError(failure_text(proc, "npm outdated failed"))
     if not proc.stdout.strip():
         return [], []
     try:
@@ -243,10 +244,10 @@ def _apply_npm_dir(ws: Workspace, root: Path) -> list[Change]:
     changes, behind = _npm_outdated(ws)
     proc = run(["npm", "update"], ws.path, timeout=TIMEOUT_APPLY)
     if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or "npm update failed")
+        raise RuntimeError(failure_text(proc, "npm update failed"))
     proc2 = run(["npm", "install"], ws.path, timeout=TIMEOUT_APPLY)
     if proc2.returncode != 0:
-        raise RuntimeError(proc2.stderr.strip() or "npm install failed")
+        raise RuntimeError(failure_text(proc2, "npm install failed"))
     if changes:
         blocked = unresolved_targets(ws, changes)
         behind = fold_blocked_into_behind(blocked, behind)

@@ -15,6 +15,7 @@ from ruamel.yaml.error import YAMLError
 from repo_ops_core.constants import TIMEOUT_APPLY, TIMEOUT_CHECK
 from repo_ops_core.filesystem import guarded_write, is_under_root, read_json_file, round_trip_yaml
 from repo_ops_core.holds import target_within_hold
+from repo_ops_core.process import failure_text
 from repo_ops_core.version_utils import normalize_version, semver_precedence, semver_tuple
 from repo_ops_js.guards import (
     assert_targets_resolved,
@@ -230,7 +231,7 @@ def _pnpm_outdated(ws: Workspace) -> tuple[list[Change], list[Change]]:
     """
     proc = run(["pnpm", "outdated", "--format", "json"], ws.path, timeout=TIMEOUT_CHECK)
     if proc.returncode not in (0, 1):
-        raise RuntimeError(proc.stderr.strip() or "pnpm outdated failed")
+        raise RuntimeError(failure_text(proc, "pnpm outdated failed"))
     changes: list[Change] = []
     behind_latest: list[Change] = []
     outdated: dict[str, tuple[str, str, str]] = {}
@@ -490,10 +491,10 @@ def _apply_pnpm_dir(ws: Workspace, root: Path) -> list[Change]:
         timeout=TIMEOUT_APPLY,
     )
     if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or "pnpm update failed")
+        raise RuntimeError(failure_text(proc, "pnpm update failed"))
     proc2 = run(["pnpm", "install"], ws.path, timeout=TIMEOUT_APPLY)
     if proc2.returncode != 0:
-        raise RuntimeError(proc2.stderr.strip() or "pnpm install failed")
+        raise RuntimeError(failure_text(proc2, "pnpm install failed"))
     if changes:
         blocked = unresolved_targets(ws, changes)
         behind = fold_blocked_into_behind(blocked, behind)

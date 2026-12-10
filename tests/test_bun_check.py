@@ -7,6 +7,8 @@ import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from repo_ops_core.constants import TIMEOUT_CHECK
 from repo_ops_js_bun.bun import check_bun
 
@@ -186,3 +188,16 @@ def test_check_bun_plans_a_held_package_at_its_ceiling(tmp_path: Path, make_work
         changes, behind = _patched_check(table, tmp_path, make_workspace)
     assert [(c.name, c.to) for c in changes] == [("typescript", "5.9.3")]
     assert [(c.name, c.to) for c in behind] == [("typescript", "7.0.2")]
+
+
+def test_check_bun_outdated_failure_raises_with_stdout_detail(
+    tmp_path: Path, make_workspace
+) -> None:
+    def fake_run(cmd, cwd, timeout=600, env=None):
+        return subprocess.CompletedProcess(cmd, 2, stdout="registry down\n", stderr="")
+
+    with (
+        patch("repo_ops_js_bun.bun.run", fake_run),
+        pytest.raises(RuntimeError, match="registry down"),
+    ):
+        check_bun(make_workspace(tmp_path, ecosystem="node", manager="bun", label="demo"))

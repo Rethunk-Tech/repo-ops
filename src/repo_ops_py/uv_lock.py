@@ -13,7 +13,7 @@ from repo_ops_core.filesystem import (
     snapshot_file,
 )
 from repo_ops_core.holds import promote_unheld, resolve_package_hold, target_within_hold
-from repo_ops_core.process import run
+from repo_ops_core.process import failure_text, run
 from repo_ops_core.version_utils import (
     hold_ceiling_spec,
     pep440_precedence,
@@ -153,7 +153,7 @@ def check_uv_lock(ws: Workspace) -> tuple[list[Change], list[Change]]:
         timeout=TIMEOUT_CHECK,
     )
     if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or "uv lock --dry-run failed")
+        raise RuntimeError(failure_text(proc, "uv lock --dry-run failed"))
     changes: list[Change] = []
     for line in (proc.stdout + proc.stderr).splitlines():
         if "would upgrade" in line.lower() or "->" in line:
@@ -195,10 +195,10 @@ def apply_uv_lock(ws: Workspace) -> list[Change] | None:
     before = _uv_lock_versions(ws)
     proc = run(["uv", "lock", "--upgrade"], ws.path, timeout=TIMEOUT_APPLY)
     if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or "uv lock --upgrade failed")
+        raise RuntimeError(failure_text(proc, "uv lock --upgrade failed"))
     _raise_on_downgrade(before, _uv_lock_versions(ws))
     proc2 = run(["uv", "sync"], ws.path, timeout=TIMEOUT_APPLY)
     if proc2.returncode != 0:
-        raise RuntimeError(proc2.stderr.strip() or "uv sync failed")
+        raise RuntimeError(failure_text(proc2, "uv sync failed"))
     _enforce_version_ceilings(ws)
     return _apply_uv_targeted_bumps(ws, _uv_latest_direct_changes(ws))
