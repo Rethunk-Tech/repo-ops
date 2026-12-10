@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from _helpers import completed_proc
 
 from repo_ops_go.go import (
     _changes_from_go_list_json,
@@ -57,7 +58,7 @@ def _fake_run_with_gomod(list_stdout: str, require_paths: list[str]):
 
     def fake_run(cmd, cwd, timeout=0, env=None):
         stdout = gomod if cmd[:3] == ["go", "mod", "edit"] else list_stdout
-        return type("Proc", (), {"returncode": 0, "stdout": stdout, "stderr": ""})()
+        return completed_proc(0, stdout, "")
 
     return fake_run
 
@@ -173,8 +174,8 @@ def test_unreadable_gomod_skips_filtering(tmp_path) -> None:
 
     def fake_run(cmd, cwd, timeout=0, env=None):
         if cmd[:3] == ["go", "mod", "edit"]:
-            return type("Proc", (), {"returncode": 1, "stdout": "", "stderr": "boom"})()
-        return type("Proc", (), {"returncode": 0, "stdout": line, "stderr": ""})()
+            return completed_proc(1, "", "boom")
+        return completed_proc(0, line, "")
 
     with patch("repo_ops_go.go.run", side_effect=fake_run):
         changes = _changes_from_go_list_json(ws)
@@ -291,7 +292,7 @@ def test_changes_skip_upgrade_that_pulls_held_module_over_ceiling(tmp_path) -> N
             out = json.dumps({"Require": [{"Path": "example.com/dep", "Version": "v1.0.0"}]})
         else:
             out = listing
-        return type("Proc", (), {"returncode": 0, "stdout": out, "stderr": ""})()
+        return completed_proc(0, out, "")
 
     hold = HoldRule(package="example.com/glob", max_version="0.2")
     with (

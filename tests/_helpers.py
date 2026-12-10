@@ -48,3 +48,10 @@ def render(fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> str:
     with contextlib.redirect_stdout(buf):
         fn(*args, **kwargs)
     return buf.getvalue()
+
+
+def completed_proc(returncode: int = 0, stdout: str = "", stderr: str = "") -> Any:
+    """A real ``CompletedProcess`` for ``run()`` patches (the make_proc fixture's plain-function twin)."""
+    import subprocess
+
+    return subprocess.CompletedProcess([], returncode, stdout=stdout, stderr=stderr)

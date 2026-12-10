@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from _helpers import completed_proc
 
 from repo_ops_go import vulndb
 from repo_ops_go.go import _changes_from_go_list_json, _explicit_go_get_targets
@@ -138,7 +139,7 @@ def _fake_go(current: str) -> object:
             out = versions
         else:
             out = listing
-        return type("Proc", (), {"returncode": 0, "stdout": out, "stderr": ""})()
+        return completed_proc(0, out, "")
 
     return fake_run
 
