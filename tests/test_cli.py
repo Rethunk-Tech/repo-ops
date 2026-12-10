@@ -154,3 +154,21 @@ def test_upgrade_parser_manager_filter() -> None:
         parser.parse_args(["--manager", "container"])
     with pytest.raises(SystemExit):
         parser.parse_args(["--manager", "npm", "--filter", "not-an-eco"])
+
+
+def test_resolve_version_reports_commit_and_falls_back() -> None:
+    from importlib.metadata import PackageNotFoundError
+    from unittest.mock import MagicMock, patch
+
+    from repo_ops import cli
+
+    dist = MagicMock(version="1.2.3")
+    dist.read_text.return_value = '{"vcs_info": {"commit_id": "abcdef0123456"}}'
+    with patch.object(cli.importlib.metadata, "distribution", return_value=dist):
+        assert cli._resolve_version() == "1.2.3 (abcdef0)"
+        dist.read_text.return_value = "not-json"
+        assert cli._resolve_version() == "1.2.3"
+        dist.read_text.return_value = None
+        assert cli._resolve_version() == "1.2.3"
+    with patch.object(cli.importlib.metadata, "distribution", side_effect=PackageNotFoundError):
+        assert cli._resolve_version() == "unknown"
