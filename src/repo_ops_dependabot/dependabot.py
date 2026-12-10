@@ -55,6 +55,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -299,13 +300,16 @@ def _lockfile_entry_parsers():
     )
 
 
-def _in_skip_dir(root: Path, lockfile: Path) -> bool:
-    """True when *lockfile* sits in a SKIP_DIRS directory inside *root*.
+def _find_files(root: Path, filename: str):
+    """Yield every *filename* under *root*, never descending into SKIP_DIRS.
 
-    Only the path below *root* counts: a repo checked out under ``build/`` or
-    ``.claude/worktrees/`` would otherwise have every lockfile skipped.
+    Only directories below *root* are pruned: a repo checked out under
+    ``build/`` or ``.claude/worktrees/`` keeps its own lockfiles.
     """
-    return any(part in SKIP_DIRS for part in lockfile.relative_to(root).parts)
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        if filename in filenames:
+            yield Path(dirpath) / filename
 
 
 def _iter_lockfile_entries(root: Path, filename: str, parser):
@@ -314,9 +318,7 @@ def _iter_lockfile_entries(root: Path, filename: str, parser):
     Parse failures on an individual lockfile are swallowed so one malformed
     file doesn't block the rest of a monorepo scan.
     """
-    for lockfile in root.rglob(filename):
-        if _in_skip_dir(root, lockfile):
-            continue
+    for lockfile in _find_files(root, filename):
         with contextlib.suppress(Exception):
             yield from parser(lockfile)
 
@@ -347,9 +349,7 @@ def _lockfile_resolved(repo: str) -> dict[str, str]:
 
     # deno.lock entries carry an npm:/jsr: prefix; a jsr-scoped package also
     # registers under its unscoped name since Dependabot's PR title uses it.
-    for lockfile in root.rglob("deno.lock"):
-        if _in_skip_dir(root, lockfile):
-            continue
+    for lockfile in _find_files(root, "deno.lock"):
         with contextlib.suppress(Exception):
             for entry in versions_deno_lock(lockfile):
                 prefix = ""
@@ -381,9 +381,7 @@ def _lockfile_versions(repo: str) -> set[str]:
 
 def _cargo_lock_entries(root: Path):
     """Yield (name, version) for every ``[[package]]`` in every Cargo.lock under *root*."""
-    for cargo_lock in root.rglob("Cargo.lock"):
-        if _in_skip_dir(root, cargo_lock):
-            continue
+    for cargo_lock in _find_files(root, "Cargo.lock"):
         with contextlib.suppress(Exception):
             text = cargo_lock.read_text(encoding="utf-8", errors="replace")
             for block in re.split(r"\[\[package\]\]", text)[1:]:
@@ -449,9 +447,7 @@ def _manifest_versions(repo: str) -> dict[str, str]:
     # Go: parse go.mod "require" lines. A vendored module's go.mod declares the
     # dependency's own requirements, not this repo's; treating those as current
     # versions makes a live Dependabot PR look superseded.
-    for go_mod in root.rglob("go.mod"):
-        if _in_skip_dir(root, go_mod):
-            continue
+    for go_mod in _find_files(root, "go.mod"):
         with contextlib.suppress(Exception):
             text = go_mod.read_text(encoding="utf-8", errors="replace")
             result.update(_go_mod_requires(text))
