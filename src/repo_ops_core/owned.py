@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -14,6 +13,7 @@ from urllib.parse import urlsplit
 from repo_ops_core.config import ConfigError, global_config_path, load_global_config
 from repo_ops_core.exclude import merge_exclude_patterns, repo_matches_exclude
 from repo_ops_core.filesystem import cache_dir, read_json_file, write_json_atomic
+from repo_ops_core.gh import run_gh
 from repo_ops_core.git import run_git
 
 _SCP_RE = re.compile(r"^(?:[^@/\s]+@)?([^:/\s]+):(?!//)(.+)$")
@@ -99,16 +99,13 @@ def gh_fork_lookup(slugs: set[str]) -> dict[str, bool]:
             for i, slug in enumerate(todo)
             for arg in ("-f", f"o{i}={slug.split('/')[0]}", "-f", f"n{i}={slug.split('/')[1]}")
         ]
+        proc = run_gh(
+            ["api", "graphql", "-f", f"query=query({params}) {{ {fields} }}", *variables],
+            timeout=60,
+        )
         try:
-            proc = subprocess.run(
-                ["gh", "api", "graphql", "-f", f"query=query({params}) {{ {fields} }}", *variables],
-                capture_output=True,
-                text=True,
-                timeout=60,
-                check=False,
-            )
-            data = json.loads(proc.stdout).get("data") or {}
-        except (OSError, subprocess.TimeoutExpired, ValueError):
+            data = (json.loads(proc.stdout).get("data") or {}) if proc else {}
+        except ValueError:
             data = {}
         for i, slug in enumerate(todo):
             node = data.get(f"r{i}")

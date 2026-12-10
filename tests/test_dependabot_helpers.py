@@ -224,14 +224,14 @@ def _proc(returncode: int = 0, stdout: str = "", stderr: str = "") -> MagicMock:
     return MagicMock(returncode=returncode, stdout=stdout, stderr=stderr)
 
 
-def test_gh_reports_timeout_and_vanished_binary() -> None:
+def test_gh_reports_timeout_and_unlaunchable_binary() -> None:
     with patch.object(dependabot.shutil, "which", return_value="/usr/bin/gh"):
-        with patch.object(
-            dependabot.subprocess, "run", side_effect=subprocess.TimeoutExpired("gh", 1)
+        with patch(
+            "repo_ops_core.gh.subprocess.run", side_effect=subprocess.TimeoutExpired("gh", 1)
         ):
             assert dependabot._gh(["x"]) == (None, f"gh timed out after {dependabot._GH_TIMEOUT}s")
-        with patch.object(dependabot.subprocess, "run", side_effect=FileNotFoundError):
-            assert dependabot._gh(["x"]) == (None, "gh not found")
+        with patch("repo_ops_core.gh.subprocess.run", side_effect=FileNotFoundError):
+            assert dependabot._gh(["x"]) == (None, f"gh timed out after {dependabot._GH_TIMEOUT}s")
 
 
 @pytest.mark.parametrize(

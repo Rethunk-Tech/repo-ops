@@ -70,6 +70,7 @@ from repo_ops_core.config import ConfigError, load_global_config, load_repo_conf
 from repo_ops_core.constants import SKIP_DIRS
 from repo_ops_core.discovery import discover_repos
 from repo_ops_core.exclude import filter_repo_paths, merge_exclude_patterns
+from repo_ops_core.gh import run_gh
 from repo_ops_core.git import github_owner_repo as _owner_repo
 from repo_ops_core.git import github_remote as _github_remote
 from repo_ops_core.git import is_git_dirty, repo_label, run_git
@@ -200,22 +201,14 @@ def _gh(args: list[str]) -> tuple[subprocess.CompletedProcess[str] | None, str]:
     """Run ``gh *args``; return (completed_process, error).
 
     *error* is non-empty (and the process ``None``) only when ``gh`` itself
-    could not be run (missing from PATH or timed out) — a non-zero exit from
+    could not be run (missing from PATH, failed to launch or timed out) — a non-zero exit from
     a *successful* invocation is left for the caller to interpret.
     """
     if shutil.which("gh") is None:
         return None, "gh not on PATH"
-    try:
-        proc = subprocess.run(
-            ["gh", *args],
-            capture_output=True,
-            text=True,
-            timeout=_GH_TIMEOUT,
-        )
-    except subprocess.TimeoutExpired:
+    proc = run_gh(args, timeout=_GH_TIMEOUT)
+    if proc is None:
         return None, f"gh timed out after {_GH_TIMEOUT}s"
-    except FileNotFoundError:
-        return None, "gh not found"
     return proc, ""
 
 

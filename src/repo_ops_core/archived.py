@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from repo_ops_core.gh import run_gh
 from repo_ops_core.git import github_owner_repo, github_remote, run_git
 
 # Maps an org or user to its archived "owner/name" slugs (lowercase), or None
@@ -23,14 +23,11 @@ class ArchiveScan:
 
 
 def gh_archived_lister(org: str) -> set[str] | None:
-    try:
-        proc = subprocess.run(
-            ["gh", "repo", "list", org, "--archived", "--limit", "1000", "--json", "nameWithOwner"],
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-    except (OSError, subprocess.TimeoutExpired):
+    proc = run_gh(
+        ["repo", "list", org, "--archived", "--limit", "1000", "--json", "nameWithOwner"],
+        timeout=60,
+    )
+    if proc is None:
         return None
     if proc.returncode != 0:
         return None
