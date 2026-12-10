@@ -311,19 +311,20 @@ def upgrade_scoped_paths(
     return scoped
 
 
-def _parse_porcelain(stdout: str) -> list[str]:
+def parse_porcelain_status(stdout: str) -> dict[str, str]:
     """Extract changed paths from ``git status --porcelain -z`` output.
 
     With ``-z`` each record is NUL-terminated and paths are emitted verbatim
     (no quoting/escaping), so no unquoting step is needed. A rename/copy
     record (status code ``R`` or ``C`` in either column) is followed by a
     second, separate NUL-terminated field carrying the origin path — that
-    field is consumed but discarded so only the new path is returned.
+    field is consumed but discarded so only the new path is returned,
+    mapped to its two-character status code.
     """
     fields = stdout.split("\0")
     if fields and fields[-1] == "":
         fields.pop()
-    paths: list[str] = []
+    paths: dict[str, str] = {}
     i = 0
     while i < len(fields):
         entry = fields[i]
@@ -335,8 +336,12 @@ def _parse_porcelain(stdout: str) -> list[str]:
         if "R" in code or "C" in code:
             i += 1  # origin path field; consumed but discarded
         if path:
-            paths.append(path)
+            paths[path] = code
     return paths
+
+
+def _parse_porcelain(stdout: str) -> list[str]:
+    return list(parse_porcelain_status(stdout))
 
 
 def porcelain_changed_paths(repo: Path) -> list[str]:
