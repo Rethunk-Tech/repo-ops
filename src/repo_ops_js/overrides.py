@@ -31,8 +31,6 @@ def _pins_from_package_json(pkg: dict[str, object], manager: str) -> dict[str, s
     # sections do not clobber the primary pin source for that PM.
     if manager == "yarn":
         key_order = ("resolutions", "overrides")
-    elif manager == "pnpm":
-        key_order = ("overrides", "resolutions")
     else:
         key_order = ("overrides", "resolutions")
     for key in key_order:
