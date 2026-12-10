@@ -394,3 +394,22 @@ def test_worker_that_returns_no_result_marks_workspace_failed(
     assert rc == 1
     assert bundle.workspaces[0].status == "fail"
     assert bundle.workspaces[0].error == "worker crashed (no result returned)"
+
+
+def test_held_submodule_clamp_failure_is_reported_not_raised(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, upgrade_args
+) -> None:
+    repo, bundle = _single_bundle(tmp_path, monkeypatch)
+    link = sub_mod.SubmoduleLink(
+        path="sub", git_repo=(repo / "sub").resolve(), parent=repo.resolve(), url="https://x/s.git"
+    )
+    monkeypatch.setattr(sub_mod, "discover_submodules_under_roots", lambda *a, **kw: [link])
+
+    def _clamp_fails(*a: object, **kw: object) -> list:
+        raise RuntimeError("hold: failed to clamp sub back to <=1 (submodule): tag fetch failed")
+
+    monkeypatch.setattr(sub_mod, "apply_submodule_tag_advances", _clamp_fails)
+    monkeypatch.setattr(orch_mod, "process_workspace", lambda wr, **kw: wr)
+    rc = run_mod._run_upgrade_body(apply=True, args=upgrade_args(), roots=[str(repo)])
+    assert rc == 1
+    assert [(b.status, "failed to clamp" in b.detail) for b in bundle.actions] == [("fail", True)]

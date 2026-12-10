@@ -888,10 +888,28 @@ def _run_upgrade_body(
     # hint scan and are committed by the post-apply commit phase.
     submodule_gitlink_map: dict[Path, set[str]] = {}
     if apply and submodule_links and args.eco_filter in (None, "submodules"):
-        _sub_bumps = submodules.apply_submodule_tag_advances(
-            submodule_links,
-            allow_dirty=allow_dirty,
-        )
+        try:
+            _sub_bumps = submodules.apply_submodule_tag_advances(
+                submodule_links,
+                allow_dirty=allow_dirty,
+            )
+        except RuntimeError as exc:
+            # A held-submodule clamp failure must not abort the run after
+            # workspaces were already mutated: report it as a failed entry.
+            _sub_bumps = []
+            parents = {link.parent.resolve() for link in submodule_links}
+            owner = next((b for b in bundles.values() if b.git_repo.resolve() in parents), None)
+            if owner is not None:
+                owner.actions.append(
+                    ActionBump(
+                        workflow="(error)",
+                        action="git submodule",
+                        pin="",
+                        latest="",
+                        status="fail",
+                        detail=str(exc),
+                    )
+                )
         for _bump in _sub_bumps:
             if _bump.is_actionable:
                 submodule_gitlink_map.setdefault(_bump.parent, set()).add(_bump.path)
