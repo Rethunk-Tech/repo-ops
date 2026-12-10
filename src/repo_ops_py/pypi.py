@@ -14,7 +14,6 @@ from urllib.parse import quote
 from repo_ops_core.constants import TIMEOUT_CHECK
 from repo_ops_core.version_utils import semver_tuple
 
-
 _documents: dict[str, dict] = {}
 
 
