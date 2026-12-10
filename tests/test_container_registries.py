@@ -965,6 +965,20 @@ def test_apply_preserves_non_utf8_bytes(tmp_path: Path) -> None:
     assert dockerfile.read_bytes() == b"# caf\xe9\nFROM nginx:1.27\n"
 
 
+def test_digest_pinned_advancing_tag_digest_failure_is_report_only(tmp_path: Path) -> None:
+    original = f"FROM nginx:1.25@{_OLD_DIGEST}\n"
+    dockerfile = tmp_path / "Dockerfile"
+    dockerfile.write_text(original)
+    with (
+        patch("repo_ops_container.container._fetch_tags", return_value=["1.25", "1.27"]),
+        patch("repo_ops_container.container._fetch_manifest_digest", return_value=None),
+    ):
+        changes = check_container(_make_ws(tmp_path))
+        apply_container(_make_ws(tmp_path))
+    assert [c.to for c in changes] == ["[report-only] digest query failed for 1.27"]
+    assert dockerfile.read_text() == original
+
+
 @pytest.mark.parametrize("head", ["405", "no-digest"])
 def test_resolve_manifest_digest_falls_back_to_get(head: str) -> None:
     calls: list[str] = []
