@@ -3,9 +3,18 @@
 import json
 from unittest.mock import patch
 
-from repo_ops_py.pypi import pypi_latest, pypi_releases
+import pytest
+
+from repo_ops_py.pypi import _pypi_document, pypi_latest, pypi_releases
 
 _CONNECTION = "repo_ops_py.pypi.HTTPSConnection"
+
+
+@pytest.fixture(autouse=True)
+def _fresh_documents():
+    _pypi_document.cache_clear()
+    yield
+    _pypi_document.cache_clear()
 
 
 class _FakeResponse:
@@ -93,4 +102,13 @@ def test_pypi_releases_lists_unyanked_versions_and_tolerates_bad_payloads() -> N
         {"releases": {"1.0": [{"yanked": False}], "2.0": [{"yanked": True}], "3.0": []}}
     ).encode()
     assert sorted(_lookup(pypi_releases, "requests", body)) == ["1.0"]
-    assert _lookup(pypi_releases, "requests", b'["x"]') == []
+    assert _lookup(pypi_releases, "other", b'["x"]') == []
+
+
+def test_latest_and_releases_share_one_fetch() -> None:
+    body = json.dumps(
+        {"info": {"version": "2.0"}, "releases": {"2.0": [{"yanked": False}]}}
+    ).encode()
+    assert _lookup(pypi_latest, "rich", body) == "2.0"
+    # A second lookup of the same package must not open another connection.
+    assert _lookup(pypi_releases, "rich", OSError("refetched")) == ["2.0"]

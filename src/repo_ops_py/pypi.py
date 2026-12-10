@@ -8,6 +8,7 @@ against PyPI the same way).
 from __future__ import annotations
 
 import json
+from functools import cache
 from http.client import HTTPSConnection
 from urllib.parse import quote
 
@@ -15,6 +16,7 @@ from repo_ops_core.constants import TIMEOUT_CHECK
 from repo_ops_core.version_utils import semver_tuple
 
 
+@cache
 def _pypi_document(package: str) -> dict | None:
     connection = HTTPSConnection("pypi.org", timeout=TIMEOUT_CHECK)
     try:
