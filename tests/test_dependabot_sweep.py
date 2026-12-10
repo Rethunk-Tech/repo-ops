@@ -965,8 +965,8 @@ def _lock(version: str) -> str:
     )
 
 
-@pytest.mark.parametrize("state", ["unpushed", "dirty"])
-def test_close_skipped_when_checkout_is_not_the_remote_branch(tmp_path: Path, state: str) -> None:
+@pytest.mark.parametrize("state", ["unpushed", "dirty", "in-sync"])
+def test_close_only_when_checkout_is_the_remote_branch(tmp_path: Path, state: str) -> None:
     """A bump only in the local checkout has not superseded anything on GitHub."""
     origin, repo = tmp_path / "origin.git", tmp_path / "repo"
     _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
@@ -977,8 +977,11 @@ def test_close_skipped_when_checkout_is_not_the_remote_branch(tmp_path: Path, st
     _git(repo, "push", "-q", "origin", "HEAD:main")
     _git(repo, "remote", "set-head", "origin", "main")
     (repo / "package-lock.json").write_text(_lock("4.17.21"), encoding="utf-8")
-    if state == "unpushed":
+    if state != "dirty":
         _git(repo, "commit", "-qam", "bump")
+    if state == "in-sync":
+        _git(repo, "push", "-q", "origin", "HEAD:main")
+        _git(repo, "fetch", "-q")
     prs = [{"number": 7, "title": "Bump lodash from 4.17.11 to 4.17.21", "headRefName": "x"}]
     with (
         patch(
@@ -991,8 +994,12 @@ def test_close_skipped_when_checkout_is_not_the_remote_branch(tmp_path: Path, st
         results = scan_repos([str(repo)], do_close=True, repo_paths=[str(repo)])
 
     assert results[0].prs[0].superseded is True
-    mock_close.assert_not_called()
-    assert "not closed" in results[0].prs[0].close_error
+    if state == "in-sync":
+        mock_close.assert_called_once()
+        assert not results[0].prs[0].close_error
+    else:
+        mock_close.assert_not_called()
+        assert "not closed" in results[0].prs[0].close_error
 
 
 def test_multi_package_title_needs_every_package_superseded() -> None:
