@@ -53,6 +53,25 @@ def test_lockfile_versions_scans_package_lock_json(tmp_path: Path) -> None:
     assert "bar@4.5.6" in versions
 
 
+def test_lockfile_scan_parses_each_lockfile_once(tmp_path: Path) -> None:
+    (tmp_path / "package-lock.json").write_text(
+        json.dumps({"lockfileVersion": 1, "dependencies": {"foo": {"version": "1.2.3"}}}),
+        encoding="utf-8",
+    )
+    real = dependabot.versions_npm_lock
+    calls: list[Path] = []
+
+    def counting(path: Path):
+        calls.append(path)
+        return real(path)
+
+    with patch.object(dependabot, "versions_npm_lock", counting):
+        resolved, versions = dependabot._lockfile_scan(str(tmp_path))
+    assert len(calls) == 1
+    assert resolved == {"foo": "1.2.3"}
+    assert "foo@1.2.3" in versions
+
+
 def test_lockfile_resolved_maps_parser_output(tmp_path: Path) -> None:
     """_lockfile_resolved returns {name: version} from lockfile parsers."""
     npm_lock = {

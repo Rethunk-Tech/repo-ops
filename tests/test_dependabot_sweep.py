@@ -49,8 +49,7 @@ def _sweep(
         "discover_repos": {"return_value": {"c": repo}},
         "_github_remote": {"return_value": "https://github.com/owner/repo"},
         "_gh_list_dependabot_prs": {"return_value": (prs, "")},
-        "_lockfile_resolved": {"return_value": resolved or {}},
-        "_lockfile_versions": {"return_value": set(versions)},
+        "_lockfile_scan": {"return_value": (resolved or {}, set(versions))},
         "_manifest_versions": {"return_value": {}},
         "run_git": {"return_value": git_result or MagicMock(returncode=0, stdout="origin/main\n")},
     }

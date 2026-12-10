@@ -55,7 +55,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -67,7 +66,6 @@ from repo_ops_container.container import _parse_image_refs, find_container_files
 from repo_ops_core import owned
 from repo_ops_core.cli import add_scan_arguments, resolve_scan_roots, wire_verbose
 from repo_ops_core.config import ConfigError, load_global_config, load_repo_config
-from repo_ops_core.constants import SKIP_DIRS
 from repo_ops_core.discovery import discover_repos
 from repo_ops_core.exclude import filter_repo_paths, merge_exclude_patterns
 from repo_ops_core.gh import run_gh_checked
@@ -296,16 +294,15 @@ def _lockfile_entry_parsers():
     )
 
 
-def _find_files(root: Path, filename: str):
+def _find_files(root: Path, filename: str, scanned=None):
     """Yield every *filename* under *root*, never descending into SKIP_DIRS.
 
     Only directories below *root* are pruned: a repo checked out under
     ``build/`` or ``.claude/worktrees/`` keeps its own lockfiles.
     """
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+    for dirpath, filenames in iter_scanned_dirs(root) if scanned is None else scanned:
         if filename in filenames:
-            yield Path(dirpath) / filename
+            yield dirpath / filename
 
 
 def _iter_lockfile_entries(root: Path, filename: str, parser):
@@ -319,17 +316,19 @@ def _iter_lockfile_entries(root: Path, filename: str, parser):
             yield from parser(lockfile)
 
 
-def _lockfile_resolved(repo: str) -> dict[str, str]:
-    """Return {name: version} of all packages resolved in lockfiles under *repo*.
+def _lockfile_scan(repo: str) -> tuple[dict[str, str], set[str]]:
+    """Parse every lockfile under *repo* once; return ``(resolved, versions)``.
 
-    Uses the same lockfile parsers as the upgrade subcommand.  The returned dict
-    maps package name (lowercased) to the highest resolved version seen.  When
-    multiple lockfiles exist (monorepo), the highest semver wins.
+    *resolved* maps package name (lowercased) to the highest resolved version
+    seen (monorepos: highest semver wins), parsed with the same lockfile parsers
+    as the upgrade subcommand.  Confidence: **high**.
 
-    Confidence: **high** — parsed directly from the lockfile structure.
+    *versions* holds every name@version string visible in the lockfiles.
+    Workspace-hoisted packages may not appear per-workspace.
     """
     root = Path(repo)
     resolved: dict[str, str] = {}
+    versions: set[str] = set()
 
     def _update(name: str, ver: str) -> None:
         key = name.lower()
@@ -338,6 +337,7 @@ def _lockfile_resolved(repo: str) -> dict[str, str]:
 
     for filename, parser in _lockfile_entry_parsers():
         for entry in _iter_lockfile_entries(root, filename, parser):
+            versions.add(entry)
             if "@" in entry:
                 pkg, ver = split_name_version(entry)
                 if pkg:
@@ -358,26 +358,21 @@ def _lockfile_resolved(repo: str) -> dict[str, str]:
                         if prefix == "jsr" and pkg.startswith("@"):
                             _update(pkg[1:], ver)
 
-    return resolved
+    versions.update(f"{name}@{ver}" for name, ver in _cargo_lock_entries(root))
+    return resolved, versions
+
+
+def _lockfile_resolved(repo: str) -> dict[str, str]:
+    return _lockfile_scan(repo)[0]
 
 
 def _lockfile_versions(repo: str) -> set[str]:
-    """Return all name@version strings visible in lockfiles under *repo*.
-
-    Precision note: this is a text-search across lockfile contents; it does not
-    fully parse manifests.  Workspace-hoisted packages may not appear per-workspace.
-    """
-    root = Path(repo)
-    versions: set[str] = set()
-    for filename, parser in _lockfile_entry_parsers():
-        versions.update(_iter_lockfile_entries(root, filename, parser))
-    versions.update(f"{name}@{ver}" for name, ver in _cargo_lock_entries(root))
-    return versions
+    return _lockfile_scan(repo)[1]
 
 
-def _cargo_lock_entries(root: Path):
+def _cargo_lock_entries(root: Path, scanned=None):
     """Yield (name, version) for every ``[[package]]`` in every Cargo.lock under *root*."""
-    for cargo_lock in _find_files(root, "Cargo.lock"):
+    for cargo_lock in _find_files(root, "Cargo.lock", scanned):
         with contextlib.suppress(Exception):
             for entry in versions_cargo_lock(cargo_lock):
                 name, _, ver = entry.rpartition("@")
@@ -436,23 +431,22 @@ def _manifest_versions(repo: str) -> dict[str, str]:
     """
     root = Path(repo)
     result: dict[str, str] = {}
+    scanned = list(iter_scanned_dirs(root))
 
     # Go: parse go.mod "require" lines. A vendored module's go.mod declares the
     # dependency's own requirements, not this repo's; treating those as current
     # versions makes a live Dependabot PR look superseded.
-    for go_mod in _find_files(root, "go.mod"):
+    for go_mod in _find_files(root, "go.mod", scanned):
         with contextlib.suppress(Exception):
             text = go_mod.read_text(encoding="utf-8", errors="replace")
             result.update((mod, _strip_v(ver)) for mod, ver in parse_go_mod_requires(text).items())
 
     # Rust: Cargo.lock may hold one crate at several versions; keep the highest.
-    for name, ver in _cargo_lock_entries(root):
+    for name, ver in _cargo_lock_entries(root, scanned):
         if name not in result or _version_gte(ver, result[name]):
             result[name] = ver
 
-    # One pass over the scanned directories (vendored trees pruned) feeds both
-    # readers below.
-    for mdir, filenames in iter_scanned_dirs(root):
+    for mdir, filenames in scanned:
         with contextlib.suppress(Exception):
             _read_container_pins(mdir, result)
         with contextlib.suppress(Exception):
@@ -768,8 +762,7 @@ def scan_repos(
             continue
 
         # Pre-compute lockfile/manifest versions for this repo once
-        lockfile_resolved_map = _lockfile_resolved(repo)
-        lockfile_vers = _lockfile_versions(repo)
+        lockfile_resolved_map, lockfile_vers = _lockfile_scan(repo)
         manifest_vers = _manifest_versions(repo)
 
         # Resolve the default branch name for close comments.  None when
