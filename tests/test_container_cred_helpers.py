@@ -428,3 +428,28 @@ def test_fetch_tags_follows_link_next(tmp_path: Path) -> None:
         patch("repo_ops_container.container._resolve_auth_for_host", return_value=None),
     ):
         assert _fetch_tags("reg.io/a/b") == ["0.1", "0.2"]
+
+
+def test_fetch_tags_keeps_first_page_when_later_page_malformed() -> None:
+    pages = {
+        "https://reg.io/v2/a/b/tags/list?n=1000": (
+            {"tags": ["0.1"]},
+            '</v2/a/b/tags/list?n=1000&last=0.1>; rel="next"',
+        ),
+        "https://reg.io/v2/a/b/tags/list?n=1000&last=0.1": ({"name": "a/b"}, None),
+    }
+
+    def fake_open(url: str, **_kw: Any) -> Any:
+        body, link = pages[url]
+        resp = MagicMock()
+        resp.read.return_value = json.dumps(body).encode()
+        resp.headers = {"Link": link} if link else {}
+        resp.__enter__.return_value = resp
+        return resp
+
+    with (
+        patch("repo_ops_container.container.open_url", side_effect=fake_open),
+        patch("repo_ops_container.container._fetch_token_for_registry", return_value=None),
+        patch("repo_ops_container.container._resolve_auth_for_host", return_value=None),
+    ):
+        assert _fetch_tags("reg.io/a/b") == ["0.1"]
