@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import tomllib
 from functools import cache
@@ -133,6 +134,7 @@ def _cargo_resolved_versions(
         ["cargo", "metadata", "--format-version", "1"],
         ws.path,
         timeout=TIMEOUT_CHECK if timeout is None else timeout,
+        env={**os.environ, "RUSTUP_AUTO_INSTALL": "0"},
     )
     if proc.returncode != 0:
         return None
