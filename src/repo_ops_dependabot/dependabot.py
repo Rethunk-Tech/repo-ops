@@ -72,7 +72,7 @@ from repo_ops_core.discovery import discover_repos
 from repo_ops_core.exclude import filter_repo_paths, merge_exclude_patterns
 from repo_ops_core.git import github_owner_repo as _owner_repo
 from repo_ops_core.git import github_remote as _github_remote
-from repo_ops_core.git import repo_label, run_git
+from repo_ops_core.git import is_git_dirty, repo_label, run_git
 from repo_ops_core.version_utils import pep440_precedence, semver_tuple
 from repo_ops_core.walk import iter_scanned_dirs
 from repo_ops_lockfiles.parsers import (
@@ -772,8 +772,7 @@ def _close_blocker(repo: str, default_branch: str | None) -> str:
     ref = f"origin/{default_branch}" if default_branch else "@{upstream}"
     if run_git(repo, "merge-base", "--is-ancestor", "HEAD", ref, timeout=10).returncode != 0:
         return f"checkout has commits not on {ref}"
-    status = run_git(repo, "status", "--porcelain", "--ignore-submodules=dirty", timeout=30)
-    if status.returncode != 0 or status.stdout.strip():
+    if is_git_dirty(repo):
         return "checkout has uncommitted changes"
     return ""
 

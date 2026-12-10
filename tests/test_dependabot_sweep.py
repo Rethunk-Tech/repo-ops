@@ -1045,8 +1045,18 @@ def test_close_refused_when_git_status_fails(tmp_path: Path) -> None:
             return MagicMock(returncode=128, stdout="")
         return real_run_git(repo, *args, **kw)
 
-    with patch("repo_ops_dependabot.dependabot.run_git", side_effect=run_git):
+    with patch("repo_ops_core.git.run_git", side_effect=run_git):
         rr, mock_close = _scan(_synced_repo(tmp_path), [_LODASH_PR])
+
+    mock_close.assert_not_called()
+    assert "uncommitted changes" in rr.prs[0].close_error
+
+
+def test_close_refused_during_an_in_progress_operation(tmp_path: Path) -> None:
+    repo = _synced_repo(tmp_path)
+    (repo / ".git" / "MERGE_HEAD").write_text("0" * 40 + "\n", encoding="utf-8")
+
+    rr, mock_close = _scan(repo, [_LODASH_PR])
 
     mock_close.assert_not_called()
     assert "uncommitted changes" in rr.prs[0].close_error
