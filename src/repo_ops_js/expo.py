@@ -14,6 +14,8 @@ shipped file is what an offline check uses and needs no network during ``plan``.
 from __future__ import annotations
 
 import re
+from functools import lru_cache
+from pathlib import Path
 
 from repo_ops_core.filesystem import read_json_file
 from repo_ops_core.holds import HoldRule, workspace_rel
@@ -76,7 +78,29 @@ def _expo_app(
     """``(package.json, declared names, installed expo version, bundled specs)`` for an Expo app."""
     if ws.ecosystem != "node":
         return None
-    pkg = read_json_file(ws.path / "package.json") or {}
+    files = [ws.path / "package.json"]
+    for base in dict.fromkeys((ws.path, ws.git_repo)):
+        files += [
+            base / "node_modules" / "expo" / n
+            for n in ("package.json", "bundledNativeModules.json")
+        ]
+    # Every package the run holds or aligns asks again: re-read only when a file changed.
+    return _read_expo_app(ws.path, ws.git_repo, tuple((f, _mtime_ns(f)) for f in files))
+
+
+def _mtime_ns(path: Path) -> int | None:
+    try:
+        return path.stat().st_mtime_ns
+    except OSError:
+        return None
+
+
+@lru_cache(maxsize=64)
+def _read_expo_app(
+    path: Path, git_repo: Path, stamps: tuple[tuple[Path, int | None], ...]
+) -> tuple[dict[str, object], set[str], str, dict[str, str]] | None:
+    del stamps  # cache key only
+    pkg = read_json_file(path / "package.json") or {}
     declared: set[str] = set()
     for section in _SECTIONS:
         deps = pkg.get(section)
@@ -85,7 +109,7 @@ def _expo_app(
     if "expo" not in declared:
         return None
     # Hoisted installs keep expo at the repo root; the member directory is checked first.
-    for base in dict.fromkeys((ws.path, ws.git_repo)):
+    for base in dict.fromkeys((path, git_repo)):
         meta = read_json_file(base / "node_modules" / "expo" / "package.json")
         bundled = read_json_file(base / "node_modules" / "expo" / "bundledNativeModules.json")
         if meta and isinstance(meta.get("version"), str) and bundled is not None:
