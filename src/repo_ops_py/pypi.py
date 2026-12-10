@@ -8,7 +8,6 @@ against PyPI the same way).
 from __future__ import annotations
 
 import json
-from functools import cache
 from http.client import HTTPSConnection
 from urllib.parse import quote
 
@@ -16,8 +15,21 @@ from repo_ops_core.constants import TIMEOUT_CHECK
 from repo_ops_core.version_utils import semver_tuple
 
 
-@cache
+_documents: dict[str, dict] = {}
+
+
 def _pypi_document(package: str) -> dict | None:
+    """The package JSON; only a successful fetch is cached, so a transient failure retries."""
+    cached = _documents.get(package)
+    if cached is not None:
+        return cached
+    document = _fetch_document(package)
+    if document is not None:
+        _documents[package] = document
+    return document
+
+
+def _fetch_document(package: str) -> dict | None:
     connection = HTTPSConnection("pypi.org", timeout=TIMEOUT_CHECK)
     try:
         connection.request(

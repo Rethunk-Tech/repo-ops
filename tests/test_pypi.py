@@ -5,16 +5,16 @@ from unittest.mock import patch
 
 import pytest
 
-from repo_ops_py.pypi import _pypi_document, pypi_latest, pypi_releases
+from repo_ops_py.pypi import _documents, pypi_latest, pypi_releases
 
 _CONNECTION = "repo_ops_py.pypi.HTTPSConnection"
 
 
 @pytest.fixture(autouse=True)
 def _fresh_documents():
-    _pypi_document.cache_clear()
+    _documents.clear()
     yield
-    _pypi_document.cache_clear()
+    _documents.clear()
 
 
 class _FakeResponse:
@@ -112,3 +112,9 @@ def test_latest_and_releases_share_one_fetch() -> None:
     assert _lookup(pypi_latest, "rich", body) == "2.0"
     # A second lookup of the same package must not open another connection.
     assert _lookup(pypi_releases, "rich", OSError("refetched")) == ["2.0"]
+
+
+def test_a_failed_lookup_is_not_cached() -> None:
+    assert _lookup(pypi_latest, "rich", OSError("blip")) is None
+    body = json.dumps({"info": {"version": "2.0"}}).encode()
+    assert _lookup(pypi_latest, "rich", body) == "2.0"
