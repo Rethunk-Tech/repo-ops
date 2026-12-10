@@ -29,6 +29,7 @@ from repo_ops_core.git import repo_label
 from repo_ops_core.parallel import run_bounded_pool
 from repo_ops_core.process import isolate_user_config, run
 from repo_ops_core.tee import tee_stdout_stderr
+from repo_ops_core.text import first_error_line
 from repo_ops_upgrade.run import _default_jobs as default_jobs
 
 TIMEOUT_LIST = 60
@@ -237,9 +238,10 @@ def _run_one(
             if recorded is not None:
                 result.failed, result.logs = recorded
             result.detail = (proc.stderr or proc.stdout or "").strip()[-2000:]
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+    except Exception as exc:
+        # run_bounded_pool raises when a worker does, which would abort the whole report.
         result.status = "error"
-        result.detail = str(exc)
+        result.detail = str(exc) or repr(exc)
     finally:
         result.elapsed_s = time.monotonic() - started
     return result

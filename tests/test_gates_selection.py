@@ -206,3 +206,18 @@ def test_gate_listing_nonzero_exit_raises(tmp_path: Path, monkeypatch: pytest.Mo
     repo = _install_gate(tmp_path, monkeypatch, {"listing_code": 1})
     with pytest.raises(ValueError, match="gate --json exited 1"):
         _gate_listing(repo, e2e=False)
+
+
+def test_a_raising_worker_is_an_error_and_the_report_names_the_cause(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def boom(*_a: object, **_k: object) -> None:
+        raise RuntimeError("kaboom")
+
+    monkeypatch.setattr("repo_ops_gates.gates._gate_listing", boom)
+    result = _run_one(tmp_path, [str(tmp_path)])
+    assert (result.status, result.detail) == ("error", "kaboom")
+
+    result.detail = "gate: FAIL exit 1  lint  1s\nsrc/a.ts:3:1 lint/style error boom"
+    _print_report([result], elapsed=1.0)
+    assert "src/a.ts:3:1 lint/style error boom" in capsys.readouterr().out

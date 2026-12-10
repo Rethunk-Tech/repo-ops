@@ -18,10 +18,12 @@ def run_bounded_pool[T, R](
 ) -> list[R]:
     """Run *fn* over *items* with at most *max_in_flight* tasks at once.
 
-    Worker exceptions are logged and skipped (the failed item is omitted from
-    the returned list) so one bad workspace does not abort the fleet run.
+    A raising worker does not stop the others: every item runs, then the
+    failures are raised together as an ExceptionGroup, so a dropped item can
+    never read as success. Workers that must not raise catch their own errors.
     """
     results: list[R] = []
+    failures: list[Exception] = []
     pending: list[T] = list(items)
     futures: dict[concurrent.futures.Future[R], T] = {}
     while pending or futures:
@@ -39,11 +41,14 @@ def run_bounded_pool[T, R](
             item = futures.pop(fut)
             try:
                 result = fut.result()
-            except Exception:
+            except Exception as exc:
+                failures.append(exc)
                 _LOG.exception(
                     "run_bounded_pool worker failed for item=%r",
                     item,
                 )
                 continue
             results.append(result)
+    if failures:
+        raise ExceptionGroup("run_bounded_pool workers failed", failures)
     return results

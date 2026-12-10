@@ -47,8 +47,8 @@ def test_a_gate_over_the_run_ceiling_is_an_error_not_a_dropped_repo(
 ) -> None:
     """A hung gate raises TimeoutExpired, which must not fall out of the pool.
 
-    ``run_bounded_pool`` logs and drops an item whose worker raises, so a
-    swallowed timeout reported success with the repo missing from the results.
+    a worker that raises makes ``run_bounded_pool`` raise, so a
+    swallowed timeout would otherwise abort the whole fleet report.
     """
     monkeypatch.setattr(
         "repo_ops_gates.gates._gate_listing", lambda repo, *, e2e: (["test"], "", 0)
