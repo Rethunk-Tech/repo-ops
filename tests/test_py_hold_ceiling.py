@@ -8,7 +8,11 @@ from unittest.mock import patch
 from repo_ops_core.holds import HoldRule, clear_hold_caches
 from repo_ops_models import Change
 from repo_ops_py import uv_lock
-from repo_ops_py.direct_requirements import bumped_requirement
+from repo_ops_py.direct_requirements import (
+    bumped_requirement,
+    direct_dependencies,
+    requirement_satisfied,
+)
 
 _RULE = HoldRule(package="httpx", max_version="0.27", ecosystem="py")
 _RELEASES = ["0.25.2", "0.27.0", "0.27.2", "0.28.0", "0.28.1", "0.28.2rc1"]
@@ -50,3 +54,30 @@ def test_bumped_requirement_keeps_the_compatible_release_width() -> None:
     assert bumped_requirement("~=1.4", "2.0.3") == "~=2.0"
     assert bumped_requirement("~=1.4.2", "2.0.3") == "~=2.0.3"
     assert bumped_requirement("~=1.4", "2") == "~=2.0"
+
+
+def test_direct_dependencies_reads_project_list_and_pdm_table(
+    tmp_path: Path, make_workspace
+) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\ndependencies = ["httpx[http2]>=0.27 ; python_version >= \'3.9\'", "bare", 3]\n'
+        '[tool.pdm.dependencies]\nrich = " ^13 "\nbad = 1\n'
+    )
+    deps = direct_dependencies(_ws(tmp_path, make_workspace))
+    assert deps == {
+        "httpx": "[http2]>=0.27 ; python_version >= '3.9'",
+        "bare": "",
+        "rich": "^13",
+    }
+
+
+def test_bumped_requirement_keeps_caret_tilde_and_exact_operators() -> None:
+    assert bumped_requirement("^1.2", "2.0.0") == "^2.0.0"
+    assert bumped_requirement("~1.2", "1.3.1") == "~1.3.1"
+    assert bumped_requirement("==1.2", "1.3.1") == "==1.3.1"
+
+
+def test_url_and_wildcard_requirements_are_not_bumped() -> None:
+    assert requirement_satisfied("2.0.0", "@ https://example.com/bar-1.0-py3-none-any.whl")
+    assert requirement_satisfied("1.2.5", "==1.2.*")
+    assert not requirement_satisfied("1.3.0", "==1.2.*")

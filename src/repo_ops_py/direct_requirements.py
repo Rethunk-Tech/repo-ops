@@ -45,8 +45,16 @@ def latest_version(package: str) -> str:
     return latest
 
 
-def requirement_satisfied(version: str, requirement: str) -> bool:
-    return _requirement_satisfied(version, requirement, default_operator="^")
+def requirement_satisfied(version: str, requirement: str, *, default_operator: str = "^") -> bool:
+    """Like the core matcher, but a direct-URL requirement never needs a bump and
+    ``==1.2.*`` admits every 1.2 release (the core matcher reads it as exactly 1.2.0)."""
+    stripped = requirement.split(";", 1)[0].strip()
+    if stripped.startswith("@"):
+        return True
+    wildcard = re.fullmatch(r"==\s*([0-9][^*,\s]*)\.\*", stripped)
+    if wildcard and (version == wildcard.group(1) or version.startswith(wildcard.group(1) + ".")):
+        return True
+    return _requirement_satisfied(version, requirement, default_operator=default_operator)
 
 
 def _bumped_specifier(stripped: str, latest: str, hold: HoldRule | None) -> str:
