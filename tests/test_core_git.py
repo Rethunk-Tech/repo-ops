@@ -79,3 +79,19 @@ def test_is_git_dirty_counts_an_operation_in_progress(
 def test_github_owner_repo_accepts_ssh_url_with_port() -> None:
     assert github_owner_repo("ssh://git@github.com:22/owner/repo.git") == "owner/repo"
     assert github_owner_repo("ssh://git@github.com/owner/repo.git") == "owner/repo"
+
+
+def test_run_git_missing_cwd_raises(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        run_git(tmp_path / "gone", "status")
+
+
+def test_is_git_dirty_on_timeout_and_failed_marker_lookup(tmp_path: Path) -> None:
+    from unittest.mock import MagicMock, patch
+
+    ok = MagicMock(returncode=0, stdout="")
+    bad = MagicMock(returncode=128, stdout="")
+    with patch("repo_ops_core.git.run_git", side_effect=subprocess.TimeoutExpired("git", 1)):
+        assert is_git_dirty(tmp_path) is True
+    with patch("repo_ops_core.git.run_git", side_effect=[ok, bad]):
+        assert is_git_dirty(tmp_path) is True
