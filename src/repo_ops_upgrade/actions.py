@@ -52,6 +52,8 @@ _FAILED_LOOKUPS: set[str] = set()
 # reuse costs at most one sweep's delay on a bump and saves a `gh api` round
 # trip per action on every run.
 _TAG_CACHE_MAX_AGE_S = 6 * 60 * 60
+# Entries past the cap are dropped oldest first, like the actionlint cache.
+_TAG_CACHE_MAX_ENTRIES = 1024
 _GITHUB_OWNER_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
 
 
@@ -129,6 +131,9 @@ def save_tag_cache_from(store: dict[str, dict | None]) -> None:
         if old is not None and {**old, "ts": 0} == {**fresh, "ts": 0}:
             continue
         merged[repo] = fresh
+    if len(merged) > _TAG_CACHE_MAX_ENTRIES:
+        newest = sorted(merged, key=lambda k: merged[k].get("ts", 0), reverse=True)
+        merged = {k: merged[k] for k in newest[:_TAG_CACHE_MAX_ENTRIES]}
     with contextlib.suppress(OSError):
         path.parent.mkdir(parents=True, exist_ok=True)
         write_json_atomic(path, merged)

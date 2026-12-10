@@ -209,3 +209,18 @@ def test_saving_an_unchanged_tag_entry_keeps_its_fetch_time(
     store["owner/repo"] = {**info, "all_tags": {"v1.31", "v1.36"}}
     save_tag_cache_from(store)
     assert json.loads(path.read_text(encoding="utf-8"))["owner/repo"]["ts"] > old_ts
+
+
+def test_saving_the_tag_cache_drops_the_oldest_entries_past_the_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    monkeypatch.setattr("repo_ops_upgrade.actions._TAG_CACHE_MAX_ENTRIES", 2)
+    path = tmp_path / "repo-ops" / "action-tags.json"
+    save_tag_cache_from({"old/repo": None})
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    saved["old/repo"]["ts"] -= 3600
+    path.write_text(json.dumps(saved), encoding="utf-8")
+
+    save_tag_cache_from({"a/repo": None, "b/repo": None})
+    assert set(json.loads(path.read_text(encoding="utf-8"))) == {"a/repo", "b/repo"}
