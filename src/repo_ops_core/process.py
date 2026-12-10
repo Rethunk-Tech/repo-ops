@@ -537,6 +537,24 @@ def _no_expand_flag() -> list[str]:
     return ["--expand-environment=no"] if version >= 254 else []
 
 
+def scope_prefix(cap: str, *, tasks: str = "", extra: list[str] | None = None) -> list[str]:
+    """The ``systemd-run`` argv prefix that opens a user scope capped at *cap* (swap off)."""
+    return [
+        "systemd-run",
+        "--user",
+        "--scope",
+        "--quiet",
+        *_no_expand_flag(),
+        *(extra or []),
+        "-p",
+        f"MemoryMax={cap}",
+        "-p",
+        "MemorySwapMax=0",
+        *(["-p", f"TasksMax={tasks}"] if tasks.isdigit() else []),
+        "--",
+    ]
+
+
 def _memory_scope(root: Path) -> list[str]:
     """``systemd-run`` prefix that starts the sandbox in its own capped scope, from outside it.
 
@@ -553,20 +571,7 @@ def _memory_scope(root: Path) -> list[str]:
         return []
     raw = os.environ.get("XDG_RUNTIME_DIR")
     if shutil.which("systemd-run") and raw and (Path(raw) / "systemd" / "private").is_socket():
-        tasks = str(limits.get("tasks_max") or "")
-        return [
-            "systemd-run",
-            "--user",
-            "--scope",
-            "--quiet",
-            *_no_expand_flag(),
-            "-p",
-            f"MemoryMax={cap}",
-            "-p",
-            "MemorySwapMax=0",
-            *(["-p", f"TasksMax={tasks}"] if tasks.isdigit() else []),
-            "--",
-        ]
+        return scope_prefix(cap, tasks=str(limits.get("tasks_max") or ""))
     if not _scope_warned:
         _scope_warned = True
         print(
