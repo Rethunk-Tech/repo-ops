@@ -14,7 +14,8 @@ from pathlib import Path
 from repo_ops_container.container import is_container_workspace
 from repo_ops_core.discovery import discover_repos
 from repo_ops_core.filesystem import is_workspace_member, read_toml_file
-from repo_ops_core.git import git_repo_for, repo_label
+from repo_ops_core.git import git_repo_for, repo_label, run_git
+from repo_ops_core.process import run
 from repo_ops_core.walk import git_ignored_dirs, iter_scanned_dirs
 from repo_ops_js.workspaces import (
     detect_node_manager,
@@ -33,7 +34,7 @@ def _cargo_metadata_workspace_members(mdir: Path) -> set[str] | None:
     if shutil.which("cargo") is None:
         return None
     try:
-        result = subprocess.run(
+        result = run(
             [
                 "cargo",
                 "metadata",
@@ -43,14 +44,12 @@ def _cargo_metadata_workspace_members(mdir: Path) -> set[str] | None:
                 "--manifest-path",
                 str(mdir / "Cargo.toml"),
             ],
-            cwd=mdir,
-            check=True,
-            capture_output=True,
-            text=True,
+            mdir,
             timeout=60,
             # A rust-toolchain.toml pin must not make rustup install a toolchain here.
-            env={**os.environ, "RUSTUP_AUTO_INSTALL": "0"},
+            env={"RUSTUP_AUTO_INSTALL": "0"},
         )
+        result.check_returncode()
         metadata = json.loads(result.stdout)
     except subprocess.TimeoutExpired:
         return None
@@ -256,12 +255,10 @@ def _register_workspace(
 
 
 def _has_network_origin(repo: str) -> bool:
-    proc = subprocess.run(
-        ["git", "-C", repo, "config", "--get", "remote.origin.url"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        proc = run_git(repo, "config", "--get", "remote.origin.url")
+    except (OSError, subprocess.SubprocessError):
+        return False
     url = proc.stdout.strip()
     if not url or url.startswith(("/", ".", "~", "file://")):
         return False

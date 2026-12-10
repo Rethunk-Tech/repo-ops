@@ -347,7 +347,7 @@ def test_cargo_metadata_timeout_falls_back_to_manifest_members(
         assert kwargs["timeout"] == 60
         raise subprocess.TimeoutExpired(cmd=args[0], timeout=60)
 
-    monkeypatch.setattr("repo_ops_upgrade.discovery.subprocess.run", timeout)
+    monkeypatch.setattr("repo_ops_upgrade.discovery.run", timeout)
 
     assert cargo_workspace_members(repo) == {"crates/*"}
 
@@ -479,3 +479,9 @@ def test_cargo_metadata_does_not_install_a_pinned_toolchain(tmp_path: Path):
             ["rustup", "toolchain", "list"], capture_output=True, text=True, check=True
         ).stdout
         assert "1.60.0" not in installed
+
+
+def test_discover_all_warns_for_a_missing_root(tmp_path: Path) -> None:
+    diags = DiscoveryDiagnostics()
+    assert discover_all([str(tmp_path / "nope")], diagnostics=diags) == []
+    assert any("nope" in w["path"] for w in diags.warnings)
