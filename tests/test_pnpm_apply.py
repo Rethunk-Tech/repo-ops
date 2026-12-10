@@ -11,6 +11,7 @@ import pytest
 from repo_ops_core.holds import HoldRule
 from repo_ops_js_pnpm.pnpm import (
     _bucket_pnpm_pkg,
+    _pnpm_outdated,
     apply_pnpm,
 )
 from repo_ops_models import Change
@@ -123,6 +124,18 @@ def test_bucket_pnpm_pkg_falls_through_when_latest_unknown(
     assert changes[0].name == "axios"
     assert changes[0].to == "1.7.0"
     assert behind_latest == []
+
+
+def test_pnpm_outdated_parses_a_list_payload(tmp_path: Path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")
+    payload = '[{"name": "axios", "current": "1.6.0", "wanted": "1.7.0", "latest": "1.8.0"}]'
+    with patch(
+        "repo_ops_js_pnpm.pnpm.run",
+        return_value=subprocess.CompletedProcess([], 0, stdout=payload, stderr=""),
+    ):
+        changes, behind = _pnpm_outdated(ws)
+    assert changes == [Change("axios", "1.6.0", "1.8.0")]
+    assert behind == []
 
 
 def test_bucket_pnpm_pkg_uses_latest_when_known(
