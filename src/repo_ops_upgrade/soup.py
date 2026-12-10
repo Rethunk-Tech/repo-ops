@@ -116,6 +116,11 @@ def _realign_version_column(lines: list[str], changed: set[int]) -> list[str]:
     return out
 
 
+def with_original_eol(path: Path, text: str) -> str:
+    """*text* (read with universal newlines) with CRLF restored when *path* uses it."""
+    return text.replace("\n", "\r\n") if b"\r\n" in path.read_bytes() else text
+
+
 def sync_soup_versions(
     repo_root: Path, changes: list[Change], lock_dirs: list[Path] | None = None
 ) -> bool:
@@ -155,5 +160,7 @@ def sync_soup_versions(
     updated = "".join(_realign_version_column(out, changed))
     if updated == text:
         return False
-    guarded_write(path, updated.encode("utf-8"), repo_root, appender="soup")
+    guarded_write(
+        path, with_original_eol(path, updated).encode("utf-8"), repo_root, appender="soup"
+    )
     return True

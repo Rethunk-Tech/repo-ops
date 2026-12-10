@@ -139,6 +139,18 @@ def test_exact_engines_node_crosses_to_the_newest_lts(tmp_path: Path) -> None:
     assert '"node": "26.4.0"' in (tmp_path / "package.json").read_text()
 
 
+def test_crlf_pin_files_keep_their_line_endings(tmp_path: Path) -> None:
+    (tmp_path / "package.json").write_bytes(
+        b'{\r\n  "engines": {"node": "22.10.0"},\r\n  "name": "x"\r\n}\r\n'
+    )
+    (tmp_path / ".nvmrc").write_bytes(b"v22.9.0\r\n")
+    toolchains.apply_toolchains(_ws(tmp_path, "node"))
+    assert (tmp_path / ".nvmrc").read_bytes() == b"v26.4.0\r\n"
+    pkg = (tmp_path / "package.json").read_bytes()
+    assert b"26.4.0" in pkg
+    assert pkg.count(b"\r\n") == pkg.count(b"\n")
+
+
 def test_engines_node_floor_is_left_alone(tmp_path: Path) -> None:
     body = '{\n  "engines": {"node": ">=22"},\n  "name": "x"\n}\n'
     (tmp_path / "package.json").write_text(body)

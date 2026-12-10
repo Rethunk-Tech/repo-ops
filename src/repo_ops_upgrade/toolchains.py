@@ -37,6 +37,7 @@ from repo_ops_go.go import go_work_dir_for, tidy_go_module
 from repo_ops_models import Change, Workspace
 from repo_ops_py.pypi import pypi_latest
 from repo_ops_upgrade.actions import discover_workflow_files
+from repo_ops_upgrade.soup import with_original_eol
 
 logger = logging.getLogger(__name__)
 
@@ -499,13 +500,13 @@ def _apply_workflow_input(pin: _Input, new: str, root: Path) -> bool:
                 return False
             lines[sha_index] = _SHA256_RE.sub(digest, lines[sha_index], count=1)
         lines[index] = rewritten + lines[index][len(body) :]
-        guarded_write(pin.path, "".join(lines).encode("utf-8"), root, appender="toolchains")
+        guarded_write(pin.path, _encode(pin.path, "".join(lines)), root, appender="toolchains")
         return True
     m = _WS_KEY_RE.match(lines[index].rstrip("\r\n"))
     if m is None or m.group("value") != pin.version:
         return False
     lines[index] = lines[index][: m.start("value")] + new + lines[index][m.end("value") :]
-    guarded_write(pin.path, "".join(lines).encode("utf-8"), root, appender="toolchains")
+    guarded_write(pin.path, _encode(pin.path, "".join(lines)), root, appender="toolchains")
     return True
 
 
@@ -539,6 +540,10 @@ def _read(path: Path) -> str | None:
         return path.read_text(encoding="utf-8")
     except OSError:
         return None
+
+
+def _encode(path: Path, text: str) -> bytes:
+    return with_original_eol(path, text).encode("utf-8")
 
 
 def _current(pin: _Pin) -> str | None:
@@ -629,16 +634,22 @@ def _log_major_moves(rows: list[tuple[str, str, str]]) -> None:
             logger.info("major move %s: %s → %s", label, cur, new)
 
 
+def _rows_to_changes(
+    moves: list[tuple[_Pin, str, str]],
+    input_moves: list[tuple[_Input, str, str]],
+    behind: list[Change],
+    input_behind: list[Change],
+) -> tuple[list[Change], list[Change]]:
+    rows: list[tuple[_Pin | _Input, str, str]] = [*moves, *input_moves]
+    _log_major_moves([(pin.label, cur, new) for pin, cur, new in rows])
+    return [Change(pin.label, cur, new) for pin, cur, new in rows], behind + input_behind
+
+
 def plan_toolchains(ws: Workspace) -> tuple[list[Change], list[Change]]:
     """``(changes, behind_latest)`` for the toolchain pins in *ws*; writes nothing."""
     moves, behind = _plan(ws)
     input_moves, input_behind = _workflow_moves(ws)
-    rows = moves + input_moves
-    _log_major_moves([(pin.label, cur, new) for pin, cur, new in rows])
-    return (
-        [Change(pin.label, cur, new) for pin, cur, new in rows],
-        behind + input_behind,
-    )
+    return _rows_to_changes(moves, input_moves, behind, input_behind)
 
 
 def plan_toolchain_pins(ws: Workspace) -> tuple[list[tuple[_Pin, str, str]], list[Change]]:
@@ -673,7 +684,9 @@ def apply_toolchains(
             continue
         guarded_write(
             pin.path,
-            pin.regex.sub(lambda m, new=new: m.group("pre") + new, text, count=1).encode("utf-8"),
+            _encode(
+                pin.path, pin.regex.sub(lambda m, new=new: m.group("pre") + new, text, count=1)
+            ),
             ws.git_repo,
             appender="toolchains",
         )
@@ -683,12 +696,7 @@ def apply_toolchains(
         # Past go 1.17 go.mod must list every module the build needs, so a
         # raised directive is only valid once tidy has filled them in.
         tidy_go_module(ws)
-    rows = moves + input_moves
-    _log_major_moves([(pin.label, cur, new) for pin, cur, new in rows])
-    return (
-        [Change(pin.label, cur, new) for pin, cur, new in rows],
-        behind + input_behind,
-    )
+    return _rows_to_changes(moves, input_moves, behind, input_behind)
 
 
 def merge_toolchains(

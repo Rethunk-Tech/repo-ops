@@ -120,3 +120,20 @@ def test_unbumped_row_the_lockfile_still_holds_is_left_alone(tmp_path: Path) -> 
     _lock_next(repo, "4.6.5")
     assert sync_soup_versions(repo, [Change("next", "^16.3.0", "^16.4.0")])
     assert "| `zod` | `4.6.5` |" in (repo / "docs/SOUP.md").read_text()
+
+
+def test_crlf_table_keeps_its_line_endings(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo / "docs/SOUP.md").write_bytes(TABLE.replace("\n", "\r\n").encode())
+    (repo / "package-lock.json").write_text(
+        '{"packages":{"node_modules/next":{"version":"16.4.0"}}}', encoding="utf-8"
+    )
+    assert sync_soup_versions(repo, [Change("next", "^16.3.0", "^16.4.0")])
+    assert (repo / "docs/SOUP.md").read_bytes() == TABLE.replace("16.3.0", "16.4.0").replace(
+        "\n", "\r\n"
+    ).encode()
+
+
+def test_missing_table_file_is_a_no_op(tmp_path: Path) -> None:
+    (tmp_path / ".repo-ops.toml").write_text('[soup]\npath = "docs/SOUP.md"\n')
+    assert not sync_soup_versions(tmp_path, [Change("next", "^16.3.0", "^16.4.0")])
