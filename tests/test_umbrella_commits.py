@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+from subprocess import CompletedProcess
 from typing import Literal
 from unittest.mock import patch
+
+import pytest
 
 from repo_ops_upgrade.post_apply_commit import (
     CommitOutcome,
@@ -205,3 +208,26 @@ def test_umbrella_commit_message_shape(
     assert msg.startswith("chore(submodules): bump 1 child pin(s)")
     # Body must name the child.
     assert "libx" in msg
+
+
+@pytest.mark.parametrize("failing", ["add", "commit"])
+def test_umbrella_git_failure_is_failed_outcome(tmp_path: Path, failing: str) -> None:
+    umbrella = tmp_path / "umbrella"
+    child = umbrella / "libx"
+    child.mkdir(parents=True)
+    links = [SubmoduleLink(path="libx", git_repo=child.resolve(), parent=umbrella.resolve())]
+
+    def _fake_run_git(repo: Path, *args: str, timeout: int = 60) -> CompletedProcess[str]:
+        rc = 1 if args[0] == failing else 0
+        out = " M libx\0" if args[0] == "status" else ""
+        return CompletedProcess(list(args), rc, stdout=out, stderr=f"{failing} boom")
+
+    with patch("repo_ops_upgrade.post_apply_commit.run_git", side_effect=_fake_run_git):
+        outcomes, code = commit_umbrella_submodule_pointers(
+            links, [_make_child_outcome(child.resolve())], quiet=True
+        )
+    assert code == 1
+    assert [o.status for o in outcomes] == ["failed"]
+    assert f"{failing} boom" in (outcomes[0].detail or "")
+    if failing == "add":
+        assert "git add" in (outcomes[0].detail or "")
