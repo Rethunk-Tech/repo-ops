@@ -206,6 +206,11 @@ def _command_failure(label: str, proc: subprocess.CompletedProcess[str]) -> Runt
 
 def _isolated_yarn_ignore(src: str, names: list[str]) -> set[str]:
     ignored = {name for name in names if name in YARN_ISOLATED_COPY_SKIP}
+    # An absolute link would let yarn write the real file through the copy.
+    for name in names:
+        link = Path(src) / name
+        if link.is_symlink() and os.path.isabs(os.readlink(link)):
+            ignored.add(name)
     if Path(src).name == ".yarn":
         ignored.update(name for name in names if name in YARN_ISOLATED_YARN_SKIP)
     return ignored

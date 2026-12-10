@@ -138,3 +138,20 @@ def test_yarn_lock_duplicate_ranges_keep_the_highest_resolved_version(tmp_path: 
         encoding="utf-8",
     )
     assert _resolved_versions(lock) == {"left-pad": "1.3.0"}
+
+
+def test_isolated_copy_drops_absolute_symlinks(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "package.json").write_text("{}", encoding="utf-8")
+    outside = tmp_path / "outside.lock"
+    outside.write_text("orig", encoding="utf-8")
+    (repo / "yarn.lock").symlink_to(outside)
+    (repo / "rel.lock").symlink_to("package.json")
+    dest_root = tmp_path / "copy"
+    dest_root.mkdir()
+    ws = Workspace(path=repo, git_repo=repo, ecosystem="node", manager="yarn", label="r")
+    copied = _copy_yarn_workspace_to_temp(ws, dest_root)
+    assert not (copied / "yarn.lock").is_symlink()
+    assert not (copied / "yarn.lock").exists()
+    assert (copied / "rel.lock").is_symlink()
