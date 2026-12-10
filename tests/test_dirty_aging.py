@@ -83,6 +83,24 @@ def test_cache_clear_removes_entry(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _skip_bundle(tmp_path: Path):
+    from repo_ops_models import RepoBundle, Workspace, WorkspaceResult
+
+    ws = Workspace(
+        path=tmp_path,
+        ecosystem="node",
+        manager="npm",
+        git_repo=tmp_path,
+        label="test-repo",
+    )
+    error = f"{DIRTY_SKIP_MARKER} (name the checkout as a root to update it anyway)"
+    return RepoBundle(
+        git_repo=tmp_path,
+        label="test-repo",
+        workspaces=[WorkspaceResult(workspace=ws, status="skip", error=error)],
+    )
+
+
 def _make_ws(tmp_path: Path, *, manager: str = "npm"):
     from repo_ops_models import Workspace
 
@@ -106,21 +124,9 @@ def test_human_report_skip_shows_aging(tmp_path: Path, monkeypatch: pytest.Monke
     state_mod.cache_record_dirty_skip(str(tmp_path), date(2026, 5, 1))
     state_mod.cache_record_dirty_skip(str(tmp_path), date(2026, 5, 2))
 
-    from repo_ops_models import RepoBundle, WorkspaceResult
     from repo_ops_upgrade.report import print_human_report
 
-    ws = _make_ws(tmp_path)
-    bundle = RepoBundle(
-        git_repo=tmp_path,
-        label="test-repo",
-        workspaces=[
-            WorkspaceResult(
-                workspace=ws,
-                status="skip",
-                error=f"{DIRTY_SKIP_MARKER} (name the checkout as a root to update it anyway)",
-            )
-        ],
-    )
+    bundle = _skip_bundle(tmp_path)
     buf = io.StringIO()
     with patch("sys.stdout", buf):
         print_human_report(
@@ -139,21 +145,9 @@ def test_human_report_skip_no_aging_without_history(
     """Human report skip line shows plain error when no state entry exists."""
     # No cache entry for this path
 
-    from repo_ops_models import RepoBundle, WorkspaceResult
     from repo_ops_upgrade.report import print_human_report
 
-    ws = _make_ws(tmp_path)
-    bundle = RepoBundle(
-        git_repo=tmp_path,
-        label="test-repo",
-        workspaces=[
-            WorkspaceResult(
-                workspace=ws,
-                status="skip",
-                error=f"{DIRTY_SKIP_MARKER} (name the checkout as a root to update it anyway)",
-            )
-        ],
-    )
+    bundle = _skip_bundle(tmp_path)
     buf = io.StringIO()
     with patch("sys.stdout", buf):
         print_human_report(
@@ -176,21 +170,9 @@ def test_json_payload_dirty_skip_fields(tmp_path: Path, monkeypatch: pytest.Monk
     """JSON workspace entry gains dirty_since + dirty_skip_runs on dirty skip."""
     state_mod.cache_record_dirty_skip(str(tmp_path), date(2026, 6, 1))
 
-    from repo_ops_models import RepoBundle, WorkspaceResult
     from repo_ops_upgrade.report import build_json_payload
 
-    ws = _make_ws(tmp_path)
-    bundle = RepoBundle(
-        git_repo=tmp_path,
-        label="test-repo",
-        workspaces=[
-            WorkspaceResult(
-                workspace=ws,
-                status="skip",
-                error=f"{DIRTY_SKIP_MARKER} (name the checkout as a root to update it anyway)",
-            )
-        ],
-    )
+    bundle = _skip_bundle(tmp_path)
     payload = build_json_payload({tmp_path: bundle}, roots=[str(tmp_path)], mode="apply")
     ws_entry = payload["repos"][0]["workspaces"][0]
     assert ws_entry.get("dirty_since") == "2026-06-01"
