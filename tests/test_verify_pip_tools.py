@@ -5,59 +5,42 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from repo_ops_upgrade.verify import verify_workspace
 
 
-def test_pip_tools_verify_detects_drift(tmp_path: Path, make_workspace, make_proc) -> None:
-    """verify_workspace must return an error string when requirements.txt drifts from compiled output."""
-    req_in = tmp_path / "requirements.in"
-    req_in.write_text("requests\n", encoding="utf-8")
-    # requirements.txt pins an older version
-    req_txt = tmp_path / "requirements.txt"
-    req_txt.write_text("requests==2.28.0\n", encoding="utf-8")
-
-    # compiled output proposes a newer version — drift detected
-    compiled = "requests==2.31.0\n"
-
-    with (
-        patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/uv"),
-        patch(
-            "repo_ops_upgrade.verify.run",
-            return_value=make_proc(0, compiled),
-        ),
-    ):
-        result = verify_workspace(
-            make_workspace(tmp_path, ecosystem="python", manager="pip-tools", label="demo"),
-        )
-
-    assert result is not None, "expected a drift error, got None (silent pass)"
-    assert "requests" in result
-
-
-def test_pip_tools_verify_passes_when_in_sync(tmp_path: Path, make_workspace, make_proc) -> None:
-    """verify_workspace must return None when requirements.txt matches compiled output."""
-    req_in = tmp_path / "requirements.in"
-    req_in.write_text("requests\n", encoding="utf-8")
-    req_txt = tmp_path / "requirements.txt"
-    req_txt.write_text("requests==2.31.0\n", encoding="utf-8")
-
-    compiled = "requests==2.31.0\n"
+@pytest.mark.parametrize(
+    ("pinned", "gate_called"),
+    [
+        # requirements.txt pins an older version than the compiled output: drift, no hand-over.
+        ("2.28.0", False),
+        # In sync hands over to gate: its verdict, not a silent pass, is the result.
+        ("2.31.0", True),
+    ],
+)
+def test_pip_tools_verify_drift_vs_in_sync(
+    tmp_path: Path, make_workspace, make_proc, pinned: str, gate_called: bool
+) -> None:
+    (tmp_path / "requirements.in").write_text("requests\n", encoding="utf-8")
+    (tmp_path / "requirements.txt").write_text(f"requests=={pinned}\n", encoding="utf-8")
 
     with (
         patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/uv"),
-        patch(
-            "repo_ops_upgrade.verify.run",
-            return_value=make_proc(0, compiled),
-        ),
+        patch("repo_ops_upgrade.verify.run", return_value=make_proc(0, "requests==2.31.0\n")),
         patch("repo_ops_upgrade.verify._gate_verify", return_value="gate: tests failed") as gate,
     ):
         result = verify_workspace(
             make_workspace(tmp_path, ecosystem="python", manager="pip-tools", label="demo"),
         )
 
-    # In sync hands over to gate: its verdict, not a silent pass, is the result.
-    assert result == "gate: tests failed"
-    gate.assert_called_once()
+    assert result is not None, "expected an error, got None (silent pass)"
+    if gate_called:
+        assert result == "gate: tests failed"
+        gate.assert_called_once()
+    else:
+        assert "requests" in result
+        gate.assert_not_called()
 
 
 def test_pip_tools_verify_treats_dot_and_dash_names_as_one_package(
