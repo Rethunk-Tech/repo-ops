@@ -821,7 +821,7 @@ def _resolve_sha_major(sha: str, *, comment_hint: str | None, info: dict | None)
         m2 = _MAJOR_TAG_RE.match(t)
         if not m2:
             continue
-        tup = semver_tuple(t.lstrip("v"))
+        tup = semver_tuple(t)
         if tup > best_tuple:
             best_tuple = tup
             best_major = int(m2.group(1))
@@ -947,9 +947,7 @@ def _action_tag_version(tag: str) -> tuple[int, ...] | None:
 def _resolve_hold_action_tag_target(current_ref: str, tags: set[str], rule: HoldRule) -> str | None:
     """Return the highest action tag at or below *rule* when held back."""
     current_version = _action_tag_version(current_ref)
-    if current_version is None or version_satisfies_ceiling(
-        current_ref.lstrip("v"), rule.max_version
-    ):
+    if current_version is None or version_satisfies_ceiling(current_ref, rule.max_version):
         return None
 
     candidates: list[tuple[tuple[int, ...], str]] = []
@@ -958,7 +956,7 @@ def _resolve_hold_action_tag_target(current_ref: str, tags: set[str], rule: Hold
         # A prerelease is a target only for a pin already on one.
         if tag_version is None or ("-" in tag and "-" not in current_ref):
             continue
-        if version_satisfies_ceiling(tag.lstrip("v"), rule.max_version):
+        if version_satisfies_ceiling(tag, rule.max_version):
             candidates.append((tag_version, tag))
     if not candidates:
         return None
@@ -987,7 +985,7 @@ def _resolve_hold_action_sha_target(
     if not matching_tags:
         return None
     current_version, current_tag, _ = max(matching_tags, key=lambda item: (item[0], item[1]))
-    if version_satisfies_ceiling(current_tag.lstrip("v"), rule.max_version):
+    if version_satisfies_ceiling(current_tag, rule.max_version):
         return None
 
     candidates: list[tuple[tuple[int, ...], str, str]] = []
@@ -995,7 +993,7 @@ def _resolve_hold_action_sha_target(
         for tag in tags:
             if _exact_tag_major(tag) is None or ("-" in tag and "-" not in current_tag):
                 continue
-            if version_satisfies_ceiling(tag.lstrip("v"), rule.max_version):
+            if version_satisfies_ceiling(tag, rule.max_version):
                 candidates.append((_tag_version(tag), tag, sha))
     if not candidates:
         return None
@@ -1030,7 +1028,7 @@ def _enforce_version_ceilings(
                 matching_tags = _matching_action_sha_tags(pin, info)
                 if matching_tags:
                     _, current_tag, _ = max(matching_tags, key=lambda item: (item[0], item[1]))
-                    if not version_satisfies_ceiling(current_tag.lstrip("v"), rule.max_version):
+                    if not version_satisfies_ceiling(current_tag, rule.max_version):
                         raise clamp_failed(
                             action,
                             rule.max_version,
@@ -1051,7 +1049,7 @@ def _enforce_version_ceilings(
             continue
 
         current_version = _action_tag_version(pin)
-        if current_version is None or version_satisfies_ceiling(pin.lstrip("v"), rule.max_version):
+        if current_version is None or version_satisfies_ceiling(pin, rule.max_version):
             continue
         if info is None:
             raise clamp_failed(

@@ -30,16 +30,16 @@ def resolve_hold_tag_target(
     """
     if not _is_semver_tag(current_rev):
         return None
-    current_version = semver_tuple(current_rev.lstrip("v"))
-    if version_satisfies_ceiling(current_rev.lstrip("v"), rule.max_version):
+    current_version = semver_tuple(current_rev)
+    if version_satisfies_ceiling(current_rev, rule.max_version):
         return None
 
     candidates: list[tuple[tuple[int, ...], str]] = []
     for tag in tags:
         if not _candidate(tag, current_rev):
             continue
-        tag_version = semver_tuple(tag.lstrip("v"))
-        if version_satisfies_ceiling(tag.lstrip("v"), rule.max_version):
+        tag_version = semver_tuple(tag)
+        if version_satisfies_ceiling(tag, rule.max_version):
             candidates.append((tag_version, tag))
 
     if not candidates:
@@ -58,15 +58,15 @@ def resolve_hold_sha_target(
     if not matching_tags:
         return None
     current_version, current_tag, _ = max(matching_tags, key=lambda item: _rank(item[1]))
-    if version_satisfies_ceiling(current_tag.lstrip("v"), rule.max_version):
+    if version_satisfies_ceiling(current_tag, rule.max_version):
         return None
 
     candidates: list[tuple[tuple[int, ...], str, str]] = []
     for tag_sha, tag in refs:
         if not _candidate(tag, current_tag):
             continue
-        tag_version = semver_tuple(tag.lstrip("v"))
-        if version_satisfies_ceiling(tag.lstrip("v"), rule.max_version):
+        tag_version = semver_tuple(tag)
+        if version_satisfies_ceiling(tag, rule.max_version):
             candidates.append((tag_version, tag, tag_sha))
 
     if not candidates:

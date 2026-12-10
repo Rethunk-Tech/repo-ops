@@ -32,7 +32,7 @@ def has_v_prefix(tag: str) -> bool:
 
 
 def padded_semver(tag: str) -> tuple[int, ...]:
-    parts = semver_tuple(tag.lstrip("v"))
+    parts = semver_tuple(tag)
     return parts + (0,) * (3 - len(parts))
 
 
