@@ -184,3 +184,27 @@ def test_check_container_reports_a_held_row_when_already_at_the_ceiling(
         changes = container.check_container(ws)
 
     assert len(changes) == 1 and "held at <=1.4" in changes[0].to
+
+
+@pytest.mark.parametrize(
+    "ref,tags,match",
+    [
+        ("1.5.0", None, "tag fetch failed"),
+        (f"1.5.0@sha256:{'a' * 64}", ["1.4.0", "1.5.0"], "digest query failed for held tag"),
+    ],
+)
+def test_apply_container_raises_when_hold_lookup_fails(
+    tmp_path, make_workspace, ref, tags, match
+) -> None:
+    dockerfile = _dockerfile(tmp_path, ref=ref)
+    before = dockerfile.read_bytes()
+    ws = make_workspace(tmp_path, ecosystem="container", manager="container", label="repo")
+    _write_global_hold(tmp_path)
+
+    with (
+        patch.object(container, "_fetch_tags", return_value=tags),
+        patch.object(container, "_fetch_manifest_digest", return_value=None),
+        pytest.raises(RuntimeError, match=match),
+    ):
+        container.apply_container(ws)
+    assert dockerfile.read_bytes() == before
