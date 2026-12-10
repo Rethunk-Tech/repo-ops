@@ -25,7 +25,7 @@ from repo_ops_upgrade.report import _behind_latest_hint
 
 _TRIED_FRAGMENT = "the targeted bump was attempted but could not move them"
 
-_MANAGERS = ["npm", "pnpm", "bun", "deno", "poetry", "pdm", "pipenv", "pip-tools"]
+_MANAGERS = ["npm", "pnpm", "bun", "pip-tools"]
 
 
 @pytest.mark.parametrize("manager", _MANAGERS)

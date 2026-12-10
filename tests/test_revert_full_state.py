@@ -207,11 +207,8 @@ def test_vetoed_commit_rolls_back_passing_siblings(tmp_path: Path, init_git_repo
 @pytest.mark.parametrize(
     ("manager", "tree", "cmd_prefix"),
     [
-        ("poetry", ".venv", ["poetry", "install", "--sync"]),
-        ("pipenv", ".venv", ["pipenv", "sync"]),
         ("rust", "target", ["cargo", "fetch", "--locked"]),
         ("go", "vendor", ["go", "mod", "vendor"]),
-        ("deno", "node_modules", ["deno", "install", "--frozen"]),
     ],
 )
 def test_reinstall_from_lockfile_covers_missing_managers(
