@@ -105,13 +105,13 @@ def test_exclude_never_drops_a_named_root(
 
 
 def test_children_first_processes_child_depth_before_parent(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, upgrade_args
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, upgrade_args, make_submodule_link
 ) -> None:
     """Children-first level scheduling waits for child depth."""
     parent = tmp_path / "parent"
-    child = tmp_path / "child"
     parent.mkdir()
-    child.mkdir()
+    link = make_submodule_link(parent, path="child", url="x")
+    child = link.git_repo
     ws_p = _npm_ws(parent, "parent")
     ws_c = _npm_ws(child, "child")
     bundles = {
@@ -135,9 +135,7 @@ def test_children_first_processes_child_depth_before_parent(
     monkeypatch.setattr(
         sub_mod,
         "discover_submodules_under_roots",
-        lambda *a, **kw: [
-            sub_mod.SubmoduleLink(path="child", git_repo=child, parent=parent, url="x")
-        ],
+        lambda *a, **kw: [link],
     )
 
     def _process(wr: WorkspaceResult, **kw) -> WorkspaceResult:
