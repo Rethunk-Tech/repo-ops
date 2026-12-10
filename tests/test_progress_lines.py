@@ -160,7 +160,6 @@ def test_process_workspace_sets_elapsed_s(tmp_path: Path) -> None:
         _patch(
             "repo_ops_upgrade.orchestration.dispatch_remediations",
         ),
-        patch.dict(os.environ, {}),
     ):
         out = process_workspace(
             result,

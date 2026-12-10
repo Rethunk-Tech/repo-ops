@@ -195,25 +195,34 @@ def test_json_payload_no_dirty_fields_for_clean_workspace(
     assert "dirty_skip_runs" not in ws_entry
 
 
-def test_dirty_skip_records_in_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Dirty-skip in process_workspace records an entry in the module cache."""
+def _process(tmp_path: Path, *, live_dirty: bool, **kwargs: bool):
+    """Run process_workspace in apply mode with git state and the apply stack stubbed."""
     from repo_ops_models import WorkspaceResult
     from repo_ops_upgrade.orchestration import process_workspace
 
-    ws = _make_ws(tmp_path)
-    result = WorkspaceResult(workspace=ws)
-
+    prefix = "repo_ops_upgrade.orchestration."
     with (
-        patch("repo_ops_upgrade.orchestration.should_exclude", return_value=False),
-        patch("repo_ops_upgrade.orchestration.is_git_dirty", return_value=True),
-        patch.dict(os.environ, {}),
+        patch(prefix + "should_exclude", return_value=False),
+        patch(prefix + "is_git_dirty", return_value=live_dirty),
+        patch(prefix + "snapshot_workspace_files", return_value={}),
+        patch(prefix + "diff_workspace_snapshots", return_value=[]),
+        patch(prefix + "collect_changes_after_apply", return_value=[]),
+        patch(prefix + "ecosystems.apply_workspace", return_value=[]),
+        patch(prefix + "dispatch_remediations"),
     ):
-        out = process_workspace(
-            result,
+        return process_workspace(
+            WorkspaceResult(workspace=_make_ws(tmp_path)),
             do_apply=True,
             do_verify=False,
             allow_dirty=False,
+            **kwargs,
         )
+
+
+def test_dirty_skip_records_in_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Dirty-skip in process_workspace records an entry in the module cache."""
+
+    out = _process(tmp_path, live_dirty=True)
 
     assert out.status == "skip"
     assert out.error is not None and DIRTY_SKIP_MARKER in out.error
@@ -228,24 +237,8 @@ def test_repo_started_dirty_override_skips_even_when_live_check_is_clean(
     """An explicit repo_started_dirty=True is authoritative over a live-clean
     is_git_dirty check — this is what lets the caller snapshot dirty state once
     per bundle."""
-    from repo_ops_models import WorkspaceResult
-    from repo_ops_upgrade.orchestration import process_workspace
 
-    ws = _make_ws(tmp_path)
-    result = WorkspaceResult(workspace=ws)
-
-    with (
-        patch("repo_ops_upgrade.orchestration.should_exclude", return_value=False),
-        patch("repo_ops_upgrade.orchestration.is_git_dirty", return_value=False),
-        patch.dict(os.environ, {}),
-    ):
-        out = process_workspace(
-            result,
-            do_apply=True,
-            do_verify=False,
-            allow_dirty=False,
-            repo_started_dirty=True,
-        )
+    out = _process(tmp_path, live_dirty=False, repo_started_dirty=True)
 
     assert out.status == "skip"
     assert out.error is not None and DIRTY_SKIP_MARKER in out.error
@@ -258,34 +251,8 @@ def test_repo_started_dirty_override_proceeds_even_when_live_check_is_dirty(
     is_git_dirty check — this is the actual bug fix: a later sibling workspace
     must not be skipped just because an earlier sibling in the same bundle
     already applied its own (not yet committed) changes."""
-    from repo_ops_models import WorkspaceResult
-    from repo_ops_upgrade.orchestration import process_workspace
 
-    ws = _make_ws(tmp_path)
-    result = WorkspaceResult(workspace=ws)
-
-    with (
-        patch("repo_ops_upgrade.orchestration.should_exclude", return_value=False),
-        # Live check says dirty (simulating an earlier sibling's uncommitted
-        # apply) — the explicit snapshot value must win instead.
-        patch("repo_ops_upgrade.orchestration.is_git_dirty", return_value=True),
-        patch("repo_ops_upgrade.orchestration.snapshot_workspace_files", return_value={}),
-        patch("repo_ops_upgrade.orchestration.diff_workspace_snapshots", return_value=[]),
-        patch(
-            "repo_ops_upgrade.orchestration.collect_changes_after_apply",
-            return_value=[],
-        ),
-        patch("repo_ops_upgrade.orchestration.ecosystems.apply_workspace", return_value=[]),
-        patch("repo_ops_upgrade.orchestration.dispatch_remediations"),
-        patch.dict(os.environ, {}),
-    ):
-        out = process_workspace(
-            result,
-            do_apply=True,
-            do_verify=False,
-            allow_dirty=False,
-            repo_started_dirty=False,
-        )
+    out = _process(tmp_path, live_dirty=True, repo_started_dirty=False)
 
     assert out.status == "ok"
     assert out.started_dirty is False
@@ -297,31 +264,7 @@ def test_clean_run_clears_cache_entry(tmp_path: Path, monkeypatch: pytest.Monkey
     state_mod.cache_record_dirty_skip(str(tmp_path), date(2026, 6, 1))
     assert state_mod.cache_get_dirty_skip(str(tmp_path)) is not None
 
-    from repo_ops_models import WorkspaceResult
-    from repo_ops_upgrade.orchestration import process_workspace
-
-    ws = _make_ws(tmp_path)
-    result = WorkspaceResult(workspace=ws)
-
-    with (
-        patch("repo_ops_upgrade.orchestration.should_exclude", return_value=False),
-        patch("repo_ops_upgrade.orchestration.is_git_dirty", return_value=False),
-        patch("repo_ops_upgrade.orchestration.snapshot_workspace_files", return_value={}),
-        patch("repo_ops_upgrade.orchestration.diff_workspace_snapshots", return_value=[]),
-        patch(
-            "repo_ops_upgrade.orchestration.collect_changes_after_apply",
-            return_value=[],
-        ),
-        patch("repo_ops_upgrade.orchestration.ecosystems.apply_workspace", return_value=[]),
-        patch("repo_ops_upgrade.orchestration.dispatch_remediations"),
-        patch.dict(os.environ, {}),
-    ):
-        out = process_workspace(
-            result,
-            do_apply=True,
-            do_verify=False,
-            allow_dirty=False,
-        )
+    out = _process(tmp_path, live_dirty=False)
 
     assert out.status == "ok"
     assert state_mod.cache_get_dirty_skip(str(tmp_path)) is None
