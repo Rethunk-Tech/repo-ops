@@ -41,3 +41,15 @@ def test_inequality_zero_zero_caret_and_unparseable_constraints() -> None:
     assert requirement_satisfied("0.0.1", "^0.0.1", default_operator="^") is True
     assert requirement_satisfied("0.0.2", "^0.0.1", default_operator="^") is False
     assert requirement_satisfied("latest", "==1.0.0", default_operator="==") is False
+
+
+def test_caret_on_short_versions_and_wildcards():
+    sat = requirement_satisfied
+    assert sat("0.9.0", "^0", default_operator="^") is True
+    assert sat("1.0.0", "^0", default_operator="^") is False
+    assert sat("0.0.9", "^0.0", default_operator="^") is True
+    assert sat("0.1.0", "^0.0", default_operator="^") is False
+    assert sat("1.2.9", "==1.2.*", default_operator="==") is True
+    assert sat("1.3.0", "==1.2.*", default_operator="==") is False
+    assert sat("1.3.0", "!=1.2.*", default_operator="==") is True
+    assert sat("1.2.4", "!=1.2.*", default_operator="==") is False

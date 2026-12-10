@@ -21,11 +21,12 @@ _CONSTRAINT = re.compile(
 )
 
 
-def _caret_upper_bound(parts: tuple[int, int, int]) -> tuple[int, int, int]:
+def _caret_upper_bound(parts: tuple[int, int, int], arity: int) -> tuple[int, int, int]:
+    """Cargo caret bound: the leftmost non-zero given component bumps."""
     major, minor, patch = parts
-    if major:
+    if major or arity == 1:
         return (major + 1, 0, 0)
-    if minor:
+    if minor or arity == 2:
         return (0, minor + 1, 0)
     return (0, 0, patch + 1)
 
@@ -66,7 +67,7 @@ def requirement_satisfied(
             parts = version_parts(raw_version)
             n = raw_version.count(".") + 1
             if operator == "^":
-                if not (candidate >= parts and candidate < _caret_upper_bound(parts[:3])):
+                if not (candidate >= parts and candidate < _caret_upper_bound(parts[:3], n)):
                     satisfied = False
                     break
             elif operator == "~=":
@@ -79,6 +80,10 @@ def requirement_satisfied(
                 # Cargo/Poetry tilde: ~1 → <2.0.0; ~1.2 / ~1.2.3 → next minor.
                 upper = (parts[0] + 1, 0, 0) if n <= 1 else (parts[0], parts[1] + 1, 0)
                 if not (candidate >= parts and candidate < upper):
+                    satisfied = False
+                    break
+            elif operator in ("==", "!=") and constraint.rstrip().endswith(".*"):
+                if (candidate[:n] == parts[:n]) != (operator == "=="):
                     satisfied = False
                     break
             elif operator in ("=", "=="):
