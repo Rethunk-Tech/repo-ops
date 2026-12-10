@@ -113,14 +113,15 @@ def _dirty_skip(wr: WorkspaceResult, **_kwargs) -> WorkspaceResult:
     return wr
 
 
-def test_apply_verify_failure_still_scans_actions(tmp_path: Path, root_npm_repo) -> None:
-    """A named-root verify fail must not skip Actions; only a fleet dirty-skip does."""
-    root_npm_repo(tmp_path)
-    (tmp_path / ".github" / "workflows").mkdir(parents=True)
-    (tmp_path / ".github" / "workflows" / "ci.yml").write_text(
+def _workflow(repo: Path) -> None:
+    (repo / ".github" / "workflows").mkdir(parents=True)
+    (repo / ".github" / "workflows" / "ci.yml").write_text(
         "jobs:\n  x:\n    steps:\n      - uses: actions/checkout@v3\n",
         encoding="utf-8",
     )
+
+
+def _apply_scan_calls(repo: Path, *, named: bool = False, **patches) -> list[tuple[Path, bool]]:
     register_all()
     scan_calls: list[tuple[Path, bool]] = []
 
@@ -128,14 +129,26 @@ def test_apply_verify_failure_still_scans_actions(tmp_path: Path, root_npm_repo)
         scan_calls.append((repo, apply))
         return [], 0
 
-    with (
-        patch(
-            "repo_ops_upgrade.run.orchestration.process_workspace",
-            side_effect=_fail_verify,
-        ),
-        patch("repo_ops_upgrade.run.actions.scan_actions", side_effect=track_scan),
-    ):
-        main_apply([str(tmp_path)])
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(
+            patch("repo_ops_upgrade.run.actions.scan_actions", side_effect=track_scan)
+        )
+        stack.enter_context(patch("repo_ops_core.cli.default_roots", return_value=[str(repo)]))
+        for target, kw in patches.items():
+            stack.enter_context(patch(target, **kw))
+        main_apply([str(repo)] if named else [])
+    return scan_calls
+
+
+def test_apply_verify_failure_still_scans_actions(tmp_path: Path, root_npm_repo) -> None:
+    """A named-root verify fail must not skip Actions; only a fleet dirty-skip does."""
+    root_npm_repo(tmp_path)
+    _workflow(tmp_path)
+    scan_calls = _apply_scan_calls(
+        tmp_path,
+        named=True,
+        **{"repo_ops_upgrade.run.orchestration.process_workspace": {"side_effect": _fail_verify}},
+    )
 
     assert len(scan_calls) == 1
     assert scan_calls[0][1] is True
@@ -143,26 +156,12 @@ def test_apply_verify_failure_still_scans_actions(tmp_path: Path, root_npm_repo)
 
 def test_apply_dirty_skip_does_not_scan_actions(tmp_path: Path, root_npm_repo) -> None:
     root_npm_repo(tmp_path)
-    (tmp_path / ".github" / "workflows").mkdir(parents=True)
-    (tmp_path / ".github" / "workflows" / "ci.yml").write_text(
-        "jobs:\n  x:\n    steps:\n      - uses: actions/checkout@v3\n",
-        encoding="utf-8",
+    _workflow(tmp_path)
+    scan_calls = _apply_scan_calls(
+        tmp_path,
+        named=True,
+        **{"repo_ops_upgrade.run.orchestration.process_workspace": {"side_effect": _dirty_skip}},
     )
-    register_all()
-    scan_calls: list[tuple[Path, bool]] = []
-
-    def track_scan(repo: Path, *, apply: bool = False):
-        scan_calls.append((repo, apply))
-        return [], 0
-
-    with (
-        patch(
-            "repo_ops_upgrade.run.orchestration.process_workspace",
-            side_effect=_dirty_skip,
-        ),
-        patch("repo_ops_upgrade.run.actions.scan_actions", side_effect=track_scan),
-    ):
-        main_apply([str(tmp_path)])
 
     assert scan_calls == []
 
@@ -228,34 +227,7 @@ def test_apply_crash_still_records_owned_edits_for_rollback(tmp_path: Path, root
     assert "package-lock.json" in out.owned_edits
 
 
-def _workflow(repo: Path) -> None:
-    (repo / ".github" / "workflows").mkdir(parents=True)
-    (repo / ".github" / "workflows" / "ci.yml").write_text(
-        "jobs:\n  x:\n    steps:\n      - uses: actions/checkout@v3\n",
-        encoding="utf-8",
-    )
-
-
-def _fleet_scan_calls(repo: Path, **patches) -> list[tuple[Path, bool]]:
-    register_all()
-    scan_calls: list[tuple[Path, bool]] = []
-
-    def track_scan(repo: Path, *, apply: bool = False, **_kwargs):
-        scan_calls.append((repo, apply))
-        return [], 0
-
-    with contextlib.ExitStack() as stack:
-        stack.enter_context(
-            patch("repo_ops_upgrade.run.actions.scan_actions", side_effect=track_scan)
-        )
-        stack.enter_context(patch("repo_ops_core.cli.default_roots", return_value=[str(repo)]))
-        for target, kw in patches.items():
-            stack.enter_context(patch(target, **kw))
-        main_apply([])
-    return scan_calls
-
-
-def test_fleet_sweep_leaves_a_dirty_actions_only_repo_alone(tmp_path: Path, init_git_repo) -> None:
+def test_fleet_sweep_leaves_a_dirty_actions_only_repo_alone(tmp_path: Path, root_npm_repo) -> None:
     """No manifest means no workspace dirty check; the workflows still must not be rewritten."""
     init_git_repo(tmp_path)
     _workflow(tmp_path)
@@ -265,7 +237,7 @@ def test_fleet_sweep_leaves_a_dirty_actions_only_repo_alone(tmp_path: Path, init
     )
     (tmp_path / "notes.txt").write_text("colleague's work\n", encoding="utf-8")
 
-    assert all(not applied for _, applied in _fleet_scan_calls(tmp_path))
+    assert all(not applied for _, applied in _apply_scan_calls(tmp_path))
 
 
 def test_fleet_sweep_does_not_pin_actions_in_a_vetoed_repo(tmp_path: Path, root_npm_repo) -> None:
@@ -276,7 +248,7 @@ def test_fleet_sweep_does_not_pin_actions_in_a_vetoed_repo(tmp_path: Path, root_
     subprocess.run(
         ["git", "-c", "commit.gpgsign=false", "commit", "-qm", "init"], cwd=tmp_path, check=True
     )
-    calls = _fleet_scan_calls(
+    calls = _apply_scan_calls(
         tmp_path,
         **{"repo_ops_upgrade.run.orchestration.process_workspace": {"side_effect": _fail_verify}},
     )
