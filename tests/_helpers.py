@@ -22,6 +22,14 @@ def patch_global_holds(*rules: Any) -> Any:
     return patch("repo_ops_core.holds._global_holds_cached", return_value=tuple(rules))
 
 
+def write_global_hold(tmp_path: Path, **fields: str) -> None:
+    """Write ``[[hold]]`` with *fields* to the global config under ``tmp_path/repo-ops``."""
+    cfg_dir = tmp_path / "repo-ops"
+    cfg_dir.mkdir(exist_ok=True)
+    lines = ["[[hold]]", *(f'{key} = "{value}"' for key, value in fields.items())]
+    (cfg_dir / "config.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def make_bundle(
     tmp_path: Path,
     *,

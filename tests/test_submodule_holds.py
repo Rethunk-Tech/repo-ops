@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from _helpers import write_global_hold
 
 from repo_ops_upgrade import submodules
 from repo_ops_upgrade.submodules import (
@@ -16,13 +17,11 @@ from repo_ops_upgrade.submodules import (
 pytestmark = pytest.mark.usefixtures("isolated_hold_config")
 
 
-def _write_global_hold(tmp_path: Path, **overrides) -> None:
-    defaults = {"package": "sub", "max_version": "1.4", "ecosystem": "submodule"}
-    defaults.update(overrides)
-    cfg_dir = tmp_path / "repo-ops"
-    cfg_dir.mkdir(exist_ok=True)
-    lines = ["[[hold]]", *(f'{key} = "{value}"' for key, value in defaults.items())]
-    (cfg_dir / "config.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+_DEFAULT_HOLD = {"package": "sub", "max_version": "1.4", "ecosystem": "submodule"}
+
+
+def _write_global_hold(tmp_path: Path, **overrides: str) -> None:
+    write_global_hold(tmp_path, **{**_DEFAULT_HOLD, **overrides})
 
 
 def test_check_surfaces_tag_hold_clamp_at_upstream_latest(
