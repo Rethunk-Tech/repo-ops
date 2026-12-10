@@ -328,3 +328,40 @@ def test_yarn_classic_is_skipped_not_run_through_yarn_up(tmp_path, make_workspac
             apply_yarn(ws)
     run.assert_not_called()
     assert (result.status, result.error) == ("skip", "Yarn Classic (1.x) not supported")
+
+
+def _lock(version: str) -> str:
+    return (
+        "__metadata:\n  version: 8\n\n"
+        f'"is-odd@npm:^0.1.2":\n  version: {version}\n'
+        f'  resolution: "is-odd@npm:{version}"\n'
+    )
+
+
+def test_plan_without_resolutions_reports_the_upward_move(tmp_path: Path, make_workspace) -> None:
+    import json
+
+    from repo_ops_js_yarn.yarn import _plan_without_resolutions
+
+    (tmp_path / "package.json").write_text(
+        json.dumps({"dependencies": {"is-odd": "^0.1.2"}, "resolutions": {"is-odd": "0.1.2"}}),
+        encoding="utf-8",
+    )
+    (tmp_path / "yarn.lock").write_text(_lock("0.1.2"), encoding="utf-8")
+    ws = make_workspace(tmp_path, ecosystem="node", manager="yarn", label="test")
+    seen_pkgs: list[dict] = []
+
+    def fake_run(cmd: list[str], cwd: Path, timeout: object = None) -> MagicMock:
+        if cmd[:2] == ["yarn", "up"]:
+            seen_pkgs.append(json.loads((cwd / "package.json").read_text(encoding="utf-8")))
+            (cwd / "yarn.lock").write_text(_lock("0.1.5"), encoding="utf-8")
+        return MagicMock(returncode=0, stdout="", stderr="")
+
+    with (
+        patch("repo_ops_js_yarn.yarn.corepack_prepare"),
+        patch("repo_ops_js_yarn.yarn.run", side_effect=fake_run),
+    ):
+        assert _plan_without_resolutions(ws) == [Change("is-odd", "0.1.2", "0.1.5")]
+
+    assert "resolutions" not in seen_pkgs[0]
+    assert "resolutions" in json.loads((tmp_path / "package.json").read_text(encoding="utf-8"))
