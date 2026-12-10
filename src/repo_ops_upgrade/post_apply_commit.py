@@ -69,6 +69,8 @@ class CommitPlan:
     message: str
     files: list[str] = field(default_factory=list)
     skipped_reason: str | None = None
+    # The skip leaves upgrades unverified and uncommitted: report it as a failure.
+    failed: bool = False
     # Content of each file when planned, so a retried commit can refuse a file
     # someone has changed since.
     hashes: dict[str, str] = field(default_factory=dict)
@@ -636,6 +638,20 @@ def plan_repo_commit(
     # files (e.g. an operator-kept yarn.lock) are never swept into a commit, even
     # when the repo was clean at run-start.
     scoped = upgrade_scoped_paths(bundle, files, extra_gitlink_paths=extra_gitlink_paths)
+    if not scoped and _bundle_started_dirty(bundle) and any(wr.changes for wr in bundle.workspaces):
+        # The checkout already holds these upgrades (an earlier run's kept edits),
+        # so this run wrote nothing it can attribute and verified nothing.
+        return CommitPlan(
+            repo,
+            bundle.label,
+            "",
+            skipped_reason=(
+                "upgrades were already in the dirty worktree (e.g. kept after a failed "
+                "verify): not verified, not committed; revert them and rerun, or verify "
+                "and commit by hand"
+            ),
+            failed=True,
+        )
     if not scoped:
         skip_reason = (
             "no upgrade-scoped changes to commit (dirty worktree)"
@@ -723,7 +739,7 @@ def _execute_commit_plan(plan: CommitPlan) -> CommitOutcome:
         return CommitOutcome(
             plan.git_repo,
             plan.label,
-            "skipped",
+            "failed" if plan.failed else "skipped",
             detail=plan.skipped_reason,
         )
     staged_before = _staged_paths(plan.git_repo)

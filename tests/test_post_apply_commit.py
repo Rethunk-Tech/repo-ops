@@ -145,6 +145,20 @@ def test_dirty_start_no_upgrade_changes_skips(tmp_path: Path, init_git_repo) -> 
     assert plan.skipped_reason == "no upgrade-scoped changes to commit (dirty worktree)"
 
 
+def test_dirty_start_with_upgrades_already_applied_fails(tmp_path: Path, init_git_repo) -> None:
+    # a rerun after a failed verify finds the upgrades already on disk: it wrote
+    # nothing attributable, so it must not look like a pass.
+    bundle = _bundle(tmp_path, started_dirty=True, init_git_repo=init_git_repo)
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "package-lock.json").write_text("{}", encoding="utf-8")
+    bundle.workspaces[0].workspace.path = sub
+    bundle.workspaces[0].changes = [Change("pkg", "1", "2")]
+    outcome = post_apply_commit.execute_commit_plan(post_apply_commit.plan_repo_commit(bundle))
+    assert outcome.status == "failed"
+    assert "already in the dirty worktree" in (outcome.detail or "")
+
+
 def test_dirty_sibling_does_not_block_clean_workspace_commit(tmp_path: Path, init_git_repo) -> None:
     # a dirty sibling file must not block committing a clean workspace's
     # applied bump. The root workspace's manifest AND lockfile are both scoped
