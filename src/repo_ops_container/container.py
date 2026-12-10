@@ -1552,7 +1552,7 @@ def _refs_on_changed_lines(
     return out
 
 
-def verify_container(_ws: Workspace, owned_edits: dict[str, OwnedEdit]) -> str | None:
+def verify_container(owned_edits: dict[str, OwnedEdit]) -> str | None:
     """Digest-check image refs rewritten by this apply. None means verified.
 
     Only ``FROM`` / compose ``image:`` refs on lines in *owned_edits* are
