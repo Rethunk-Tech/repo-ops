@@ -16,6 +16,7 @@ from pathlib import Path
 from repo_ops._register import register_all
 from repo_ops_core.cli import build_upgrade_parser
 from repo_ops_core.owned import build_owned_parser, main_owned
+from repo_ops_core.process import GATE_MEMORY_DEFAULT
 from repo_ops_dependabot.dependabot import build_dependabot_parser
 from repo_ops_dependabot.dependabot import main as dependabot_main
 from repo_ops_gates.gates import build_gates_parser, main_gates
@@ -65,17 +66,7 @@ _SUBCOMMANDS: dict[str, _Subcommand] = {
     ),
 }
 
-_HANDLERS: dict[str, Callable[[list[str] | None], int | None]] = {
-    name: sc.handler for name, sc in _SUBCOMMANDS.items()
-}
-
-_HELP_BUILDERS: dict[str, Callable[[], argparse.ArgumentParser]] = {
-    name: sc.help_builder for name, sc in _SUBCOMMANDS.items()
-}
-
 _REGISTER_COMMANDS = frozenset({"plan", "apply"})
-
-_SUBCOMMAND_HELP: dict[str, str] = {name: sc.help_text for name, sc in _SUBCOMMANDS.items()}
 
 
 def _resolve_version() -> str:
@@ -119,6 +110,8 @@ def _wants_subcommand_help(remainder: list[str]) -> bool:
 # Sweeps that run every checkout's package managers, linters and tests: their memory, page cache and
 # socket buffers otherwise land in the caller's cgroup (an agent session's cap), so they get their own.
 _SCOPED_COMMANDS = frozenset({"plan", "apply", "gates"})
+
+
 def _in_own_scope() -> bool:
     try:
         cgroup = Path("/proc/self/cgroup").read_text()
@@ -169,10 +162,10 @@ def main(argv: list[str] | None = None) -> int:
     if (
         argv is not None
         and len(argv) >= 2
-        and argv[0] in _HELP_BUILDERS
+        and argv[0] in _SUBCOMMANDS
         and _wants_subcommand_help(argv[1:])
     ):
-        _HELP_BUILDERS[argv[0]]().print_help()
+        _SUBCOMMANDS[argv[0]].help_builder().print_help()
         return 0
 
     parser = argparse.ArgumentParser(
@@ -188,20 +181,20 @@ def main(argv: list[str] | None = None) -> int:
         help="Print the repo-ops version and exit.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    for name, help_text in _SUBCOMMAND_HELP.items():
+    for name, sc in _SUBCOMMANDS.items():
         # add_help=False: delegate --help to the full subcommand parser so flags
         # and roots are documented; parse_known_args forwards real argv.
-        sub.add_parser(name, help=help_text, add_help=False)
+        sub.add_parser(name, help=sc.help_text, add_help=False)
 
     args, remainder = parser.parse_known_args(argv)
     if _wants_subcommand_help(remainder):
-        _HELP_BUILDERS[args.command]().print_help()
+        _SUBCOMMANDS[args.command].help_builder().print_help()
         return 0
 
     if args.command in _REGISTER_COMMANDS:
         register_all()
 
-    handler = _HANDLERS[args.command]
+    handler = _SUBCOMMANDS[args.command].handler
     # Forward the remainder as-is (possibly an empty list). Using `remainder or
     # None` would pass None for a bare subcommand (e.g. `repo-ops plan`), and the
     # handler's argparse then falls back to sys.argv[1:] — re-consuming the

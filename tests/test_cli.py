@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import importlib
 from collections.abc import Callable
+from dataclasses import replace
 from unittest.mock import patch
 
 import pytest
@@ -80,7 +81,9 @@ def test_dispatcher_forwards_empty_list_for_bare_subcommand() -> None:
         captured["argv"] = argv
         return 0
 
-    with patch.dict(cli._HANDLERS, {"plan": _recorder}):
+    with patch.dict(
+        cli._SUBCOMMANDS, {"plan": replace(cli._SUBCOMMANDS["plan"], handler=_recorder)}
+    ):
         assert cli.main(["plan"]) == 0
         assert captured["argv"] == []
         assert cli.main(["plan", "/some/root"]) == 0
@@ -98,16 +101,6 @@ def test_cli_version_flag_short_circuits(capsys) -> None:
     assert out.startswith("repo-ops ")
     # _resolve_version pulls importlib.metadata.version("repo-ops").
     assert cli._resolve_version() in out
-
-
-def test_cli_handler_dicts_have_matching_keys() -> None:
-    """Dispatcher routing dicts must stay in sync."""
-    from repo_ops import cli
-
-    handler_keys = set(cli._HANDLERS)
-    builder_keys = set(cli._HELP_BUILDERS)
-    help_keys = set(cli._SUBCOMMAND_HELP)
-    assert handler_keys == builder_keys == help_keys
 
 
 def test_upgrade_parser_exclude_repeatable():
