@@ -386,7 +386,7 @@ def test_prefetch_tag_info_fills_store_from_batched_graphql(
     store: dict = {"seen/repo": None}
     with (
         patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
-        patch("repo_ops_upgrade.actions.run", run),
+        patch("repo_ops_upgrade.actions.run_gh", run),
     ):
         prefetch_tag_info(["a/one", "b/two/sub", "c/gone", "seen/repo", "d/four"], store)
     # Sorted, deduped to owner/repo, already-stored skipped: 4 repos in batches of 3.
@@ -395,3 +395,13 @@ def test_prefetch_tag_info_fills_store_from_batched_graphql(
     assert store["a/one"]["truncated"] is False
     assert store["b/two"]["truncated"] is True
     assert "c/gone" not in store
+
+
+def test_prefetch_tag_info_leaves_store_when_gh_unavailable() -> None:
+    store: dict = {}
+    with (
+        patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
+        patch("repo_ops_upgrade.actions.run_gh", return_value=None),
+    ):
+        prefetch_tag_info(["a/one"], store)
+    assert store == {}

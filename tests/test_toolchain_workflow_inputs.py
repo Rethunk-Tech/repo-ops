@@ -303,8 +303,7 @@ def test_gate_asset_digest_reads_matching_asset_only(
     monkeypatch: pytest.MonkeyPatch, make_proc, stdout: str, returncode: int, expected: str | None
 ) -> None:
     toolchains._gate_asset_digest.cache_clear()
-    monkeypatch.setattr(toolchains.shutil, "which", lambda _: "/usr/bin/gh")
-    monkeypatch.setattr(toolchains, "run", lambda *a, **k: make_proc(returncode, stdout))
+    monkeypatch.setattr(toolchains, "run_gh", lambda *a, **k: make_proc(returncode, stdout))
     try:
         assert toolchains._gate_asset_digest("v1", "gate") == expected
     finally:

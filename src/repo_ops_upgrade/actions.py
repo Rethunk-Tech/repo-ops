@@ -27,6 +27,7 @@ from repo_ops_core.filesystem import (
     state_dir,
     write_json_atomic,
 )
+from repo_ops_core.gh import run_gh
 from repo_ops_core.git import github_owner_repo, github_remote, run_git
 from repo_ops_core.holds import HoldRule, clamp_failed, resolve_package_hold, target_within_hold
 from repo_ops_core.process import run
@@ -709,17 +710,18 @@ def prefetch_tag_info(action_names: list[str], store: dict[str, dict | None]) ->
             )
         if not parts:
             continue
+        proc = run_gh(
+            ["api", "graphql", "-F", "query=@-"],
+            timeout=60,
+            stdin="query {" + " ".join(parts) + "}",
+        )
+        if proc is None:
+            continue
         try:
-            proc = run(
-                ["gh", "api", "graphql", "-F", "query=@-"],
-                Path.cwd(),
-                timeout=60,
-                stdin="query {" + " ".join(parts) + "}",
-            )
             # A single unresolvable alias fails the whole request, and the
             # resolved ones still come back in `data` beside the errors.
             data = (json.loads(proc.stdout) or {}).get("data") or {}
-        except (ValueError, OSError, subprocess.TimeoutExpired):
+        except ValueError:
             continue
         for idx, repo in enumerate(chunk):
             node = data.get(f"a{idx}")

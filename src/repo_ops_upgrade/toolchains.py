@@ -20,7 +20,6 @@ import functools
 import json
 import logging
 import re
-import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -29,6 +28,7 @@ from pathlib import Path
 
 from repo_ops_core.constants import TIMEOUT_CHECK
 from repo_ops_core.filesystem import guard_tool_writes, guarded_write
+from repo_ops_core.gh import run_gh
 from repo_ops_core.holds import resolve_package_hold, target_within_hold
 from repo_ops_core.http import open_url
 from repo_ops_core.process import run
@@ -339,17 +339,10 @@ def _fail_pin(reason: str) -> None:
 @functools.cache
 def _gate_asset_digest(tag: str, asset: str) -> str | None:
     """The sha256 of *asset* on release *tag*, from ``gh release view --json assets``."""
-    if not shutil.which("gh"):
-        return None
-    try:
-        proc = run(
-            ["gh", "release", "view", tag, "-R", _GATE_REPO, "--json", "assets"],
-            Path.cwd(),
-            timeout=TIMEOUT_CHECK,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if proc.returncode != 0:
+    proc = run_gh(
+        ["release", "view", tag, "-R", _GATE_REPO, "--json", "assets"], timeout=TIMEOUT_CHECK
+    )
+    if proc is None or proc.returncode != 0:
         return None
     try:
         doc = json.loads(proc.stdout or "{}")

@@ -6,7 +6,7 @@ import subprocess
 
 
 def run_gh_checked(
-    args: list[str], *, timeout: float
+    args: list[str], *, timeout: float, stdin: str | None = None
 ) -> tuple[subprocess.CompletedProcess[str] | None, str]:
     """Run ``gh *args``; (None, reason) when gh cannot be launched or times out.
 
@@ -14,7 +14,12 @@ def run_gh_checked(
     """
     try:
         proc = subprocess.run(
-            ["gh", *args], capture_output=True, text=True, timeout=timeout, check=False
+            ["gh", *args],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            input=stdin,
+            check=False,
         )
     except subprocess.TimeoutExpired:
         return None, f"gh timed out after {timeout:g}s"
@@ -23,6 +28,8 @@ def run_gh_checked(
     return proc, ""
 
 
-def run_gh(args: list[str], *, timeout: float) -> subprocess.CompletedProcess[str] | None:
+def run_gh(
+    args: list[str], *, timeout: float, stdin: str | None = None
+) -> subprocess.CompletedProcess[str] | None:
     """:func:`run_gh_checked` without the reason."""
-    return run_gh_checked(args, timeout=timeout)[0]
+    return run_gh_checked(args, timeout=timeout, stdin=stdin)[0]
