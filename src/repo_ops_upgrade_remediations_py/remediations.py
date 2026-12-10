@@ -15,11 +15,10 @@ ruff_fix
 from __future__ import annotations
 
 import shutil
-import tomllib
 from pathlib import Path
 from typing import Any
 
-from repo_ops_core.filesystem import guard_tree_writes
+from repo_ops_core.filesystem import guard_tree_writes, read_toml_file
 from repo_ops_core.process import run
 from repo_ops_models import Workspace
 from repo_ops_upgrade_remediations_core.remediations import (
@@ -38,7 +37,7 @@ def _has_ruff_config(path: Path) -> bool:
     pyproject = path / "pyproject.toml"
     if pyproject.exists():
         try:
-            return "[tool.ruff]" in pyproject.read_text(encoding="utf-8")
+            return "[tool.ruff]" in pyproject.read_text(encoding="utf-8", errors="replace")
         except OSError:
             return False
     return False
@@ -56,10 +55,7 @@ def _ruff_argv(ws: Workspace) -> list[str] | None:
         return [str(venv_ruff)]
     lock = ws.path / "uv.lock"
     if shutil.which("uv") and lock.is_file():
-        try:
-            packages = tomllib.loads(lock.read_text(encoding="utf-8")).get("package", [])
-        except (OSError, tomllib.TOMLDecodeError):
-            packages = []
+        packages = (read_toml_file(lock) or {}).get("package", [])
         for pkg in packages:
             if pkg.get("name") == "ruff" and pkg.get("version"):
                 return ["uv", "tool", "run", f"ruff@{pkg['version']}"]

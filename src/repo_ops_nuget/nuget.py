@@ -24,6 +24,7 @@ from repo_ops_core.filesystem import (
     guard_tool_writes,
     guarded_write,
     is_under_root,
+    read_json_file,
     read_text_exact,
     restore_file,
     snapshot_file,
@@ -95,11 +96,8 @@ def _references(text: str) -> list[tuple[str, str]]:
 
 
 def _sdk_pins(global_json: Path) -> dict[str, str]:
-    try:
-        document = json.loads(global_json.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    sdks = document.get("msbuild-sdks") if isinstance(document, dict) else None
+    document = read_json_file(global_json)
+    sdks = document.get("msbuild-sdks") if document else None
     if not isinstance(sdks, dict):
         return {}
     return {
@@ -118,11 +116,8 @@ _SDK_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 
 def sdk_pin(global_json: Path) -> tuple[str, str | None] | None:
     """``(version, rollForward)`` from *global_json*'s ``sdk`` block, if it pins a literal SDK."""
-    try:
-        document = json.loads(global_json.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    sdk = document.get("sdk") if isinstance(document, dict) else None
+    document = read_json_file(global_json)
+    sdk = document.get("sdk") if document else None
     if not isinstance(sdk, dict):
         return None
     version = sdk.get("version")

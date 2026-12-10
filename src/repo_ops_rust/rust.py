@@ -23,6 +23,7 @@ from repo_ops_core.filesystem import (
     guarded_write,
     is_under_root,
     read_text_exact,
+    read_toml_file,
     restore_file,
     snapshot_file,
 )
@@ -267,10 +268,7 @@ def cargo_manifests(root: Path) -> list[Path]:
     if not is_under_root(root, manifest):
         return []
     manifests = [manifest]
-    try:
-        workspace = tomllib.loads(manifest.read_text(encoding="utf-8")).get("workspace")
-    except (OSError, tomllib.TOMLDecodeError):
-        return manifests
+    workspace = (read_toml_file(manifest) or {}).get("workspace")
     if not isinstance(workspace, dict):
         return manifests
 

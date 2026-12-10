@@ -126,11 +126,8 @@ def _workspace_declares_resolutions(ws: Workspace) -> bool:
     exist, a second isolated install is pure overhead — skip it.
     """
     for pkg_path in package_json_paths(ws.path):
-        try:
-            data = json.loads(pkg_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        if not isinstance(data, dict):
+        data = read_json_file(pkg_path)
+        if data is None:
             continue
         res = data.get("resolutions")
         if isinstance(res, dict) and res:
@@ -508,9 +505,8 @@ def _plan_without_resolutions(ws: Workspace) -> list[Change]:
         # Strip resolutions from every package.json in the copy so yarn's
         # resolver can freely pick the newest in-range version.
         for pkg_path in package_json_paths(mdir):
-            try:
-                data = json.loads(pkg_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
+            data = read_json_file(pkg_path)
+            if data is None:
                 continue
             if "resolutions" in data:
                 del data["resolutions"]
