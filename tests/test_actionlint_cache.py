@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import time
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -423,3 +424,15 @@ def test_scan_actions_with_shared_cache_leaves_saving_to_the_caller(
         scan_actions(tmp_path, apply=False, lint_cache=shared)
     assert len(shared) == 1
     assert not (tmp_path / "cache" / "repo-ops" / "actionlint-cache.json").exists()
+
+
+def test_actionlint_timeout_is_an_error_finding(tmp_path: Path) -> None:
+    wf = _wf(tmp_path)
+    with (
+        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/actionlint"),
+        patch(
+            "repo_ops_upgrade.actions.run",
+            side_effect=subprocess.TimeoutExpired("actionlint", 60),
+        ),
+    ):
+        assert _run_actionlint(wf, tmp_path) == ("actionlint timed out", "error")
