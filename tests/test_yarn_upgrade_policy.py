@@ -330,6 +330,11 @@ def test_yarn_classic_is_skipped_not_run_through_yarn_up(tmp_path, make_workspac
     assert (result.status, result.error) == ("skip", "Yarn Classic (1.x) not supported")
 
 
+# ---------------------------------------------------------------------------
+# Live ghost-bump probe and yarn failures
+# ---------------------------------------------------------------------------
+
+
 def _lock(version: str) -> str:
     return (
         "__metadata:\n  version: 8\n\n"
@@ -365,3 +370,24 @@ def test_plan_without_resolutions_reports_the_upward_move(tmp_path: Path, make_w
 
     assert "resolutions" not in seen_pkgs[0]
     assert "resolutions" in json.loads((tmp_path / "package.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("fail_at", ["up", "install"])
+@pytest.mark.parametrize("entry", ["check", "apply"])
+def test_yarn_check_and_apply_raise_when_yarn_fails(
+    tmp_path: Path, make_workspace, entry: str, fail_at: str
+) -> None:
+    _node_modules_yarnrc(tmp_path)
+    (tmp_path / "package.json").write_text("{}", encoding="utf-8")
+    ws = make_workspace(tmp_path, ecosystem="node", manager="yarn", label="test")
+
+    def fake_run(cmd: list[str], cwd: object, timeout: object = None) -> MagicMock:
+        if cmd[1] == fail_at:
+            return MagicMock(returncode=1, stdout="", stderr=f"yarn {fail_at} failed")
+        return MagicMock(returncode=0, stdout="", stderr="")
+
+    with contextlib.ExitStack() as stack:
+        _enter_check_patches(stack, tmp_path)
+        stack.enter_context(patch("repo_ops_js_yarn.yarn.run", side_effect=fake_run))
+        with pytest.raises(RuntimeError, match=f"yarn {fail_at} failed"):
+            (check_yarn_snapshot if entry == "check" else apply_yarn)(ws)
