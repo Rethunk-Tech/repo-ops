@@ -72,9 +72,7 @@ def test_nuget_bump_does_not_write_through_symlink(tmp_path: Path) -> None:
     )
     (ws.path / "app.csproj").symlink_to(outside)
 
-    with patch.object(
-        nuget, "_candidates", return_value=([Change("Serilog", "1.0.0", "2.0.0")], [])
-    ):
+    with patch.object(nuget, "_plan", return_value=([Change("Serilog", "1.0.0", "2.0.0")], [], [])):
         nuget.apply_nuget(ws)
 
     assert "1.0.0" in outside.read_text(encoding="utf-8")
@@ -156,9 +154,7 @@ def test_nuget_apply_leaves_symlinked_project_link_alone(tmp_path: Path) -> None
     outside.write_text(body, encoding="utf-8")
     (ws.path / "app.csproj").symlink_to(outside)
 
-    with patch.object(
-        nuget, "_candidates", return_value=([Change("Serilog", "1.0.0", "2.0.0")], [])
-    ):
+    with patch.object(nuget, "_plan", return_value=([Change("Serilog", "1.0.0", "2.0.0")], [], [])):
         remaining = nuget.apply_nuget(ws)
 
     assert remaining == [Change("Serilog", "1.0.0", "2.0.0")]

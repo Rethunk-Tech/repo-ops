@@ -72,9 +72,7 @@ def _apply_rust(ws: Workspace) -> None:
 def _apply_nuget(ws: Workspace) -> None:
     with (
         patch.object(nuget, "run", _no_subprocess),
-        patch.object(
-            nuget, "_candidates", return_value=([Change("Serilog", "1.0.0", "2.0.0")], [])
-        ),
+        patch.object(nuget, "_plan", return_value=([Change("Serilog", "1.0.0", "2.0.0")], [], [])),
     ):
         nuget.apply_nuget(ws)
 
