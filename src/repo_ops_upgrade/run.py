@@ -698,25 +698,11 @@ def _run_upgrade_body(
         pending_bundles = ordered_bundles
 
         if submodule_links:
-            # Build a depth map: children have depth 0, parents have depth > 0.
             # Bundles at the same depth are independent and can run in parallel.
             pending_keys = [
                 key for key in bundle_order if key in bundles and bundles[key].workspaces
             ]
-            key_set_p = set(pending_keys)
-            depth_map: dict[Path, int] = dict.fromkeys(pending_keys, 0)
-            budget = len(pending_keys)
-            _changed = True
-            while _changed and budget > 0:
-                budget -= 1
-                _changed = False
-                for link in submodule_links:
-                    if link.git_repo not in key_set_p or link.parent not in key_set_p:
-                        continue
-                    new_d = depth_map[link.git_repo] + 1
-                    if new_d > depth_map[link.parent]:
-                        depth_map[link.parent] = new_d
-                        _changed = True
+            depth_map = submodules.bundle_depths(bundle_order, submodule_links)
             sorted_keys = sorted(pending_keys, key=lambda k: depth_map.get(k, 0))
             for _level, level_keys_iter in groupby(sorted_keys, key=lambda k: depth_map.get(k, 0)):
                 level_bundles = [bundles[k] for k in level_keys_iter]

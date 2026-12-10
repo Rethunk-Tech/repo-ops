@@ -136,14 +136,8 @@ def submodules_to_json(links: list[SubmoduleLink]) -> list[dict[str, str]]:
     return [link.to_json() for link in links]
 
 
-def sort_bundles_children_first(
-    bundle_keys: list[Path],
-    links: list[SubmoduleLink],
-) -> list[Path]:
-    """Topological order: child git repos before parents that embed them."""
-    if not links:
-        return bundle_keys
-
+def bundle_depths(bundle_keys: list[Path], links: list[SubmoduleLink]) -> dict[Path, int]:
+    """Nesting depth per bundle: 0 for repos embedding no other bundle, parents above children."""
     key_set = set(bundle_keys)
     depth: dict[Path, int] = dict.fromkeys(bundle_keys, 0)
 
@@ -162,8 +156,18 @@ def sort_bundles_children_first(
             if parent_depth > depth[link.parent]:
                 depth[link.parent] = parent_depth
                 changed = True
+    return depth
 
-    return sorted(bundle_keys, key=lambda k: (depth.get(k, 0), str(k)))
+
+def sort_bundles_children_first(
+    bundle_keys: list[Path],
+    links: list[SubmoduleLink],
+) -> list[Path]:
+    """Topological order: child git repos before parents that embed them."""
+    if not links:
+        return bundle_keys
+    depth = bundle_depths(bundle_keys, links)
+    return sorted(bundle_keys, key=lambda k: (depth[k], str(k)))
 
 
 def parent_repos_needing_pointer_commit(
