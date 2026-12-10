@@ -29,6 +29,20 @@ def _make_child_outcome(
     )
 
 
+def _fake_git(porcelain: str, *, failing: str | None = None):
+    """run_git double: records every git call; ``failing`` is the verb that returns 1."""
+    calls: list[list[str]] = []
+
+    def fake(repo: Path, *args: str, timeout: int = 60) -> CompletedProcess[str]:
+        cmd = list(args)
+        calls.append(cmd)
+        out = porcelain if cmd[0] == "status" else ""
+        rc = 1 if cmd[0] == failing else 0
+        return CompletedProcess(cmd, rc, stdout=out, stderr=f"{failing} boom")
+
+    return fake, calls
+
+
 # ---------------------------------------------------------------------------
 # No child commits → no umbrella commit
 # ---------------------------------------------------------------------------
@@ -112,45 +126,23 @@ def test_stages_only_committed_child_gitlinks(
         ),
     ]
 
-    # Simulate porcelain output: child-a and child-b are dirty gitlinks,
-    # child-c is dirty too (but not committed), plus an unrelated file.
-    fake_porcelain = " M child-a\0 M child-b\0 M child-c\0 M README.md\0"
+    # child-a, child-b and (uncommitted) child-c are dirty gitlinks, plus an unrelated file.
+    fake, calls = _fake_git(" M child-a\0 M child-b\0 M child-c\0 M README.md\0")
 
-    staged: list[str] = []
-
-    from subprocess import CompletedProcess
-
-    def _fake_run_git(repo: Path, *args: str, timeout: int = 60) -> CompletedProcess[str]:
-        cmd_list = list(args)
-        if "status" in cmd_list and "--porcelain" in cmd_list:
-            return CompletedProcess(cmd_list, 0, stdout=fake_porcelain, stderr="")
-        if "add" in cmd_list and "--" in cmd_list:
-            idx = cmd_list.index("--")
-            staged.append(cmd_list[idx + 1])
-            return CompletedProcess(cmd_list, 0, stdout="", stderr="")
-        if "commit" in cmd_list:
-            return CompletedProcess(
-                cmd_list,
-                0,
-                stdout="[main abc1234] chore(submodules): bump 2 child pin(s)",
-                stderr="",
-            )
-        return CompletedProcess(cmd_list, 0, stdout="", stderr="")
-
-    with patch("repo_ops_upgrade.post_apply_commit.run_git", side_effect=_fake_run_git):
+    with patch("repo_ops_upgrade.post_apply_commit.run_git", side_effect=fake):
         outcomes, code = commit_umbrella_submodule_pointers(
             links,
             child_outcomes,
         )
 
     assert code == 0
-    assert len(outcomes) == 1
-    outcome = outcomes[0]
-    assert outcome.status == "committed"
-    assert set(outcome.files) == {"child-a", "child-b"}
-    # child-c and README.md must never be staged.
-    assert "child-c" not in staged
-    assert "README.md" not in staged
+    assert [o.status for o in outcomes] == ["committed"]
+    assert set(outcomes[0].files) == {"child-a", "child-b"}
+    # Exactly the two eligible gitlinks are staged and named in the commit pathspec.
+    staged = [c[2] for c in calls if c[0] == "add"]
+    assert sorted(staged) == ["child-a", "child-b"]
+    (commit,) = (c for c in calls if c[0] == "commit")
+    assert commit[commit.index("--") + 1 :] == ["child-a", "child-b"]
 
 
 # ---------------------------------------------------------------------------
@@ -173,30 +165,9 @@ def test_umbrella_commit_message_shape(
     links = [SubmoduleLink(path="libx", git_repo=child_x.resolve(), parent=umbrella.resolve())]
     child_outcomes = [_make_child_outcome(child_x.resolve())]
 
-    fake_porcelain = " M libx\0"
+    fake, calls = _fake_git(" M libx\0")
 
-    from subprocess import CompletedProcess
-
-    committed_message: list[str] = []
-
-    def _fake_run_git(repo: Path, *args: str, timeout: int = 60) -> CompletedProcess[str]:
-        cmd_list = list(args)
-        if "status" in cmd_list and "--porcelain" in cmd_list:
-            return CompletedProcess(cmd_list, 0, stdout=fake_porcelain, stderr="")
-        if "add" in cmd_list:
-            return CompletedProcess(cmd_list, 0, stdout="", stderr="")
-        if "commit" in cmd_list and "-m" in cmd_list:
-            idx = cmd_list.index("-m")
-            committed_message.append(cmd_list[idx + 1])
-            return CompletedProcess(
-                cmd_list,
-                0,
-                stdout="[main abc1234] chore(submodules): bump 1 child pin(s)",
-                stderr="",
-            )
-        return CompletedProcess(cmd_list, 0, stdout="", stderr="")
-
-    with patch("repo_ops_upgrade.post_apply_commit.run_git", side_effect=_fake_run_git):
+    with patch("repo_ops_upgrade.post_apply_commit.run_git", side_effect=fake):
         outcomes, code = commit_umbrella_submodule_pointers(
             links,
             child_outcomes,
@@ -204,7 +175,8 @@ def test_umbrella_commit_message_shape(
 
     assert code == 0
     assert len(outcomes) == 1
-    msg = committed_message[0]
+    msg = next(c for c in calls if c[0] == "commit")
+    msg = msg[msg.index("-m") + 1]
     assert msg.startswith("chore(submodules): bump 1 child pin(s)")
     # Body must name the child.
     assert "libx" in msg
@@ -217,12 +189,9 @@ def test_umbrella_git_failure_is_failed_outcome(tmp_path: Path, failing: str) ->
     child.mkdir(parents=True)
     links = [SubmoduleLink(path="libx", git_repo=child.resolve(), parent=umbrella.resolve())]
 
-    def _fake_run_git(repo: Path, *args: str, timeout: int = 60) -> CompletedProcess[str]:
-        rc = 1 if args[0] == failing else 0
-        out = " M libx\0" if args[0] == "status" else ""
-        return CompletedProcess(list(args), rc, stdout=out, stderr=f"{failing} boom")
+    fake, calls = _fake_git(" M libx\0", failing=failing)
 
-    with patch("repo_ops_upgrade.post_apply_commit.run_git", side_effect=_fake_run_git):
+    with patch("repo_ops_upgrade.post_apply_commit.run_git", side_effect=fake):
         outcomes, code = commit_umbrella_submodule_pointers(
             links, [_make_child_outcome(child.resolve())], quiet=True
         )
@@ -231,3 +200,6 @@ def test_umbrella_git_failure_is_failed_outcome(tmp_path: Path, failing: str) ->
     assert f"{failing} boom" in (outcomes[0].detail or "")
     if failing == "add":
         assert "git add" in (outcomes[0].detail or "")
+    assert f"{failing} boom" in outcomes[0].detail
+    # A failed add must stop before any commit is attempted.
+    assert any(c[0] == "commit" for c in calls) is (failing == "commit")
