@@ -20,13 +20,21 @@ from types import SimpleNamespace
 from typing import Any
 
 from repo_ops_core.exclude import workspace_matches_exclude
-from repo_ops_core.filesystem import cache_dir, is_under_root, state_dir, write_json_atomic
+from repo_ops_core.filesystem import (
+    cache_dir,
+    is_under_root,
+    read_json_file,
+    state_dir,
+    write_json_atomic,
+)
 from repo_ops_core.git import github_owner_repo, github_remote
 from repo_ops_core.holds import HoldRule, resolve_package_hold, target_within_hold
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import semver_tuple, version_satisfies_ceiling
 from repo_ops_core.walk import git_ignored_dirs, iter_scanned_dirs
 from repo_ops_models import ActionBump
+from repo_ops_upgrade.tags import padded_semver as _tag_version
+from repo_ops_upgrade.tags import sha_matches, sha_tags_for
 from repo_ops_upgrade.workflow_uses import (
     PinReplacement,
     WorkflowParseError,
@@ -89,11 +97,8 @@ def failed_lookup_count() -> int:
 def load_tag_cache_into(store: dict[str, dict | None]) -> None:
     """Seed *store* from disk, dropping entries older than the max age."""
     path = _tag_cache_path()
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return
-    if not isinstance(data, dict):
+    data = read_json_file(path)
+    if data is None:
         return
     now = time.time()
     for repo, raw in data.items():
@@ -107,17 +112,13 @@ def save_tag_cache_from(store: dict[str, dict | None]) -> None:
         return
     path = _tag_cache_path()
     merged: dict[str, dict] = {}
-    try:
-        existing = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        existing = {}
+    existing = read_json_file(path) or {}
     now = time.time()
-    if isinstance(existing, dict):
-        merged = {
-            k: v
-            for k, v in existing.items()
-            if isinstance(v, dict) and now - v.get("ts", 0) <= _TAG_CACHE_MAX_AGE_S
-        }
+    merged = {
+        k: v
+        for k, v in existing.items()
+        if isinstance(v, dict) and now - v.get("ts", 0) <= _TAG_CACHE_MAX_AGE_S
+    }
     for repo, info in store.items():
         if repo in _FAILED_LOOKUPS:
             continue
@@ -192,16 +193,19 @@ def _proven_tags() -> set[str]:
     cached = _CANARY_SWEEP.get("proven")
     if cached is not None:
         return cached
-    try:
-        data = json.loads(_proven_tags_path().read_text(encoding="utf-8"))
-        proven = set(data.get("proven") or []) if isinstance(data, dict) else set()
-    except (OSError, ValueError):
-        proven = set()
+    proven = _read_proven_file()
     _CANARY_SWEEP["proven"] = proven
     return proven
 
 
+def _read_proven_file() -> set[str]:
+    data = read_json_file(_proven_tags_path()) or {}
+    return set(data.get("proven") or [])
+
+
 def _save_proven_tags(proven: set[str]) -> None:
+    # Another process may have proved tags since this one cached its view.
+    proven = proven | _read_proven_file()
     _CANARY_SWEEP["proven"] = proven
     path = _proven_tags_path()
     with contextlib.suppress(OSError):
@@ -480,11 +484,7 @@ def _actionlint_cache_path() -> Path:
 
 def _load_lint_cache(path: Path) -> dict[str, dict]:
     """Load the actionlint cache JSON.  Returns ``{}`` on any error."""
-    try:
-        data: object = json.loads(path.read_text(encoding="utf-8", errors="replace"))
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
+    return read_json_file(path) or {}
 
 
 def _save_lint_cache(path: Path, cache: dict[str, dict]) -> None:
@@ -622,21 +622,13 @@ _GRAPHQL_TAG_PAGE = 100
 _GRAPHQL_BATCH = 46
 
 
-def _tag_nodes_to_info(nodes: list[dict], *, truncated: bool = False) -> dict:
-    """Build the action_tag_info shape from GraphQL ref nodes."""
+def _tag_info_from_pairs(pairs: list[tuple[str, str]], *, truncated: bool = False) -> dict:
+    """Build the action_tag_info shape from ``(tag name, commit sha)`` pairs."""
     bare_majors: set[int] = set()
     all_majors: set[int] = set()
     all_tags: set[str] = set()
     sha_to_tags: dict[str, list[str]] = {}
-    for node in nodes:
-        name = (node or {}).get("name")
-        target = (node or {}).get("target") or {}
-        # An annotated tag's own oid is the tag object; the commit is one hop in,
-        # and that is what the REST tags endpoint reports as commit.sha.
-        inner = target.get("target") or {}
-        sha = inner.get("oid") or target.get("oid")
-        if not name or not sha:
-            continue
+    for name, sha in pairs:
         sha_to_tags.setdefault(sha.lower(), []).append(name)
         if re.fullmatch(r"v\d+", name):
             with contextlib.suppress(ValueError):
@@ -655,6 +647,21 @@ def _tag_nodes_to_info(nodes: list[dict], *, truncated: bool = False) -> dict:
         # major below the newest one is unknown rather than no.
         "truncated": truncated,
     }
+
+
+def _tag_nodes_to_info(nodes: list[dict], *, truncated: bool = False) -> dict:
+    """Build the action_tag_info shape from GraphQL ref nodes."""
+    pairs: list[tuple[str, str]] = []
+    for node in nodes:
+        name = (node or {}).get("name")
+        target = (node or {}).get("target") or {}
+        # An annotated tag's own oid is the tag object; the commit is one hop in,
+        # and that is what the REST tags endpoint reports as commit.sha.
+        inner = target.get("target") or {}
+        sha = inner.get("oid") or target.get("oid")
+        if name and sha:
+            pairs.append((name, sha))
+    return _tag_info_from_pairs(pairs, truncated=truncated)
 
 
 # A leading ./ marks a composite action inside the repo, which has no GitHub
@@ -765,35 +772,12 @@ def action_tag_info(action: str, *, cache: dict[str, dict | None] | None = None)
         if proc.returncode != 0 or not proc.stdout.strip():
             store[repo] = None
             return None
-        bare_majors: set[int] = set()
-        all_majors: set[int] = set()
-        all_tags: set[str] = set()
-        sha_to_tags: dict[str, list[str]] = {}
+        pairs: list[tuple[str, str]] = []
         for raw_line in proc.stdout.splitlines():
-            line = raw_line.strip()
-            if not line:
-                continue
-            parts = line.split()
-            if len(parts) != 2:
-                continue
-            name, sha = parts
-            sha_to_tags.setdefault(sha.lower(), []).append(name)
-            # Bare major: exactly "vN"
-            if re.fullmatch(r"v\d+", name):
-                with contextlib.suppress(ValueError):
-                    bare_majors.add(int(name[1:]))
-            m = _MAJOR_TAG_RE.match(name)
-            if m:
-                all_tags.add(name)
-                with contextlib.suppress(ValueError):
-                    all_majors.add(int(m.group(1)))
-        max_major = max(all_majors) if all_majors else None
-        result: dict = {
-            "bare_majors": bare_majors,
-            "max_major": max_major,
-            "all_tags": all_tags,
-            "sha_to_tags": sha_to_tags,
-        }
+            parts = raw_line.split()
+            if len(parts) == 2:
+                pairs.append((parts[0], parts[1]))
+        result = _tag_info_from_pairs(pairs)
         store[repo] = result
         return result
     except subprocess.TimeoutExpired:
@@ -815,15 +799,8 @@ def _resolve_sha_major(sha: str, *, comment_hint: str | None, info: dict | None)
             return int(m.group(1))
     if info is None:
         return None
-    sha_lower = sha.lower()
-    if sha_lower.startswith("sha"):
-        sha_lower = sha_lower[3:]
-    sha_to_tags_map = info.get("sha_to_tags", {})
-    tags_for_sha = sha_to_tags_map.get(sha_lower, [])
-    if not tags_for_sha and len(sha_lower) < 40:
-        matches = [k for k in sha_to_tags_map if k.startswith(sha_lower)]
-        if len(matches) == 1:
-            tags_for_sha = sha_to_tags_map[matches[0]]
+    found = sha_tags_for(sha, info.get("sha_to_tags", {}))
+    tags_for_sha = found[1] if found else []
     best_tuple: tuple[int, ...] = ()
     best_major: int | None = None
     for t in tags_for_sha:
@@ -835,12 +812,6 @@ def _resolve_sha_major(sha: str, *, comment_hint: str | None, info: dict | None)
             best_tuple = tup
             best_major = int(m2.group(1))
     return best_major
-
-
-def _tag_version(tag: str) -> tuple[int, ...]:
-    """Semver tuple padded to three parts, so ``v1.10 == v1.10.0`` and ``v1.10 > v1.9``."""
-    parts = semver_tuple(tag.lstrip("v"))
-    return parts + (0,) * (3 - len(parts))
 
 
 def _exact_tag_major(tag: str) -> int | None:
@@ -897,8 +868,8 @@ def _pin_version(pin: str, comment: str | None, info: dict) -> tuple[int, ...] |
     """The release a SHA pin already carries: its dotted ``# vN.M`` comment, else the exact tags on its commit."""
     if comment and _EXACT_TAG_RE.fullmatch(comment):
         return _tag_version(comment)
-    sha = pin.lower().removeprefix("sha")
-    tags = [t for t in info.get("sha_to_tags", {}).get(sha, []) if _exact_tag_major(t) is not None]
+    found = sha_tags_for(pin, info.get("sha_to_tags", {}))
+    tags = [t for t in (found[1] if found else []) if _exact_tag_major(t) is not None]
     return max((_tag_version(t) for t in tags), default=None)
 
 
@@ -987,24 +958,11 @@ def _matching_action_sha_tags(
     current_sha: str, info: dict
 ) -> list[tuple[tuple[int, ...], str, str]]:
     """Return exact release tags attached to *current_sha* (a floating ``vN`` names no release)."""
-    normalized = current_sha.lower()
-    if normalized.startswith("sha"):
-        normalized = normalized[3:]
-    sha_to_tags: dict[str, list[str]] = info.get("sha_to_tags", {})
-    matching_keys: list[str] = []
-    if normalized in sha_to_tags:
-        matching_keys.append(normalized)
-    elif len(normalized) < 40:
-        matches = [key for key in sha_to_tags if key.startswith(normalized)]
-        if len(matches) == 1:
-            matching_keys = matches
-
-    matching: list[tuple[tuple[int, ...], str, str]] = []
-    for sha in matching_keys:
-        for tag in sha_to_tags[sha]:
-            if _exact_tag_major(tag) is not None:
-                matching.append((_tag_version(tag), tag, sha))
-    return matching
+    found = sha_tags_for(current_sha, info.get("sha_to_tags", {}))
+    if found is None:
+        return []
+    sha, tags = found
+    return [(_tag_version(tag), tag, sha) for tag in tags if _exact_tag_major(tag) is not None]
 
 
 def _resolve_hold_action_sha_target(
@@ -1329,12 +1287,7 @@ def scan_actions(
                     digest = _prefer_proven_gh_actions(repo, action, info, digest)
                 if digest is not None:
                     new_sha, tag = digest
-                    pin_norm = pin.lower()
-                    if pin_norm.startswith("sha"):
-                        pin_norm = pin_norm[3:]
-                    already_current = pin_norm == new_sha or (
-                        len(pin_norm) < 40 and new_sha.startswith(pin_norm)
-                    )
+                    already_current = sha_matches(pin, new_sha)
                     # A tag list older than the pin (a cache filled before a release) must not move it back.
                     carried = _pin_version(pin, uses.comment, info) if info is not None else None
                     if carried is not None and carried >= _tag_version(tag):

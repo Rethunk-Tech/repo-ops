@@ -8,12 +8,11 @@ untracked and is removed with the clone.
 
 from __future__ import annotations
 
-import json
 import threading
 from collections.abc import Iterable
 from pathlib import Path
 
-from repo_ops_core.filesystem import write_json_atomic
+from repo_ops_core.filesystem import read_json_file, write_json_atomic
 from repo_ops_core.git import run_git
 
 _LOCK = threading.Lock()
@@ -28,12 +27,7 @@ def _file(repo: Path) -> Path | None:
 
 
 def _read(path: Path) -> dict[str, str]:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    if not isinstance(data, dict):
-        return {}
+    data = read_json_file(path) or {}
     return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)}
 
 
