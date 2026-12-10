@@ -484,3 +484,17 @@ def test_unsolvable_retry_restores_or_removes_the_constraints_file(
             _run_uv_compile(ws, ["uv"], None, timeout=1, current={"torch": "2.14.0"})
         assert (holds.read_text() if holds.exists() else None) == before
     assert seen == ["operator==1\ntorch==2.14.0\n", "torch==2.14.0\n"]
+
+
+def test_pip_tools_direct_url_and_wildcard_requirements_are_not_direct_changes(
+    tmp_path: Path, make_workspace
+) -> None:
+    (tmp_path / "requirements.in").write_text(
+        "foo==1.2.*\nbar @ https://example.com/bar-1.0-py3-none-any.whl\n"
+    )
+    (tmp_path / "requirements.txt").write_text("foo==1.2.3\nbar==1.0\n")
+    ws = make_workspace(tmp_path, ecosystem="py", manager="pip-tools", label="demo")
+    with patch("repo_ops_py_pip_tools.pip_tools._pypi_latest", return_value="1.2.5"):
+        assert _pip_tools_latest_direct_changes(ws) == []
+    with patch("repo_ops_py_pip_tools.pip_tools._pypi_latest", return_value="2.0.0"):
+        assert [c.name for c in _pip_tools_latest_direct_changes(ws)] == ["foo"]
