@@ -182,7 +182,7 @@ def _diff_lock_text(before: str, after: str) -> list[Change]:
             changes.append(Change(name, gone[0], "removed"))
         elif new:
             changes.append(Change(name, gone[0] if gone else "?", new[-1]))
-    return changes[:50]
+    return changes
 
 
 def snapshot_workspace_files(mdir: Path, manager: str) -> dict[Path, bytes]:
