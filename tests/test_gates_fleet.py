@@ -380,10 +380,23 @@ def test_a_record_for_another_tree_names_no_gate(
 def test_e2e_gates_are_left_out_unless_requested(tmp_path: Path, monkeypatch, make_proc) -> None:
     listing = json.dumps(
         {
+            "schema": 1,
             "root": str(tmp_path),
             "gates": [
                 {"name": "lint"},
-                {"name": "e2e", "e2e": True, "skipped": True},
+                {"name": "e2e", "e2e": True, "skipped": "opt-in"},
+                {"name": "fuzz", "fuzz": True, "skipped": "opt-in"},
+            ],
+        }
+    )
+    with_e2e = json.dumps(
+        {
+            "schema": 1,
+            "root": str(tmp_path),
+            "gates": [
+                {"name": "lint"},
+                {"name": "e2e", "e2e": True},
+                {"name": "fuzz", "fuzz": True, "skipped": "opt-in"},
             ],
         }
     )
@@ -392,7 +405,7 @@ def test_e2e_gates_are_left_out_unless_requested(tmp_path: Path, monkeypatch, ma
     def fake_run(cmd, cwd, timeout):
         calls.append(cmd)
         if "--json" in cmd:
-            return make_proc(returncode=0, stdout=listing)
+            return make_proc(returncode=0, stdout=with_e2e if "--e2e" in cmd else listing)
         return make_proc(returncode=0)
 
     monkeypatch.setattr("repo_ops_gates.gates.run", fake_run)
@@ -412,7 +425,11 @@ def test_a_repo_whose_only_gate_is_e2e_counts_as_gated(
     tmp_path: Path, monkeypatch, make_proc
 ) -> None:
     listing = json.dumps(
-        {"root": str(tmp_path), "gates": [{"name": "e2e", "e2e": True, "skipped": True}]}
+        {
+            "schema": 1,
+            "root": str(tmp_path),
+            "gates": [{"name": "e2e", "e2e": True, "skipped": True}],
+        }
     )
     monkeypatch.setattr(
         "repo_ops_gates.gates.run",

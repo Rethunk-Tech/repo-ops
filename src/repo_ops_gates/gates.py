@@ -30,12 +30,9 @@ from repo_ops_core.parallel import run_bounded_pool
 from repo_ops_core.process import isolate_user_config, run
 from repo_ops_core.tee import tee_stdout_stderr
 from repo_ops_core.text import first_error_line
+from repo_ops_gates.record import is_failed_gate
 
 TIMEOUT_LIST = 60
-
-# Status words from gate's result record that mean the gate did not pass. A
-# fail-fast ``cancelled`` gate is not the failure, and an ``allowed`` gate may fail.
-_RECORD_FAILURES = frozenset({"fail", "timeout", "interrupted", "not-found", "error"})
 
 
 @dataclass
@@ -79,25 +76,28 @@ def _gate_listing(repo: Path, *, e2e: bool) -> tuple[list[str], str, int]:
 
     ``gate --json`` executes nothing and exits 0 even where it detects nothing,
     so it doubles as the availability probe and the gate set. The root is the
-    path gate hashes into its result record; an empty root means the listing
-    did not name one. A default listing marks e2e gates ``skipped``; those stay
-    out unless *e2e* is set, the same choice ``verify`` makes.
+    path gate hashes into its result record. Gates marked ``skipped`` do not run:
+    only those flagged ``e2e`` count as left out (``--e2e`` lists them unskipped),
+    an opt-in fuzz gate is neither run nor counted. A listing that is not schema 1
+    with a ``gates`` array raises; an empty array is a repo with no gate.
     """
-    proc = run(["gate", "--json"], repo, timeout=TIMEOUT_LIST)
+    proc = run(["gate", *(["--e2e"] if e2e else []), "--json"], repo, timeout=TIMEOUT_LIST)
     if proc.returncode != 0:
         raise ValueError(proc.stderr.strip() or f"gate --json exited {proc.returncode}")
     try:
         payload = json.loads(proc.stdout)
+        if payload.get("schema") != 1 or not isinstance(payload.get("gates"), list):
+            raise ValueError("not a schema 1 listing")
         names: list[str] = []
         left_out = 0
-        for gate in payload.get("gates") or []:
-            if gate.get("skipped") and not e2e:
-                left_out += 1
+        for gate in payload["gates"]:
+            if gate.get("skipped"):
+                left_out += 1 if gate.get("e2e") else 0
                 continue
             names.append(gate["name"])
         root = payload.get("root") or ""
-    except (ValueError, AttributeError, TypeError, KeyError):
-        return [], "", 0
+    except (ValueError, AttributeError, TypeError, KeyError) as exc:
+        raise ValueError(f"gate --json printed an unusable listing: {exc!r}") from exc
     return names, root if isinstance(root, str) else "", left_out
 
 
@@ -181,11 +181,7 @@ def _failures_from_record(root: str, started: datetime) -> tuple[list[str], list
     failed: list[str] = []
     logs: list[str] = []
     for gate in gates:
-        if (
-            not isinstance(gate, dict)
-            or gate.get("status") not in _RECORD_FAILURES
-            or gate.get("allowed") is True
-        ):
+        if not is_failed_gate(gate):
             continue
         label = _gate_label(gate)
         if not label:

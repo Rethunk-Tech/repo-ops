@@ -27,11 +27,12 @@ from pathlib import Path
 cfg_path = Path(".fake-gate.json")
 cfg = json.loads(cfg_path.read_text()) if cfg_path.exists() else {}
 args = sys.argv[1:]
-if args == ["--json"]:
+if args in (["--json"], ["--e2e", "--json"]):
     if "listing_raw" in cfg:
         sys.stdout.write(cfg["listing_raw"])
         raise SystemExit(cfg.get("listing_code", 0))
     listing = dict(cfg.get("listing", {"gates": []}))
+    listing.setdefault("schema", 1)
     listing.setdefault("root", str(Path.cwd()))
     json.dump(listing, sys.stdout)
     raise SystemExit(cfg.get("listing_code", 0))
@@ -64,24 +65,60 @@ def _install_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cfg: dict) ->
 
 
 @pytest.mark.parametrize(
-    ("cfg", "e2e", "want"),
+    ("cfg", "want"),
     [
-        ({"listing_raw": "not-json"}, False, ([], "", 0)),
-        ({"listing": {"gates": [{"skipped": True}], "root": "r"}}, False, ([], "r", 1)),
-        ({"listing": {"gates": [{}], "root": "r"}}, False, ([], "", 0)),
-        ({"listing": {"gates": [{"name": "u"}], "root": 1}}, False, (["u"], "", 0)),
-        ({"listing": {"gates": None, "root": "r"}}, False, ([], "r", 0)),
+        ({"listing": {"gates": [{"skipped": True, "e2e": True}], "root": "r"}}, ([], "r", 1)),
+        (
+            {
+                "listing": {
+                    "gates": [{"name": "f", "fuzz": True, "skipped": True}, {"name": "u"}],
+                    "root": "r",
+                }
+            },
+            (["u"], "r", 0),
+        ),
+        (
+            {
+                "listing": {
+                    "gates": [
+                        {"name": "f", "fuzz": True, "skipped": True},
+                        {"name": "e", "e2e": True, "skipped": True},
+                    ],
+                    "root": "r",
+                }
+            },
+            ([], "r", 1),
+        ),
+        ({"listing": {"gates": [{"name": "u"}], "root": 1}}, (["u"], "", 0)),
+        ({"listing": {"gates": [], "root": "r"}}, ([], "r", 0)),
     ],
 )
 def test_gate_listing_selects_names(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     cfg: dict,
-    e2e: bool,
     want: tuple[list[str], str, int],
 ) -> None:
     repo = _install_gate(tmp_path, monkeypatch, cfg)
-    assert _gate_listing(repo, e2e=e2e) == want
+    assert _gate_listing(repo, e2e=False) == want
+
+
+@pytest.mark.parametrize(
+    "cfg",
+    [
+        {"listing_raw": "not-json"},
+        {"listing_raw": "[]"},
+        {"listing": {"schema": 2, "gates": []}},
+        {"listing": {"gates": None}},
+        {"listing": {"gates": [{}]}},
+    ],
+)
+def test_gate_listing_rejects_a_malformed_document(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cfg: dict
+) -> None:
+    repo = _install_gate(tmp_path, monkeypatch, cfg)
+    with pytest.raises(ValueError, match="unusable listing"):
+        _gate_listing(repo, e2e=False)
 
 
 @pytest.mark.parametrize(
