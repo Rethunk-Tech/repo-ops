@@ -381,6 +381,57 @@ def test_checkout_uses_detach_with_full_tag_ref(tmp_path: Path, make_proc) -> No
 
 
 # ---------------------------------------------------------------------------
+# 5. A failed submodule fetch/checkout reaches the run verdict
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("reason", ["fetch failed: boom", "checkout failed: boom"])
+def test_failed_submodule_bump_fails_the_run(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    init_git_repo,
+    capsys: pytest.CaptureFixture[str],
+    reason: str,
+) -> None:
+    import repo_ops_upgrade.discovery as disc
+    import repo_ops_upgrade.run as run_mod
+
+    root = tmp_path / "root"
+    repo = (root / "myrepo").resolve()
+    repo.mkdir(parents=True)
+    init_git_repo(repo, commit=True, filename="file.txt", content="v1\n")
+    link = sub_mod.SubmoduleLink(
+        path="sub",
+        git_repo=repo / "sub",
+        parent=repo,
+        url="https://example.com/sub.git",
+    )
+    failed = sub_mod.SubmoduleTagBump(
+        path="sub",
+        url=link.url,
+        current_tag="v1.0.0",
+        latest_tag=f"[report-only] {reason}",
+        parent=repo,
+        git_repo=link.git_repo,
+    )
+
+    monkeypatch.setattr(disc, "discover_all", lambda *a, **kw: [])
+    monkeypatch.setattr(
+        disc,
+        "group_by_repo",
+        lambda *a, **kw: {repo: RepoBundle(git_repo=repo, label="myrepo", workspaces=[])},
+    )
+    monkeypatch.setattr(disc, "merge_action_only_bundles", lambda bundles, *a, **kw: bundles)
+    monkeypatch.setattr(sub_mod, "discover_submodules_under_roots", lambda *a, **kw: [link])
+    monkeypatch.setattr(sub_mod, "apply_submodule_tag_advances", lambda *a, **kw: [failed])
+
+    code = run_mod.run_upgrade(apply=True, argv=[str(root)])
+
+    assert code == 1
+    assert reason in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
 # 5. run_post_apply_commits passes submodule_gitlink_map through
 # ---------------------------------------------------------------------------
 
