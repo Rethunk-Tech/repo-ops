@@ -498,3 +498,25 @@ def test_pip_tools_direct_url_and_wildcard_requirements_are_not_direct_changes(
         assert _pip_tools_latest_direct_changes(ws) == []
     with patch("repo_ops_py_pip_tools.pip_tools._pypi_latest", return_value="2.0.0"):
         assert [c.name for c in _pip_tools_latest_direct_changes(ws)] == ["foo"]
+
+
+def test_unsolvable_retry_holds_a_second_missing_pin_and_stops_on_a_repeat(
+    tmp_path: Path, make_workspace
+) -> None:
+    ws = make_workspace(tmp_path, ecosystem="python", manager="pip-tools", label="demo")
+    other = _NO_SOLUTION.replace("torch", "numpy")
+    answers = iter([_proc(1, stderr=_NO_SOLUTION), _proc(1, stderr=other), _proc(0)])
+    constraints: list[str] = []
+
+    def fake_run(cmd, cwd, timeout=None):
+        if "-c" in cmd:
+            constraints.append((tmp_path / ".repo-ops-holds.txt").read_text())
+        return next(answers)
+
+    with patch("repo_ops_py_pip_tools.pip_tools.run", side_effect=fake_run):
+        proc = _run_uv_compile(
+            ws, ["uv"], None, timeout=1, current={"torch": "2.14.0", "numpy": "1.0.0"}
+        )
+    assert proc.returncode == 0
+    assert constraints == ["torch==2.14.0\n", "torch==2.14.0\nnumpy==1.0.0\n"]
+    assert not (tmp_path / ".repo-ops-holds.txt").exists()

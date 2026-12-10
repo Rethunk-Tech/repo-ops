@@ -195,6 +195,8 @@ def _with_constraints(cmd: list[str], constraints_path: Path | None) -> list[str
 
 
 _UNSOLVABLE_PIN_RE = re.compile(r"no version of ([A-Za-z0-9_.-]+)==")
+# Cap on unsolvable pins held in one compile; each hold costs a full resolve.
+_MAX_PIN_HOLDS = 8
 
 
 def _stderr_tail(text: str, limit: int = 1500) -> str:
@@ -210,43 +212,46 @@ def _run_uv_compile(
     timeout: int,
     current: dict[str, str],
 ):
-    """Run a uv compile; on "No solution found" naming a pin, hold it at *current* and retry once.
+    """Run a uv compile; on "No solution found" naming a pin, hold it at *current* and retry.
 
     A pin like ``torch==2.15.0`` that the configured index lacks makes the whole
-    resolve fail; holding just that package keeps the rest of the upgrade.
+    resolve fail; holding just that package keeps the rest of the upgrade. Each
+    retry may name a further pin, up to ``_MAX_PIN_HOLDS`` holds.
     """
     proc = run(_with_constraints(cmd, constraints_path), ws.path, timeout=timeout)
-    if proc.returncode == 0 or "No solution found" not in proc.stderr:
-        return proc
-    match = _UNSOLVABLE_PIN_RE.search(proc.stderr)
-    if match is None:
-        return proc
-    name = match.group(1)
-    held = current.get(name.lower().replace("_", "-"))
-    if held is None:
-        return proc
-    print(f"WARN uv could not resolve {name}; holding it at {held}", file=sys.stderr)
     path = ws.path / _HOLDS_FILE
     created = not path.exists() and not path.is_symlink()
     original = path.read_text(encoding="utf-8") if path.is_file() else ""
+    held_names: set[str] = set()
+    attempted = False
+    lines = original
     try:
-        guarded_write(
-            path,
-            f"{original}{name}=={held}\n".encode(),
-            ws.git_repo,
-            appender="pip-tools",
-        )
-        return run(_with_constraints(cmd, path), ws.path, timeout=timeout)
+        while len(held_names) < _MAX_PIN_HOLDS:
+            if proc.returncode == 0 or "No solution found" not in proc.stderr:
+                break
+            match = _UNSOLVABLE_PIN_RE.search(proc.stderr)
+            if match is None or match.group(1) in held_names:
+                break
+            name = match.group(1)
+            held = current.get(name.lower().replace("_", "-"))
+            if held is None:
+                break
+            print(f"WARN uv could not resolve {name}; holding it at {held}", file=sys.stderr)
+            lines += f"{name}=={held}\n"
+            attempted = True
+            guarded_write(path, lines.encode(), ws.git_repo, appender="pip-tools")
+            held_names.add(name)
+            proc = run(_with_constraints(cmd, path), ws.path, timeout=timeout)
     except OutsideRepoError as exc:
         # check_pip_tools reaches here too and must stay read-only; the retry
         # is an improvement, not a requirement.
         warn_skip("pip-tools", str(exc))
-        return proc
     finally:
-        if created:
+        if attempted and created:
             path.unlink(missing_ok=True)
-        else:
+        elif attempted:
             guarded_write(path, original.encode("utf-8"), ws.git_repo, appender="pip-tools")
+    return proc
 
 
 def check_pip_tools(
