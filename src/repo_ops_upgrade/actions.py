@@ -27,7 +27,7 @@ from repo_ops_core.filesystem import (
     state_dir,
     write_json_atomic,
 )
-from repo_ops_core.gh import run_gh
+from repo_ops_core.gh import run_gh, run_gh_checked
 from repo_ops_core.git import github_owner_repo, github_remote, run_git
 from repo_ops_core.holds import HoldRule, clamp_failed, resolve_package_hold, target_within_hold
 from repo_ops_core.process import run
@@ -252,25 +252,22 @@ def _ci_green_gh_actions_tags(repo: Path) -> set[str]:
     slug = _repo_slug(repo)
     if "/" not in slug:
         return set()
-    try:
-        proc = run(
-            [
-                "gh",
-                "run",
-                "list",
-                "-R",
-                slug,
-                "-b",
-                _default_branch(repo),
-                "-L",
-                _CI_RUN_PAGE,
-                "--json",
-                "conclusion,headSha,workflowName",
-            ],
-            repo,
-            timeout=30,
-        )
-    except (OSError, subprocess.TimeoutExpired):
+    proc = run_gh(
+        [
+            "run",
+            "list",
+            "-R",
+            slug,
+            "-b",
+            _default_branch(repo),
+            "-L",
+            _CI_RUN_PAGE,
+            "--json",
+            "conclusion,headSha,workflowName",
+        ],
+        timeout=30,
+    )
+    if proc is None:
         return set()
     if proc.returncode != 0 or not proc.stdout.strip():
         return set()
@@ -753,26 +750,22 @@ def action_tag_info(action: str, *, cache: dict[str, dict | None] | None = None)
     repo = "/".join(action.split("/")[:2])
     if repo in store:
         return store[repo]
-    try:
-        proc = run(
-            [
-                "gh",
-                "api",
-                f"repos/{repo}/tags",
-                "--paginate",
-                "--jq",
-                r'.[] | "\(.name) \(.commit.sha)"',
-            ],
-            Path.cwd(),
-            timeout=60,
-        )
-        if proc.returncode != 0 and "not found" not in proc.stderr.lower():
-            _FAILED_LOOKUPS.add(repo)
-            store[repo] = None
-            return None
-        if proc.returncode != 0 or not proc.stdout.strip():
-            store[repo] = None
-            return None
+    proc, reason = run_gh_checked(
+        [
+            "api",
+            f"repos/{repo}/tags",
+            "--paginate",
+            "--jq",
+            r'.[] | "\(.name) \(.commit.sha)"',
+        ],
+        timeout=60,
+    )
+    if proc is None:
+        print(f"WARN: {reason} for {action}", file=sys.stderr)
+        _FAILED_LOOKUPS.add(repo)
+    elif proc.returncode != 0 and "not found" not in proc.stderr.lower():
+        _FAILED_LOOKUPS.add(repo)
+    elif proc.returncode == 0 and proc.stdout.strip():
         pairs: list[tuple[str, str]] = []
         for raw_line in proc.stdout.splitlines():
             parts = raw_line.split()
@@ -781,9 +774,6 @@ def action_tag_info(action: str, *, cache: dict[str, dict | None] | None = None)
         result = _tag_info_from_pairs(pairs)
         store[repo] = result
         return result
-    except subprocess.TimeoutExpired:
-        print(f"WARN: gh api timed out for {action}", file=sys.stderr)
-        _FAILED_LOOKUPS.add(repo)
     store[repo] = None
     return None
 

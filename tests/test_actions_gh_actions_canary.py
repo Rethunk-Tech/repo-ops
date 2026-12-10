@@ -10,6 +10,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from _helpers import actions_run
 
 from repo_ops_upgrade import actions as actions_mod
 from repo_ops_upgrade.actions import prefetch_tag_info, scan_actions
@@ -69,7 +70,7 @@ def test_unproven_gh_actions_tag_canaries_first_repo_and_holds_rest(
 
     with (
         patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
-        patch("repo_ops_upgrade.actions.run", side_effect=run_for_tags),
+        actions_run(side_effect=run_for_tags),
         patch("repo_ops_upgrade.actions._gate_policy_findings", return_value={}),
     ):
         scan_actions(alpha, apply=True)
@@ -101,7 +102,7 @@ def test_proven_gh_actions_tag_bumps_every_repo(
 
     with (
         patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
-        patch("repo_ops_upgrade.actions.run", side_effect=run_for_tags),
+        actions_run(side_effect=run_for_tags),
         patch("repo_ops_upgrade.actions._gate_policy_findings", return_value={}),
     ):
         scan_actions(tmp_path / "alpha", apply=True)
@@ -145,7 +146,7 @@ def test_ci_green_needs_a_non_security_success_and_no_failure(
 ) -> None:
     with (
         patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
-        patch("repo_ops_upgrade.actions.run", return_value=_gh_run_list(runs)),
+        actions_run(return_value=_gh_run_list(runs)),
         patch("repo_ops_upgrade.actions._repo_slug", return_value="Rethunk-Tech/x"),
         patch("repo_ops_upgrade.actions._default_branch", return_value="main"),
         patch("repo_ops_upgrade.actions._commit_gh_actions_tags", return_value={_TAG}),
@@ -175,7 +176,7 @@ def test_a_dirty_skipped_repo_is_not_the_canary(
 
     with (
         patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
-        patch("repo_ops_upgrade.actions.run", side_effect=run_for_tags),
+        actions_run(side_effect=run_for_tags),
         patch("repo_ops_upgrade.actions._gate_policy_findings", return_value={}),
     ):
         main_apply(["--no-commit"])
@@ -197,7 +198,7 @@ def test_green_ci_records_every_tag_pinned_and_unproven_newest_falls_back_to_pro
     runs = [{"conclusion": "success", "headSha": _NEW, "workflowName": "CI"}]
     with (
         patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
-        patch("repo_ops_upgrade.actions.run", return_value=_gh_run_list(runs)),
+        actions_run(return_value=_gh_run_list(runs)),
         patch("repo_ops_upgrade.actions._repo_slug", return_value="Rethunk-Tech/x"),
         patch("repo_ops_upgrade.actions._default_branch", return_value="main"),
         patch(
@@ -234,7 +235,7 @@ def test_non_canary_repo_advances_to_highest_proven_tag_below_unproven_newest(
     }
     with (
         patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
-        patch("repo_ops_upgrade.actions.run", side_effect=run_tags),
+        actions_run(side_effect=run_tags),
         patch("repo_ops_upgrade.actions._gate_policy_findings", return_value={}),
     ):
         scan_actions(tmp_path / "alpha", apply=True)
@@ -276,7 +277,7 @@ def test_single_clone_non_canary_reports_unproven_tag_held(
     repos, run_tags = _held_setup(tmp_path, {"beta": "v1.31"}, make_tags_proc, write_workflow)
     with (
         patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
-        patch("repo_ops_upgrade.actions.run", side_effect=run_tags),
+        actions_run(side_effect=run_tags),
         patch("repo_ops_upgrade.actions._gate_policy_findings", return_value={}),
     ):
         actions_mod._designate_canary([repos["beta"]], fleet=False)
@@ -293,7 +294,7 @@ def test_fleet_apply_names_hold_for_non_canary_on_proven_tag(
     )
     with (
         patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
-        patch("repo_ops_upgrade.actions.run", side_effect=run_tags),
+        actions_run(side_effect=run_tags),
         patch("repo_ops_upgrade.actions._gate_policy_findings", return_value={}),
     ):
         actions_mod._designate_canary(list(repos.values()), fleet=True)
@@ -359,7 +360,7 @@ def test_ci_green_lists_a_run_page_past_a_push_burst(tmp_path: Path) -> None:
     run = MagicMock(return_value=_gh_run_list([]))
     with (
         patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
-        patch("repo_ops_upgrade.actions.run", run),
+        actions_run(run),
         patch("repo_ops_upgrade.actions._repo_slug", return_value="Rethunk-Tech/x"),
         patch("repo_ops_upgrade.actions._default_branch", return_value="main"),
     ):

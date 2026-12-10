@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from _helpers import actions_run
 
 from repo_ops_upgrade.actions import _gate_policy_findings, scan_actions
 
@@ -36,7 +37,7 @@ def _gate(rows: object, returncode: int = 1) -> subprocess.CompletedProcess[str]
 def test_gate_policy_findings_groups_rows_by_file(tmp_path: Path) -> None:
     with (
         patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gate"),
-        patch("repo_ops_upgrade.actions.run", return_value=_gate(_ROWS)) as mock_run,
+        actions_run(return_value=_gate(_ROWS)) as mock_run,
     ):
         found = _gate_policy_findings(tmp_path)
     assert found == {".github/workflows/ci.yml": _ROWS}
@@ -49,7 +50,7 @@ def test_gate_policy_findings_without_gate_or_json(tmp_path: Path) -> None:
     bad = subprocess.CompletedProcess([], 129, stdout="not json", stderr="")
     with (
         patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gate"),
-        patch("repo_ops_upgrade.actions.run", return_value=bad),
+        actions_run(return_value=bad),
     ):
         assert _gate_policy_findings(tmp_path) == {}
 
@@ -64,9 +65,7 @@ def test_scan_actions_turns_gate_rows_into_policy_and_warn_bumps(tmp_path: Path)
             return_value={".github/workflows/ci.yml": _ROWS},
         ),
         patch("repo_ops_upgrade.actions.shutil.which", return_value=None),
-        patch(
-            "repo_ops_upgrade.actions.run", return_value=subprocess.CompletedProcess([], 1, "", "")
-        ),
+        actions_run(return_value=subprocess.CompletedProcess([], 1, "", "")),
     ):
         bumps, _ = scan_actions(tmp_path, apply=False)
     rows = {(b.action, b.pin, b.status, b.detail) for b in bumps if b.status in ("policy", "warn")}

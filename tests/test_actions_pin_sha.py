@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from _helpers import actions_run
+
 from repo_ops_upgrade.actions import scan_actions
 
 _V7_0_1 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -133,7 +135,7 @@ def test_pin_sha_under_a_hold_advances_to_the_highest_allowed_major(
 
     with (
         patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=tags_proc),
+        actions_run(return_value=tags_proc),
         patch("repo_ops_upgrade.actions._resolve_actions_hold", return_value=rule),
     ):
         scan_actions(tmp_path, apply=True)

@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from _helpers import actions_run
 
 from repo_ops_upgrade.actions import (
     action_tag_info,
@@ -83,7 +84,7 @@ def test_shared_tag_cache_resolves_action_once_across_repos(tmp_path: Path) -> N
             "repo_ops_upgrade.actions.shutil.which",
             side_effect=lambda name: "/usr/bin/" + name,
         ),
-        patch("repo_ops_upgrade.actions.run", side_effect=fake_run),
+        actions_run(side_effect=fake_run),
     ):
         scan_actions(repo1, apply=False, tag_cache=shared_cache)
         scan_actions(repo2, apply=False, tag_cache=shared_cache)
@@ -161,7 +162,7 @@ def test_a_failed_gh_lookup_is_counted_and_never_cached(tmp_path: Path, monkeypa
     outage = MagicMock(returncode=1, stdout="", stderr="gh: API rate limit exceeded (HTTP 403)")
     with (
         patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=outage),
+        actions_run(return_value=outage),
     ):
         assert action_tag_info("actions/checkout", cache=store) is None
     assert actions_mod.failed_lookup_count() == 1
@@ -169,7 +170,7 @@ def test_a_failed_gh_lookup_is_counted_and_never_cached(tmp_path: Path, monkeypa
     gone = MagicMock(returncode=1, stdout="", stderr="gh: Not Found (HTTP 404)")
     with (
         patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=gone),
+        actions_run(return_value=gone),
     ):
         assert action_tag_info("gone/repo", cache=store) is None
     assert actions_mod.failed_lookup_count() == 1

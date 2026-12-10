@@ -17,6 +17,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from _helpers import actions_run
 
 from repo_ops_core.holds import clear_hold_caches
 from repo_ops_go import vulndb
@@ -163,7 +164,7 @@ def gh_run() -> Any:
     def _ctx(proc: Any) -> Iterator[Any]:
         with (
             patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-            patch("repo_ops_upgrade.actions.run", return_value=proc) as run_mock,
+            actions_run(return_value=proc) as run_mock,
         ):
             yield run_mock
 

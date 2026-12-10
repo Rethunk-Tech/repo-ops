@@ -10,6 +10,25 @@ from typing import Any
 from unittest.mock import patch
 
 
+@contextlib.contextmanager
+def actions_run(*args: Any, **kwargs: Any) -> Any:
+    """Patch ``actions.run`` and route its ``gh`` calls (``run_gh*``) through the same mock.
+
+    The mock sees ``["gh", *args]`` as ``cmd`` either way, so one fake covers both spawn paths.
+    """
+    with patch("repo_ops_upgrade.actions.run", *args, **kwargs) as mock:
+
+        def checked(gh_args: list[str], *, timeout: float, stdin: str | None = None) -> Any:
+            extra = {} if stdin is None else {"stdin": stdin}
+            return mock(["gh", *gh_args], Path.cwd(), timeout=timeout, **extra), ""
+
+        with (
+            patch("repo_ops_upgrade.actions.run_gh_checked", checked),
+            patch("repo_ops_upgrade.actions.run_gh", lambda *a, **k: checked(*a, **k)[0]),
+        ):
+            yield mock
+
+
 def held_rule(package: str = "typescript", max_version: str = "6", **overrides: Any) -> Any:
     """A ``HoldRule`` ceiling (importable: non-fixture tests build rules inside patch stacks)."""
     from repo_ops_core.holds import HoldRule
