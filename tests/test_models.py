@@ -166,3 +166,11 @@ def test_repo_bundle_actions_summary_counts() -> None:
     assert summary["failures"] == 1
     payload = bundle.to_json()
     assert payload["actions_summary"] == summary
+
+
+def test_workspace_result_to_json_keeps_failed_rollback(tmp_path: Path, make_workspace) -> None:
+    wr = WorkspaceResult(
+        workspace=make_workspace(tmp_path, ecosystem="py", manager="uv", label=""),
+        reverted_ok=False,
+    )
+    assert wr.to_json()["reverted_ok"] is False
