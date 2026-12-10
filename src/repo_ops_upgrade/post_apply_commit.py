@@ -108,7 +108,7 @@ def is_forbidden_commit_path(path: str) -> bool:
 def _lockfile_names_for_manager(manager: str) -> frozenset[str]:
     if manager in ("yarn", "npm", "pnpm", "bun"):
         return frozenset(NODE_LOCKFILES)
-    if manager in ("uv", "hatch", "pip-tools", "poetry", "pdm", "pipenv"):
+    if manager in ("uv", "pip-tools", "poetry", "pdm", "pipenv"):
         return frozenset(PY_LOCKFILES)
     if manager == "go":
         return frozenset(GO_LOCKFILES)
