@@ -45,7 +45,17 @@ def _entries_to_versions(entries: set[str]) -> dict[str, set[str]]:
     return out
 
 
-def _lockfile_versions(directory: Path) -> dict[str, set[str]]:
+# The lockfile each package manager owns; a workspace's manager picks its own, never a stale sibling.
+_MANAGER_LOCKFILE = {
+    "bun": "bun.lock",
+    "npm": "package-lock.json",
+    "pnpm": "pnpm-lock.yaml",
+    "yarn": "yarn.lock",
+    "uv": "uv.lock",
+}
+
+
+def _lockfile_versions(directory: Path, manager: str | None = None) -> dict[str, set[str]]:
     if not directory.is_dir():
         return {}
     parsers: tuple[tuple[str, Callable[[Path], dict[str, set[str]]]], ...] = (
@@ -55,17 +65,20 @@ def _lockfile_versions(directory: Path) -> dict[str, set[str]]:
         ("yarn.lock", lambda p: _entries_to_versions(versions_yarn_lock(p))),
         ("uv.lock", lambda p: _entries_to_versions(versions_uv_lock(p))),
     )
+    owned = _MANAGER_LOCKFILE.get(manager or "")
     for name, parse in parsers:
+        if owned and name != owned:
+            continue
         path = directory / name
         if path.is_file():
             return parse(path)
     return {}
 
 
-def _resolved_versions(lock_dirs: list[Path]) -> dict[str, set[str]]:
+def _resolved_versions(lock_dirs: list[Path], manager: str | None = None) -> dict[str, set[str]]:
     """Package name to the versions the workspace lockfile resolved for it."""
     for directory in lock_dirs:
-        found = _lockfile_versions(directory)
+        found = _lockfile_versions(directory, manager)
         if found:
             return found
     return {}
@@ -111,7 +124,10 @@ def with_original_eol(path: Path, text: str) -> str:
 
 
 def sync_soup_versions(
-    repo_root: Path, changes: list[Change], lock_dirs: list[Path] | None = None
+    repo_root: Path,
+    changes: list[Change],
+    lock_dirs: list[Path] | None = None,
+    manager: str | None = None,
 ) -> bool:
     """Rewrite Version cells in the configured SOUP table; True when the file changed."""
     table = load_repo_config(repo_root).get("soup")
@@ -124,7 +140,7 @@ def sync_soup_versions(
     names = _bumped_names(changes)
     if not names or not path.is_file():
         return False
-    resolved = _resolved_versions(lock_dirs or [repo_root])
+    resolved = _resolved_versions(lock_dirs or [repo_root], manager)
     landed = {
         name: version
         for name, versions in resolved.items()

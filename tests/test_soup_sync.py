@@ -27,6 +27,18 @@ def test_bumped_row_version_cell_is_rewritten(tmp_path: Path) -> None:
     assert (repo / "docs/SOUP.md").read_text() == TABLE.replace("16.3.0", "16.4.0")
 
 
+def test_workspace_manager_picks_its_own_lockfile_over_a_stale_bun_lock(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo / "package-lock.json").write_text(
+        '{"packages":{"node_modules/next":{"version":"16.4.0"}}}', encoding="utf-8"
+    )
+    (repo / "bun.lock").write_text(
+        '{"lockfileVersion":1,"packages":{"next":["next@16.1.0",""]}}', encoding="utf-8"
+    )
+    assert sync_soup_versions(repo, [Change("next", "16.3.0", "16.4.0")], manager="npm")
+    assert "`16.4.0`" in (repo / "docs/SOUP.md").read_text()
+
+
 PADDED = """| Package | Version  | Licence |
 | ------- | -------- | ------- |
 | `next`  | `16.3.0` | `MIT`   |

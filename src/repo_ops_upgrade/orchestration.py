@@ -410,7 +410,7 @@ def _process_workspace_body(
             result.changes, result.behind_latest = merge_toolchains(
                 result.changes, result.behind_latest, *apply_toolchains(ws, planned_pins)
             )
-            sync_soup_versions(ws.git_repo, result.changes, [ws.path, ws.git_repo])
+            sync_soup_versions(ws.git_repo, result.changes, [ws.path, ws.git_repo], ws.manager)
             generate_error, generate_rels = run_generate(ws.git_repo)
             if ws.ecosystem == "node":
                 result.overrides_audit = overrides_audit(ws.path, ws.manager)
