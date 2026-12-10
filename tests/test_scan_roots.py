@@ -78,3 +78,17 @@ def test_resolve_scan_roots_explicit_missing_path_still_fatal(
     parser = argparse.ArgumentParser()
     with pytest.raises(SystemExit):
         resolve_scan_roots([str(tmp_path / "typo")], parser)
+
+
+def test_resolve_scan_roots_rejects_blank_and_non_directory(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    afile = tmp_path / "f"
+    afile.write_text("x")
+    for root, msg in (
+        ("   ", "root path must not be empty"),
+        (str(afile), "root is not a directory"),
+    ):
+        with pytest.raises(SystemExit):
+            resolve_scan_roots([root], argparse.ArgumentParser())
+        assert msg in capsys.readouterr().err
