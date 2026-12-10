@@ -212,3 +212,36 @@ def test_corepack_prepare_warn_falls_back_to_stdout(tmp_path: Path, capsys) -> N
     err = capsys.readouterr().err
     assert "WARN corepack prepare yarn@4.10.3 failed:" in err
     assert "Unsupported package manager specification" in err
+
+
+def _node_ws(tmp_path: Path, manager: str = "pnpm") -> Workspace:
+    return Workspace(path=tmp_path, ecosystem="node", manager=manager, git_repo=tmp_path, label="")
+
+
+def test_check_workspace_skips_unsupported_manager(tmp_path: Path) -> None:
+    with patch.dict(registry.CHECKERS, {}, clear=True):
+        result = registry.check_workspace(_node_ws(tmp_path, "no-such-pm"))
+
+    assert result.status == "skip"
+    assert "unsupported manager no-such-pm" in (result.error or "")
+
+
+def test_check_workspace_records_unexpected_exception(tmp_path: Path) -> None:
+    def boom(_ws: Workspace):
+        raise KeyError("missing-key")
+
+    with patch.dict(registry.CHECKERS, {"pnpm": boom}, clear=False):
+        result = registry.check_workspace(_node_ws(tmp_path))
+
+    assert result.status == "fail"
+    assert "missing-key" in (result.error or "")
+
+
+def test_check_workspace_two_tuple_dict_second_is_overrides_audit(tmp_path: Path) -> None:
+    audit = [{"package": "x"}]
+
+    with patch.dict(registry.CHECKERS, {"pnpm": lambda _ws: ([], audit)}, clear=False):
+        result = registry.check_workspace(_node_ws(tmp_path))
+
+    assert result.overrides_audit == audit
+    assert result.behind_latest == []
