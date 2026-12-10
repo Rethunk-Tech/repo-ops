@@ -55,7 +55,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
-from repo_ops_core.filesystem import guarded_write, is_under_root
+from repo_ops_core.filesystem import guarded_write, is_under_root, read_json_file
 from repo_ops_core.git import git_repo_for
 from repo_ops_core.holds import HoldRule, clamp_failed, resolve_package_hold
 from repo_ops_core.http import open_url
@@ -472,10 +472,7 @@ def _docker_config_path() -> Path:
 def _load_docker_config() -> dict[str, Any]:
     """Load ~/.docker/config.json; return empty dict on any error."""
     cfg_path = _docker_config_path()
-    try:
-        return dict(json.loads(cfg_path.read_text(encoding="utf-8")))
-    except Exception:
-        return {}
+    return read_json_file(cfg_path) or {}
 
 
 def _docker_config_host_keys(host: str) -> list[str]:

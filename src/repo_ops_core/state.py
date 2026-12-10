@@ -29,14 +29,13 @@ get persistence automatically.
 from __future__ import annotations
 
 import atexit
-import json
 import logging
 import threading
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-from repo_ops_core.filesystem import cache_dir, write_json_atomic
+from repo_ops_core.filesystem import cache_dir, read_json_file, write_json_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -79,17 +78,7 @@ def _ensure_loaded() -> dict[str, Any]:
 def _read_from_disk() -> dict[str, Any]:
     """Read state.json from disk; empty when it is missing or unreadable."""
     path = _state_path()
-    try:
-        text = path.read_text(encoding="utf-8")
-        data = json.loads(text)
-        if isinstance(data, dict):
-            return data
-        return {}
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as exc:
-        logger.warning("ignoring unreadable state cache %s: %s", path, exc)
-        return {}
+    return read_json_file(path) or {}
 
 
 def _flush_cache() -> None:

@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 from repo_ops_core.config import ConfigError, global_config_path, load_global_config
 from repo_ops_core.exclude import merge_exclude_patterns, repo_matches_exclude
-from repo_ops_core.filesystem import cache_dir, write_json_atomic
+from repo_ops_core.filesystem import cache_dir, read_json_file, write_json_atomic
 from repo_ops_core.git import run_git
 
 _SCP_RE = re.compile(r"^(?:[^@/\s]+@)?([^:/\s]+):(?!//)(.+)$")
@@ -87,11 +87,7 @@ def gh_fork_lookup(slugs: set[str]) -> dict[str, bool]:
     one aliased query asks for the rest.
     """
     cache_path = _fork_cache()
-    try:
-        cached = json.loads(cache_path.read_text())
-    except (OSError, ValueError):
-        cached = {}
-    known: dict[str, bool] = cached if isinstance(cached, dict) else {}
+    known: dict[str, bool] = read_json_file(cache_path) or {}
     todo = sorted(s for s in slugs if s not in known)
     if todo:
         params = "".join(f"$o{i}: String!, $n{i}: String!, " for i in range(len(todo)))

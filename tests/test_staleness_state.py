@@ -170,7 +170,7 @@ def test_state_cache_survives_corrupt_non_dict_and_unwritable_files(tmp_path, mo
 
     state_file.write_text("{not json")
     assert state_mod._read_from_disk() == {}
-    assert "ignoring unreadable state cache" in caplog.text
+    assert "unreadable JSON" in caplog.text
 
     caplog.clear()
     state_file.write_text("[1, 2]")

@@ -11,10 +11,9 @@ import re
 import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
-from repo_ops_core.filesystem import xdg_base
+from repo_ops_core.filesystem import read_toml_file, xdg_base
 from repo_ops_core.git import git_repo_for
 
 VERBOSE = False
@@ -494,10 +493,7 @@ _scope_warned = False
 @functools.cache
 def _memory_cap(root: Path) -> str:
     """The run's memory cap: ``[limits] memory`` of the checkout's ``.gate.toml``, else gate's default."""
-    try:
-        limits = tomllib.loads((root / ".gate.toml").read_text(encoding="utf-8")).get("limits")
-    except (OSError, ValueError):
-        return GATE_MEMORY_DEFAULT
+    limits = (read_toml_file(root / ".gate.toml") or {}).get("limits")
     value = limits.get("memory") if isinstance(limits, dict) else None
     return value if isinstance(value, str) and value else GATE_MEMORY_DEFAULT
 
