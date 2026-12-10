@@ -341,7 +341,7 @@ def _lockfile_resolved(repo: str) -> dict[str, str]:
     for filename, parser in _lockfile_entry_parsers():
         for entry in _iter_lockfile_entries(root, filename, parser):
             if "@" in entry:
-                pkg, ver = _split_name_ver(entry)
+                pkg, ver = split_name_version(entry)
                 if pkg:
                     _update(pkg, ver)
 
@@ -356,18 +356,13 @@ def _lockfile_resolved(repo: str) -> dict[str, str]:
                 if entry.startswith(("npm:", "jsr:")):
                     prefix, entry = entry.split(":", 1)
                 if "@" in entry:
-                    pkg, ver = _split_name_ver(entry)
+                    pkg, ver = split_name_version(entry)
                     if pkg:
                         _update(pkg, ver)
                         if prefix == "jsr" and pkg.startswith("@"):
                             _update(pkg[1:], ver)
 
     return resolved
-
-
-# Kept as a module-level name (rather than calling split_name_version
-# directly) since tests import it from here.
-_split_name_ver = split_name_version
 
 
 def _lockfile_versions(repo: str) -> set[str]:
@@ -623,7 +618,7 @@ def _check_superseded(
         from_ver = _strip_v(pr.bump.from_ver)
         key = _pep503(pkg)
         for entry in lockfile_versions:
-            name, ver = _split_name_ver(entry)
+            name, ver = split_name_version(entry)
             if (
                 _pep503(name) == key
                 and _version_gte(ver, from_ver)

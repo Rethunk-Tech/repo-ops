@@ -21,13 +21,13 @@ from repo_ops_dependabot.dependabot import (
     _manifest_versions,
     _parse_bump,
     _parse_group_body,
-    _split_name_ver,
     _strip_v,
     _version_gte,
     build_dependabot_parser,
     main,
     scan_repos,
 )
+from repo_ops_lockfiles.parsers import split_name_version
 
 # ---------------------------------------------------------------------------
 # Version helpers
@@ -174,17 +174,17 @@ def test_parse_group_body_empty_string_returns_none() -> None:
 
 
 def test_split_name_ver_regular() -> None:
-    assert _split_name_ver("lodash@4.17.21") == ("lodash", "4.17.21")
+    assert split_name_version("lodash@4.17.21") == ("lodash", "4.17.21")
 
 
 def test_split_name_ver_scoped() -> None:
-    name, ver = _split_name_ver("@babel/core@7.22.0")
+    name, ver = split_name_version("@babel/core@7.22.0")
     assert name == "@babel/core"
     assert ver == "7.22.0"
 
 
 def test_split_name_ver_no_at() -> None:
-    name, ver = _split_name_ver("lodash")
+    name, ver = split_name_version("lodash")
     assert name == "lodash"
     assert ver == ""
 
