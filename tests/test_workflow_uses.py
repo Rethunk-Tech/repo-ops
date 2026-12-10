@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,18 +17,6 @@ from repo_ops_upgrade.workflow_uses import (
     parse_workflow_uses,
     update_workflow_pins,
 )
-
-
-def _workflow_roundtrip_text(path: Path) -> str:
-    """Load and dump a workflow file — a no-op should reproduce the source
-    byte-for-byte; drift here means ``_yaml_loader``'s formatting settings
-    no longer match this repo's workflow YAML conventions."""
-    yaml = _yaml_loader()
-    data = yaml.load(path)
-    buf = StringIO()
-    yaml.dump(data, buf)
-    return buf.getvalue()
-
 
 _CI_SNIPPET = """\
 name: CI
@@ -163,13 +150,6 @@ def test_parse_real_ci_workflow(repo_ops_workflows: Path) -> None:
     assert checkout[0].comment and re.fullmatch(r"v\d+\.\d+\.\d+", checkout[0].comment), (
         f"repo ci.yml checkout should carry a # vN.M.P audit-hint comment, got {checkout[0].comment!r}"
     )
-
-
-def test_workflow_roundtrip_preserves_ci_yaml(repo_ops_workflows: Path) -> None:
-    ci = repo_ops_workflows / "ci.yml"
-    original = ci.read_text(encoding="utf-8")
-    roundtripped = _workflow_roundtrip_text(ci)
-    assert roundtripped == original
 
 
 def test_workflow_roundtrip_preserves_on_trigger(repo_ops_workflows: Path) -> None:

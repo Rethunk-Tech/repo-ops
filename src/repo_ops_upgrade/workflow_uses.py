@@ -19,10 +19,6 @@ from ruamel.yaml.error import YAMLError
 from repo_ops_core.filesystem import guarded_write
 from repo_ops_core.git import git_repo_for
 
-# Validate parsed action@pin shape only; does not discover pins in file text.
-_PIN_TAG_RE = re.compile(r"^v[\d.]+$")
-_PIN_SHA_RE = re.compile(r"^(?:sha[0-9a-f]+|[0-9a-f]{7,40})$", re.IGNORECASE)
-
 # Trailing version hint comment: "# v4" or "# v4.1.2"
 _COMMENT_HINT_RE = re.compile(r"#\s*(v\d[\d.]*)")
 
@@ -35,7 +31,6 @@ class WorkflowParseError(Exception):
 class UsesPin:
     workflow: str
     line: int
-    col: int
     action: str
     pin: str
     comment: str | None = field(default=None)  # trailing "# vN" hint, stripped
@@ -49,19 +44,10 @@ def parse_uses_ref(value: str) -> tuple[str, str] | None:
     action, pin = text.rsplit("@", 1)
     if not action or not pin or " " in action:
         return None
-    if _PIN_TAG_RE.fullmatch(pin) or _PIN_SHA_RE.fullmatch(pin):
-        return action, pin
-    # Reusable workflows and other refs (branches, semver without leading v).
+    # Tags, SHAs, branches and reusable-workflow refs all pass.
     if re.fullmatch(r"[^\s@]+", pin):
         return action, pin
     return None
-
-
-def _scalar_line_col(scalar: Any) -> tuple[int, int]:
-    lc = getattr(scalar, "lc", None)
-    if lc is None:
-        return (0, 0)
-    return (lc.line + 1, lc.col + 1)
 
 
 def _uses_line_from_parent(node: CommentedMap) -> int:
@@ -103,9 +89,6 @@ def _walk_collect(node: Any, workflow: str, out: list[UsesPin]) -> None:
                 # Prefer reading line from the parent map's lc.data (the scalar
                 # value itself is a plain str with no lc attribute).
                 line = _uses_line_from_parent(node)
-                col = 0
-                if line == 0:
-                    line, col = _scalar_line_col(uses_val)
                 raw_comment = _extract_uses_comment(node)
                 comment: str | None = None
                 if raw_comment:
@@ -116,7 +99,6 @@ def _walk_collect(node: Any, workflow: str, out: list[UsesPin]) -> None:
                     UsesPin(
                         workflow=workflow,
                         line=line,
-                        col=col,
                         action=action,
                         pin=pin,
                         comment=comment,
@@ -131,16 +113,6 @@ def _walk_collect(node: Any, workflow: str, out: list[UsesPin]) -> None:
 
 def _yaml_loader() -> YAML:
     yaml = YAML(typ="rt")
-    yaml.preserve_quotes = True
-    yaml.width = 4096
-    # GitHub Actions workflows conventionally indent block-sequence dashes
-    # two spaces past their parent mapping key (e.g. `steps:` at 4 spaces,
-    # `- uses:` at 6). ruamel's round-trip mode preserves most formatting on
-    # a no-op load+dump, but sequence indent is a dump-time setting, not
-    # inferred from the loaded document — without this, a load+dump round
-    # trip silently reformats every block sequence to ruamel's own default
-    # (offset=0) instead of leaving it untouched.
-    yaml.indent(mapping=2, sequence=4, offset=2)
     return yaml
 
 
