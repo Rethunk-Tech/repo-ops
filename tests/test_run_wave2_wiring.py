@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from _run_stubs import stub_discovery
 
 from repo_ops_models import Change, RepoBundle, Workspace, WorkspaceResult
 from repo_ops_upgrade import discovery as disc_mod
@@ -52,10 +53,7 @@ def test_exclude_drops_matching_bundles(
     }
     processed: list[str] = []
 
-    monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: [ws_keep, ws_drop])
-    monkeypatch.setattr(orch_mod, "filter_workspaces", lambda found, *a, **kw: found)
-    monkeypatch.setattr(disc_mod, "group_by_repo", lambda *a, **kw: bundles)
-    monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
+    stub_discovery(monkeypatch, [ws_keep, ws_drop], bundles)
 
     def _process(wr: WorkspaceResult, **kw) -> WorkspaceResult:
         processed.append(wr.workspace.label)
@@ -88,10 +86,7 @@ def test_exclude_never_drops_a_named_root(
         )
     }
     processed: list[str] = []
-    monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: [ws])
-    monkeypatch.setattr(orch_mod, "filter_workspaces", lambda found, *a, **kw: found)
-    monkeypatch.setattr(disc_mod, "group_by_repo", lambda *a, **kw: bundles)
-    monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
+    stub_discovery(monkeypatch, [ws], bundles)
 
     def _process(wr: WorkspaceResult, **kw) -> WorkspaceResult:
         processed.append(wr.workspace.label)
@@ -128,10 +123,7 @@ def test_children_first_processes_child_depth_before_parent(
     }
     order: list[str] = []
 
-    monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: [ws_p, ws_c])
-    monkeypatch.setattr(orch_mod, "filter_workspaces", lambda found, *a, **kw: found)
-    monkeypatch.setattr(disc_mod, "group_by_repo", lambda *a, **kw: bundles)
-    monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
+    stub_discovery(monkeypatch, [ws_p, ws_c], bundles)
     monkeypatch.setattr(
         sub_mod,
         "discover_submodules_under_roots",
@@ -182,10 +174,7 @@ def test_failed_repo_is_retried_alone_after_the_sweep(
             git_repo=steady, label="org/steady", workspaces=[WorkspaceResult(workspace=ws_steady)]
         ),
     }
-    monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: [ws_flaky, ws_steady])
-    monkeypatch.setattr(orch_mod, "filter_workspaces", lambda found, *a, **kw: found)
-    monkeypatch.setattr(disc_mod, "group_by_repo", lambda *a, **kw: bundles)
-    monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
+    stub_discovery(monkeypatch, [ws_flaky, ws_steady], bundles)
     monkeypatch.setattr(run_mod, "capture_worktree_state", lambda *a, **kw: {})
     monkeypatch.setattr(run_mod, "reinstall_from_lockfile", lambda *a, **kw: True)
 
@@ -238,10 +227,7 @@ def test_mock_args_without_no_verify_still_verify_and_commit(
             git_repo=repo, label="org/demo", workspaces=[WorkspaceResult(workspace=ws)]
         )
     }
-    monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: [ws])
-    monkeypatch.setattr(orch_mod, "filter_workspaces", lambda found, *a, **kw: found)
-    monkeypatch.setattr(disc_mod, "group_by_repo", lambda *a, **kw: bundles)
-    monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
+    stub_discovery(monkeypatch, [ws], bundles)
 
     seen: dict[str, bool] = {}
 
@@ -287,10 +273,7 @@ def test_no_verify_prints_commit_skip_unless_no_commit(
             git_repo=repo, label="org/demo", workspaces=[WorkspaceResult(workspace=ws)]
         )
     }
-    monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: [ws])
-    monkeypatch.setattr(orch_mod, "filter_workspaces", lambda found, *a, **kw: found)
-    monkeypatch.setattr(disc_mod, "group_by_repo", lambda *a, **kw: bundles)
-    monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
+    stub_discovery(monkeypatch, [ws], bundles)
 
     def _ok(wr: WorkspaceResult, **kw: object) -> WorkspaceResult:
         wr.status = "ok"
@@ -368,10 +351,7 @@ def _single_bundle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Pat
     repo.mkdir()
     ws = _npm_ws(repo)
     bundle = RepoBundle(git_repo=repo, label="org/demo", workspaces=[WorkspaceResult(workspace=ws)])
-    monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: [ws])
-    monkeypatch.setattr(orch_mod, "filter_workspaces", lambda found, *a, **kw: found)
-    monkeypatch.setattr(disc_mod, "group_by_repo", lambda *a, **kw: {repo: bundle})
-    monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
+    stub_discovery(monkeypatch, [ws], {repo: bundle})
     return repo, bundle
 
 

@@ -10,10 +10,10 @@ from unittest.mock import patch
 
 import pytest
 from _git import git
+from _run_stubs import stub_discovery
 
 from repo_ops._register import register_all
 from repo_ops_models import Change, OwnedEdit, RepoBundle, Workspace, WorkspaceResult
-from repo_ops_upgrade import discovery as disc_mod
 from repo_ops_upgrade import orchestration
 from repo_ops_upgrade import orchestration as orch_mod
 from repo_ops_upgrade import run as run_mod
@@ -115,10 +115,7 @@ def test_retry_is_skipped_when_the_checkout_became_dirty(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, init_git_repo, upgrade_args
 ) -> None:
     repo, ws, bundles = _two_repo_bundles(tmp_path, init_git_repo)
-    monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: [ws])
-    monkeypatch.setattr(orch_mod, "filter_workspaces", lambda found, *a, **kw: found)
-    monkeypatch.setattr(disc_mod, "group_by_repo", lambda *a, **kw: bundles)
-    monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
+    stub_discovery(monkeypatch, [ws], bundles)
     monkeypatch.setattr(run_mod, "reinstall_from_lockfile", lambda *a, **kw: True)
     monkeypatch.setattr(
         run_mod.post_apply_commit, "run_post_apply_commits", lambda b, **kw: ([], 0)
@@ -162,10 +159,7 @@ def test_a_sibling_made_dirty_mid_bundle_is_skipped(
             git_repo=repo, label="r", workspaces=[WorkspaceResult(workspace=w) for w in wss]
         )
     }
-    monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: wss)
-    monkeypatch.setattr(orch_mod, "filter_workspaces", lambda found, *a, **kw: found)
-    monkeypatch.setattr(disc_mod, "group_by_repo", lambda *a, **kw: bundles)
-    monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
+    stub_discovery(monkeypatch, wss, bundles)
     monkeypatch.setattr(
         run_mod.post_apply_commit, "run_post_apply_commits", lambda b, **kw: ([], 0)
     )
@@ -238,10 +232,7 @@ def test_named_checkout_never_commits_a_file_the_operator_had_edited(
     head = git(tmp_path, "rev-parse", "HEAD")
     (tmp_path / "package.json").write_text('{"scripts":{"wip":"x"}}\n')
     bundles = {tmp_path: RepoBundle(git_repo=tmp_path, label=".", workspaces=[WorkspaceResult(ws)])}
-    monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: [ws])
-    monkeypatch.setattr(orch_mod, "filter_workspaces", lambda found, *a, **kw: found)
-    monkeypatch.setattr(disc_mod, "group_by_repo", lambda *a, **kw: bundles)
-    monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
+    stub_discovery(monkeypatch, [ws], bundles)
 
     def _process(wr: WorkspaceResult, **kw) -> WorkspaceResult:
         before = (tmp_path / "package.json").read_bytes()
@@ -275,10 +266,7 @@ def test_a_repo_another_apply_holds_is_left_to_it(
 ) -> None:
     ws = _repo(tmp_path, init_git_repo)
     bundles = {tmp_path: RepoBundle(git_repo=tmp_path, label=".", workspaces=[WorkspaceResult(ws)])}
-    monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: [ws])
-    monkeypatch.setattr(orch_mod, "filter_workspaces", lambda found, *a, **kw: found)
-    monkeypatch.setattr(disc_mod, "group_by_repo", lambda *a, **kw: bundles)
-    monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
+    stub_discovery(monkeypatch, [ws], bundles)
     processed: list[WorkspaceResult] = []
     monkeypatch.setattr(orch_mod, "process_workspace", lambda wr, **kw: processed.append(wr) or wr)
     git_dir = Path(git(tmp_path, "rev-parse", "--absolute-git-dir").strip())

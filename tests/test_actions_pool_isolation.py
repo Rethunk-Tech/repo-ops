@@ -12,11 +12,10 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from _run_stubs import stub_discovery
 
 from repo_ops_models import RepoBundle
 from repo_ops_upgrade import actions as actions_mod
-from repo_ops_upgrade import discovery as disc_mod
-from repo_ops_upgrade import orchestration as orch_mod
 from repo_ops_upgrade import run as run_mod
 
 
@@ -27,10 +26,7 @@ def test_actions_worker_oserror_becomes_fail_entry(
     bundle = RepoBundle(git_repo=tmp_path, label="test/repo", workspaces=[], actions=[])
     bundles: dict[Path, RepoBundle] = {tmp_path: bundle}
 
-    monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: [])
-    monkeypatch.setattr(orch_mod, "filter_workspaces", lambda found, *a, **kw: found)
-    monkeypatch.setattr(disc_mod, "group_by_repo", lambda *a, **kw: bundles)
-    monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
+    stub_discovery(monkeypatch, [], bundles)
     monkeypatch.setattr(
         actions_mod,
         "scan_actions",
@@ -74,10 +70,7 @@ def test_actions_worker_exception_preserves_other_bundles(
             raise OSError("disk error on repo_a")
         return [ok_bump], 1
 
-    monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: [])
-    monkeypatch.setattr(orch_mod, "filter_workspaces", lambda found, *a, **kw: found)
-    monkeypatch.setattr(disc_mod, "group_by_repo", lambda *a, **kw: bundles)
-    monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
+    stub_discovery(monkeypatch, [], bundles)
     monkeypatch.setattr(actions_mod, "scan_actions", _scan_or_raise)
 
     rc = run_mod._run_upgrade_body(
@@ -100,10 +93,7 @@ def test_actions_worker_keyboardinterrupt_still_propagates(
     bundle = RepoBundle(git_repo=tmp_path, label="test", workspaces=[], actions=[])
     bundles = {tmp_path: bundle}
 
-    monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: [])
-    monkeypatch.setattr(orch_mod, "filter_workspaces", lambda found, *a, **kw: found)
-    monkeypatch.setattr(disc_mod, "group_by_repo", lambda *a, **kw: bundles)
-    monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
+    stub_discovery(monkeypatch, [], bundles)
     monkeypatch.setattr(
         actions_mod,
         "scan_actions",
