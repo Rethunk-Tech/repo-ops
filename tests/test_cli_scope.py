@@ -40,3 +40,28 @@ def test_gates_reruns_in_a_capped_scope() -> None:
     argv = _argv(["gates"])
     assert argv is not None
     assert argv[-3:] == ["-m", "repo_ops.cli", "gates"]
+
+
+def test_no_systemd_run_or_dbus_runs_in_place() -> None:
+    with (
+        patch.object(cli.Path, "read_text", return_value="0::/user.slice/s.scope\n"),
+        patch.object(cli.shutil, "which", return_value=None),
+        patch.dict(cli.os.environ, {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/b"}),
+    ):
+        assert cli._scope_argv(["apply"]) is None
+    with (
+        patch.object(cli.Path, "read_text", return_value="0::/user.slice/s.scope\n"),
+        patch.object(cli.shutil, "which", return_value="/usr/bin/systemd-run"),
+        patch.dict(cli.os.environ, {"DBUS_SESSION_BUS_ADDRESS": " "}),
+    ):
+        assert cli._scope_argv(["apply"]) is None
+
+
+def test_console_entry_reexecs_scoped_and_propagates_its_exit_code() -> None:
+    with (
+        patch.object(cli, "_scope_argv", return_value=["scoped", "cmd"]),
+        patch.object(cli.subprocess, "run") as run,
+    ):
+        run.return_value.returncode = 7
+        assert cli.main() == 7
+    run.assert_called_once_with(["scoped", "cmd"], check=False)
