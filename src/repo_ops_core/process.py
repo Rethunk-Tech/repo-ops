@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from repo_ops_core.filesystem import read_toml_file, xdg_base
+from repo_ops_core.filesystem import xdg_base
 from repo_ops_core.git import git_repo_for
 
 VERBOSE = False
@@ -298,7 +298,12 @@ def _tool_cache_dirs(cwd: Path | None = None) -> list[str]:
         add(os.environ.get("GATE_TMPDIR") or "/var/tmp")
         if os.environ.get("TMPDIR"):
             add(str(Path(os.environ["TMPDIR"]) / "gate"))
-        add(str(xdg_base("XDG_STATE_HOME", ".local/state") / "gate"))
+        # gate's resolved state dir: a custom GATE_STATE_DIR is the dir itself, the default an XDG base.
+        xdg_state = xdg_base("XDG_STATE_HOME", ".local/state")
+        reported = _gate_limits(cwd or Path.cwd()).get("state_dir")
+        if isinstance(reported, str) and os.path.isabs(reported) and Path(reported) != xdg_state:
+            add(reported)
+        add(str(xdg_state / "gate"))
         add(str(xdg_base("XDG_CACHE_HOME", ".cache") / "gate"))
     if shutil.which("uv"):
         # uvx stages its temp files in the tool dir.
@@ -491,11 +496,20 @@ _scope_warned = False
 
 
 @functools.cache
-def _memory_cap(root: Path) -> str:
-    """The run's memory cap: ``[limits] memory`` of the checkout's ``.gate.toml``, else gate's default."""
-    limits = (read_toml_file(root / ".gate.toml") or {}).get("limits")
-    value = limits.get("memory") if isinstance(limits, dict) else None
-    return value if isinstance(value, str) and value else GATE_MEMORY_DEFAULT
+def _gate_limits(root: Path) -> dict[str, object]:
+    """``gate --json limits`` for *root* (cap, enclosing ceilings, scope, state dir), or {} when gate cannot say."""
+    try:
+        proc = subprocess.run(
+            ["gate", "-C", str(root), "--json", "limits"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        doc = json.loads(proc.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
 
 
 @functools.cache
@@ -530,11 +544,16 @@ def _memory_scope(root: Path) -> list[str]:
     never a reason to bind the manager's socket in.
     """
     global _scope_warned
-    cap = _memory_cap(root)
+    limits = _gate_limits(root)
+    # gate decides whether a scope opens: an enclosing cap that is already lower stays the one in force.
+    if limits and limits.get("scope") != "create":
+        return []
+    cap = str(limits.get("memory_max", GATE_MEMORY_DEFAULT))
     if cap == "0":
         return []
     raw = os.environ.get("XDG_RUNTIME_DIR")
     if shutil.which("systemd-run") and raw and (Path(raw) / "systemd" / "private").is_socket():
+        tasks = str(limits.get("tasks_max") or "")
         return [
             "systemd-run",
             "--user",
@@ -545,6 +564,7 @@ def _memory_scope(root: Path) -> list[str]:
             f"MemoryMax={cap}",
             "-p",
             "MemorySwapMax=0",
+            *(["-p", f"TasksMax={tasks}"] if tasks.isdigit() else []),
             "--",
         ]
     if not _scope_warned:

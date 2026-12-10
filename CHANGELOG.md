@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The sandbox's memory scope, cap and gate state directory come from `gate --json limits`: nested-project and user-config caps apply, an enclosing lower cap is inherited instead of escaped by a sibling scope, and a custom `GATE_STATE_DIR` is bound writable.
 - Delegate signed, path-scoped upgrade and submodule commits to `rgit commit`.
 - A report-only or canary-held Actions row no longer puts its workflow into the commit scope, so an operator-dirty workflow cannot drop the dependency commit.
 - `dependabot` no longer reads a short-SHA Actions pin such as `123abcd` as version 123 (it could close a live PR); it shares the updater's digest test.

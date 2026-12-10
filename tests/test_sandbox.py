@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import socket
@@ -161,6 +162,13 @@ def test_tool_cache_dirs_cover_gate_isolate_caches(tmp_path: Path, monkeypatch) 
         assert str(want.resolve()) in dirs
 
 
+def test_tool_cache_dirs_bind_gates_custom_state_dir(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    state = tmp_path / "custom-state"
+    _fake_gate_limits(tmp_path, monkeypatch, {"scope": "none", "state_dir": str(state)})
+    assert str(state.resolve()) in _tool_cache_dirs(tmp_path)
+
+
 def test_tool_cache_dirs_cover_sumdb_playwright_ccache_nuget(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("NUGET_PACKAGES", raising=False)
@@ -207,6 +215,17 @@ def test_runtime_dir_leaves_the_user_systemd_socket_out(monkeypatch, request) ->
     shutil.rmtree(mount[1])
 
 
+def _fake_gate_limits(tmp_path: Path, monkeypatch, limits: dict) -> None:
+    """A ``gate`` on PATH that answers ``--json limits`` with *limits*."""
+    bin_dir = tmp_path / "fakebin"
+    bin_dir.mkdir(exist_ok=True)
+    gate = bin_dir / "gate"
+    gate.write_text(f"#!/bin/sh\ncat <<'EOF'\n{json.dumps(limits)}\nEOF\n")
+    gate.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    process._gate_limits.cache_clear()
+
+
 def test_memory_scope_wraps_from_outside_and_falls_back_uncapped(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:
@@ -215,12 +234,15 @@ def test_memory_scope_wraps_from_outside_and_falls_back_uncapped(
     sock = socket.socket(socket.AF_UNIX)
     sock.bind(str(runtime / "systemd" / "private"))
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
-    (tmp_path / ".gate.toml").write_text('[limits]\nmemory = "3G"\n')
+    _fake_gate_limits(
+        tmp_path, monkeypatch, {"scope": "create", "memory_max": "3G", "tasks_max": "500"}
+    )
     with_bus = _memory_scope(tmp_path)
     sock.close()
     shutil.rmtree(runtime)
     assert with_bus[:4] == ["systemd-run", "--user", "--scope", "--quiet"]
     assert "MemoryMax=3G" in with_bus
+    assert "TasksMax=500" in with_bus
     monkeypatch.setattr(process, "_scope_warned", False)
     assert _memory_scope(tmp_path) == []
     assert _memory_scope(tmp_path) == []
@@ -353,11 +375,14 @@ def test_memory_scope_is_empty_for_memory_zero_even_with_a_user_manager(
     sock = socket.socket(socket.AF_UNIX)
     sock.bind(str(runtime / "systemd" / "private"))
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
-    (tmp_path / ".gate.toml").write_text('[limits]\nmemory = "0"\n')
-    scope = _memory_scope(tmp_path)
+    _fake_gate_limits(tmp_path, monkeypatch, {"scope": "create", "memory_max": 0})
+    zero = _memory_scope(tmp_path)
+    # An enclosing cap that is already lower: gate says inherit, so no sibling scope opens.
+    _fake_gate_limits(tmp_path, monkeypatch, {"scope": "inherit", "memory_max": "40G"})
+    inherited = _memory_scope(tmp_path)
     sock.close()
     shutil.rmtree(runtime)
-    assert scope == []
+    assert zero == [] == inherited
 
 
 @pytest.mark.parametrize(
