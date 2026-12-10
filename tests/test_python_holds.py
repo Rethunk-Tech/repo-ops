@@ -13,17 +13,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from conftest import held_rule
 
 from repo_ops_core import holds as core_holds
-from repo_ops_core.holds import HoldRule
 from repo_ops_models import Workspace
-
-
-def _held_rule(package: str, **overrides) -> HoldRule:
-    defaults = {"package": package, "max_version": "6"}
-    defaults.update(overrides)
-    return HoldRule(**defaults)
-
 
 # ---------------------------------------------------------------------------
 # uv (repo_ops_py.uv_lock)
@@ -42,7 +35,7 @@ def test_check_uv_lock_filters_held_package_past_ceiling(tmp_path: Path, make_pr
         patch.object(
             core_holds,
             "_global_holds_cached",
-            return_value=(_held_rule("typescript-stub"),),
+            return_value=(held_rule("typescript-stub"),),
         ),
         patch.object(core_holds, "_repo_holds_cached", return_value=()),
         patch.object(uv_lock, "run", return_value=make_proc(stdout=stdout)),
@@ -78,7 +71,7 @@ def test_apply_uv_lock_clamps_package_above_ceiling(tmp_path: Path, make_proc) -
         patch.object(
             core_holds,
             "_global_holds_cached",
-            return_value=(_held_rule("typescript-stub"),),
+            return_value=(held_rule("typescript-stub"),),
         ),
         patch.object(core_holds, "_repo_holds_cached", return_value=()),
         patch.object(uv_lock, "run", side_effect=fake_run),
@@ -103,7 +96,7 @@ def test_apply_uv_lock_raises_when_clamp_fails(tmp_path: Path, make_proc) -> Non
         patch.object(
             core_holds,
             "_global_holds_cached",
-            return_value=(_held_rule("typescript-stub"),),
+            return_value=(held_rule("typescript-stub"),),
         ),
         patch.object(core_holds, "_repo_holds_cached", return_value=()),
         patch.object(uv_lock, "run", return_value=make_proc()),  # lock never changes
@@ -133,7 +126,7 @@ def test_apply_uv_lock_raises_when_corrective_install_command_fails(
         patch.object(
             core_holds,
             "_global_holds_cached",
-            return_value=(_held_rule("typescript-stub"),),
+            return_value=(held_rule("typescript-stub"),),
         ),
         patch.object(core_holds, "_repo_holds_cached", return_value=()),
         patch.object(uv_lock, "run", side_effect=fake_run),
@@ -191,7 +184,7 @@ def test_apply_pip_tools_passes_hold_constraints_file(tmp_path: Path, make_proc)
         patch.object(
             core_holds,
             "_global_holds_cached",
-            return_value=(_held_rule("typescript-stub"),),
+            return_value=(held_rule("typescript-stub"),),
         ),
         patch.object(core_holds, "_repo_holds_cached", return_value=()),
         patch("repo_ops_py_pip_tools.pip_tools.shutil.which", return_value="/usr/bin/uv"),
@@ -218,7 +211,7 @@ def test_pip_tools_constraints_file_contains_only_held_direct_deps(
         patch.object(
             core_holds,
             "_global_holds_cached",
-            return_value=(_held_rule("typescript-stub"),),
+            return_value=(held_rule("typescript-stub"),),
         ),
         patch.object(core_holds, "_repo_holds_cached", return_value=()),
     ):
@@ -255,7 +248,7 @@ def test_apply_uv_lock_restores_manifest_the_clamp_rewrote(
 
     with (
         patch.object(
-            core_holds, "_global_holds_cached", return_value=(_held_rule("typescript-stub"),)
+            core_holds, "_global_holds_cached", return_value=(held_rule("typescript-stub"),)
         ),
         patch.object(core_holds, "_repo_holds_cached", return_value=()),
         patch.object(uv_lock, "run", side_effect=fake_run),

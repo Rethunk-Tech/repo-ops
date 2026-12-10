@@ -19,6 +19,7 @@ from typing import NamedTuple
 from unittest.mock import patch
 
 import pytest
+from conftest import held_rule, patch_global_holds
 
 from repo_ops_js_bun.bun import (
     apply_bun,
@@ -41,16 +42,6 @@ from repo_ops_js_yarn.yarn import (
 )
 from repo_ops_js_yarn.yarn import targeted_bump_behind as yarn_targeted_bump_behind
 from repo_ops_models import Change
-
-_GLOBAL_HOLDS_CACHE = "repo_ops_core.holds._global_holds_cached"
-
-
-def _held_rule(**overrides):
-    from repo_ops_core.holds import HoldRule
-
-    defaults = {"package": "typescript", "max_version": "6"}
-    defaults.update(overrides)
-    return HoldRule(**defaults)
 
 
 def _module(name: str) -> str:
@@ -167,7 +158,7 @@ def test_targeted_bump_uses_hold_ceiling_instead_of_latest(
         return make_proc()
 
     with (
-        patch(_GLOBAL_HOLDS_CACHE, return_value=(_held_rule(),)),
+        patch_global_holds(held_rule()),
         patch(_run_patch(case.name), side_effect=_fake_run),
     ):
         case.call_bump(tmp_path, ws, [Change("typescript", "6.5.0", "7.0.0")])
@@ -217,7 +208,7 @@ def test_check_does_not_promote_held_package_past_ceiling(
     case, tmp_path: Path, monkeypatch, make_workspace, make_proc
 ) -> None:
     _name, run_check = case
-    with patch(_GLOBAL_HOLDS_CACHE, return_value=(_held_rule(),)):
+    with patch_global_holds(held_rule()):
         changes, behind = run_check(tmp_path, monkeypatch, make_workspace, make_proc, "7.0.0")
     assert "typescript" not in {c.name for c in changes}
     assert behind == [Change("typescript", "6.5.0", "7.0.0")]
@@ -229,7 +220,7 @@ def test_check_promotes_held_package_within_ceiling(
 ) -> None:
     """A target that stays within the ceiling is still promoted into changes."""
     _name, run_check = case
-    with patch(_GLOBAL_HOLDS_CACHE, return_value=(_held_rule(),)):
+    with patch_global_holds(held_rule()):
         changes, behind = run_check(tmp_path, monkeypatch, make_workspace, make_proc, "6.9.0")
     assert "typescript" in {c.name for c in changes}
     assert behind == []
@@ -299,7 +290,7 @@ def _seed_over_ceiling(tmp_path: Path, case: ClampCase) -> Path:
 
 def _apply_patches(case: ClampCase, fake_run) -> ExitStack:
     stack = ExitStack()
-    stack.enter_context(patch(_GLOBAL_HOLDS_CACHE, return_value=(_held_rule(),)))
+    stack.enter_context(patch_global_holds(held_rule()))
     if case.outdated_patch:
         stack.enter_context(patch(case.outdated_patch, return_value=([], [])))
     if case.corepack_patch:
@@ -477,7 +468,7 @@ def test_targeted_bump_releases_unheld_pin(
         return make_proc()
 
     with (
-        patch(_GLOBAL_HOLDS_CACHE, return_value=()),
+        patch_global_holds(),
         patch(_run_patch(case.name), side_effect=_fake_run),
     ):
         applied, behind = case.call_bump(tmp_path, ws, [Change("is-odd", "0.1.2", "1.0.0")])
@@ -503,12 +494,7 @@ def test_targeted_bump_keeps_held_pin(
         return make_proc()
 
     with ExitStack() as stack:
-        stack.enter_context(
-            patch(
-                _GLOBAL_HOLDS_CACHE,
-                return_value=(_held_rule(package="is-odd", max_version="0.1.2"),),
-            )
-        )
+        stack.enter_context(patch_global_holds(held_rule(package="is-odd", max_version="0.1.2")))
         stack.enter_context(patch(_run_patch(case.name), side_effect=_fake_run))
         release_mock = (
             stack.enter_context(patch(case.release_pin_patch)) if case.release_pin_patch else None
@@ -545,7 +531,7 @@ def test_apply_bun_target_loop_uses_hold_ceiling_between_override_and_to(
         return make_proc()
 
     with (
-        patch(_GLOBAL_HOLDS_CACHE, return_value=(_held_rule(),)),
+        patch_global_holds(held_rule()),
         patch(_run_patch("bun"), side_effect=_fake_run),
         patch(
             f"{_module('bun')}.check_bun",
@@ -573,7 +559,7 @@ def test_targeted_bump_without_ws_keeps_latest_fallback(
         return make_proc()
 
     with (
-        patch(_GLOBAL_HOLDS_CACHE, return_value=(_held_rule(),)),
+        patch_global_holds(held_rule()),
         patch(_run_patch("yarn"), side_effect=_fake_run),
     ):
         yarn_targeted_bump_behind(tmp_path, [Change("typescript", "6.5.0", "7.0.0")])
@@ -610,7 +596,7 @@ def test_check_yarn_snapshot_does_not_promote_held_package_past_ceiling(
         return make_proc()
 
     with (
-        patch(_GLOBAL_HOLDS_CACHE, return_value=(_held_rule(),)),
+        patch_global_holds(held_rule()),
         patch(_run_patch("yarn"), side_effect=_fake_run),
         patch(f"{_module('yarn')}.corepack_prepare"),
         patch(f"{_module('yarn')}._copy_yarn_workspace_to_temp", return_value=tmp_path),

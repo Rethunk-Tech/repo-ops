@@ -6,8 +6,8 @@ import json
 from unittest.mock import patch
 
 import pytest
+from conftest import held_rule, patch_global_holds
 
-from repo_ops_core.holds import HoldRule
 from repo_ops_go.go import (
     _changes_from_go_list_json,
     _enforce_version_ceilings,
@@ -16,14 +16,7 @@ from repo_ops_go.go import (
     _go_ceiling_query,
 )
 
-_GLOBAL_HOLDS_CACHE = "repo_ops_core.holds._global_holds_cached"
 _MODULE = "example.com/a"
-
-
-def _held_rule(**overrides) -> HoldRule:
-    defaults = {"package": _MODULE, "max_version": "1.5"}
-    defaults.update(overrides)
-    return HoldRule(**defaults)
 
 
 def _fake_run_with_gomod(list_stdout: str, require_paths: list[str], make_proc):
@@ -69,7 +62,7 @@ def test_changes_from_go_list_json_advance_a_held_module_to_its_ceiling(
     )
     fake_run = _fake_run_with_gomod(line, [_MODULE], make_proc)
     with (
-        patch(_GLOBAL_HOLDS_CACHE, return_value=(_held_rule(),)),
+        patch_global_holds(held_rule(_MODULE, "1.5")),
         patch("repo_ops_go.go.run", side_effect=fake_run),
         patch(
             "repo_ops_go.go._released_go_versions",
@@ -93,7 +86,7 @@ def test_filter_held_go_changes_keeps_within_ceiling(tmp_path, make_workspace, m
     )
     fake_run = _fake_run_with_gomod(line, [_MODULE], make_proc)
     with (
-        patch(_GLOBAL_HOLDS_CACHE, return_value=(_held_rule(),)),
+        patch_global_holds(held_rule(_MODULE, "1.5")),
         patch("repo_ops_go.go.run", side_effect=fake_run),
     ):
         changes = _changes_from_go_list_json(ws)
@@ -114,7 +107,7 @@ def test_explicit_go_get_targets_skips_held_target_past_ceiling(
     )
     fake_run = _fake_run_with_gomod(line, [_MODULE], make_proc)
     with (
-        patch(_GLOBAL_HOLDS_CACHE, return_value=(_held_rule(),)),
+        patch_global_holds(held_rule(_MODULE, "1.5")),
         patch("repo_ops_go.go.run", side_effect=fake_run),
     ):
         assert _explicit_go_get_targets(ws) == []
@@ -146,7 +139,7 @@ def test_enforce_version_ceilings_clamps_resolved_above_ceiling(
         raise AssertionError(f"unexpected command: {cmd}")
 
     with (
-        patch(_GLOBAL_HOLDS_CACHE, return_value=(_held_rule(),)),
+        patch_global_holds(held_rule(_MODULE, "1.5")),
         patch("repo_ops_go.go.run", side_effect=fake_run),
     ):
         _enforce_version_ceilings(ws)
@@ -175,7 +168,7 @@ def test_enforce_version_ceilings_raises_when_still_above_ceiling(
         raise AssertionError(f"unexpected command: {cmd}")
 
     with (
-        patch(_GLOBAL_HOLDS_CACHE, return_value=(_held_rule(),)),
+        patch_global_holds(held_rule(_MODULE, "1.5")),
         patch("repo_ops_go.go.run", side_effect=fake_run),
         pytest.raises(RuntimeError, match="hold"),
     ):
@@ -219,7 +212,7 @@ def test_enforce_version_ceilings_skips_unheld_and_already_compliant(
     # Rule only matches `compliant`, and its resolved version (v1.2.0)
     # already satisfies the ceiling (max_version=6) — no correction needed.
     with (
-        patch(_GLOBAL_HOLDS_CACHE, return_value=(_held_rule(package=compliant),)),
+        patch_global_holds(held_rule(compliant, "1.5")),
         patch("repo_ops_go.go.run", side_effect=fake_run),
     ):
         _enforce_version_ceilings(ws)
@@ -253,7 +246,7 @@ def test_enforce_version_ceilings_raises_when_corrective_get_command_fails(
         raise AssertionError(f"unexpected command: {cmd}")
 
     with (
-        patch(_GLOBAL_HOLDS_CACHE, return_value=(_held_rule(),)),
+        patch_global_holds(held_rule(_MODULE, "1.5")),
         patch("repo_ops_go.go.run", side_effect=fake_run),
         pytest.raises(RuntimeError, match=r"hold.*network error"),
     ):
@@ -265,7 +258,7 @@ def test_enforce_version_ceilings_raises_when_go_mod_unreadable_under_a_hold(
 ) -> None:
     ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
     with (
-        patch(_GLOBAL_HOLDS_CACHE, return_value=(_held_rule(),)),
+        patch_global_holds(held_rule(_MODULE, "1.5")),
         patch("repo_ops_go.go.run", return_value=make_proc(returncode=1)),
         pytest.raises(RuntimeError, match=r"could not read go\.mod"),
     ):
