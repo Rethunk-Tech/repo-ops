@@ -26,8 +26,6 @@ def run_generate(repo: Path) -> tuple[str | None, set[str]]:
     if not isinstance(raw, str) or not raw.strip():
         return None, set()
     argv = shlex.split(raw)
-    if not argv:
-        return None, set()
     before = capture_worktree_state(repo)
     try:
         # Same budget as verify: a generate failure is a verify failure.
