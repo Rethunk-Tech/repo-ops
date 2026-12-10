@@ -963,3 +963,29 @@ def test_apply_preserves_non_utf8_bytes(tmp_path: Path) -> None:
     with patch("repo_ops_container.container._fetch_tags", return_value=["1.25", "1.27"]):
         apply_container(_make_ws(tmp_path))
     assert dockerfile.read_bytes() == b"# caf\xe9\nFROM nginx:1.27\n"
+
+
+@pytest.mark.parametrize("head", ["405", "no-digest"])
+def test_resolve_manifest_digest_falls_back_to_get(head: str) -> None:
+    calls: list[str] = []
+
+    def fake_open(url: str, **kw: Any) -> Any:
+        method = kw.get("method")
+        calls.append(method)
+        resp = MagicMock()
+        resp.__enter__.return_value = resp
+        if method == "HEAD":
+            if head == "405":
+                raise _make_http_error(405)
+            resp.headers = {}
+        else:
+            resp.headers = {"Docker-Content-Digest": "sha256:got"}
+        return resp
+
+    with (
+        patch("repo_ops_container.container.open_url", side_effect=fake_open),
+        patch("repo_ops_container.container._fetch_token_for_registry", return_value=None),
+        patch("repo_ops_container.container._resolve_auth_for_host", return_value=None),
+    ):
+        assert _resolve_manifest_digest("reg.io/a/b", "1") == ("sha256:got", None)
+    assert calls == ["HEAD", "GET"]
