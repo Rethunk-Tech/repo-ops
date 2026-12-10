@@ -1437,7 +1437,7 @@ def apply_container(ws: Workspace) -> None:
     for cf in find_container_files(ws.path):
         # Apply bumps in-place (byte-preserving, CRLF-safe). newline="" keeps the
         # file's own line endings on read; the write puts the same bytes back.
-        with cf.open("r", encoding="utf-8", errors="replace", newline="") as fh:
+        with cf.open("r", encoding="utf-8", errors="surrogateescape", newline="") as fh:
             original = fh.read()
         lines = original.splitlines(keepends=True)
         changed = False
@@ -1507,7 +1507,7 @@ def apply_container(ws: Workspace) -> None:
         if changed:
             guarded_write(
                 cf,
-                "".join(lines).encode("utf-8"),
+                "".join(lines).encode("utf-8", errors="surrogateescape"),
                 ws.git_repo,
                 appender="container",
             )

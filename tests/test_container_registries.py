@@ -955,3 +955,11 @@ def test_compose_build_and_image_no_double_check(tmp_path: Path) -> None:
 def test_realm_host_trusted_ignores_registry_port() -> None:
     assert _realm_host_trusted("reg.example.com", "reg.example.com:5000")
     assert not _realm_host_trusted("evil.example", "reg.example.com:5000")
+
+
+def test_apply_preserves_non_utf8_bytes(tmp_path: Path) -> None:
+    dockerfile = tmp_path / "Dockerfile"
+    dockerfile.write_bytes(b"# caf\xe9\nFROM nginx:1.25\n")
+    with patch("repo_ops_container.container._fetch_tags", return_value=["1.25", "1.27"]):
+        apply_container(_make_ws(tmp_path))
+    assert dockerfile.read_bytes() == b"# caf\xe9\nFROM nginx:1.27\n"
