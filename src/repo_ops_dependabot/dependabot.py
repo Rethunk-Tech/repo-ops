@@ -70,7 +70,7 @@ from repo_ops_core.config import ConfigError, load_global_config, load_repo_conf
 from repo_ops_core.constants import SKIP_DIRS
 from repo_ops_core.discovery import discover_repos
 from repo_ops_core.exclude import filter_repo_paths, merge_exclude_patterns
-from repo_ops_core.gh import run_gh
+from repo_ops_core.gh import run_gh_checked
 from repo_ops_core.git import github_owner_repo as _owner_repo
 from repo_ops_core.git import github_remote as _github_remote
 from repo_ops_core.git import is_git_dirty, repo_label, run_git
@@ -206,9 +206,9 @@ def _gh(args: list[str]) -> tuple[subprocess.CompletedProcess[str] | None, str]:
     """
     if shutil.which("gh") is None:
         return None, "gh not on PATH"
-    proc = run_gh(args, timeout=_GH_TIMEOUT)
+    proc, err = run_gh_checked(args, timeout=_GH_TIMEOUT)
     if proc is None:
-        return None, f"gh timed out after {_GH_TIMEOUT}s"
+        return None, err
     return proc, ""
 
 

@@ -230,8 +230,8 @@ def test_gh_reports_timeout_and_unlaunchable_binary() -> None:
             "repo_ops_core.gh.subprocess.run", side_effect=subprocess.TimeoutExpired("gh", 1)
         ):
             assert dependabot._gh(["x"]) == (None, f"gh timed out after {dependabot._GH_TIMEOUT}s")
-        with patch("repo_ops_core.gh.subprocess.run", side_effect=FileNotFoundError):
-            assert dependabot._gh(["x"]) == (None, f"gh timed out after {dependabot._GH_TIMEOUT}s")
+        with patch("repo_ops_core.gh.subprocess.run", side_effect=FileNotFoundError("gone")):
+            assert dependabot._gh(["x"]) == (None, "gh failed to start: gone")
 
 
 @pytest.mark.parametrize(
