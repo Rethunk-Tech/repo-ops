@@ -4,9 +4,12 @@ and the lockfile text-search scan."""
 from __future__ import annotations
 
 import json
+import subprocess
 import textwrap
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+
+import pytest
 
 from repo_ops_dependabot import dependabot
 
@@ -215,3 +218,34 @@ def test_module_path_fallback_is_go_only_and_prefix_bound() -> None:
     assert f("github.com/foo/bar/v2", {"foo/bar/v2": "2.1.0"}) == "2.1.0"
     assert f("github.com/foo/bar/sub", {"bar/sub": "1.0.0"}) == "1.0.0"
     assert f("bar/sub", {"github.com/foo/bar/sub": "1.0.0"}) is None
+
+
+def _proc(returncode: int = 0, stdout: str = "", stderr: str = "") -> MagicMock:
+    return MagicMock(returncode=returncode, stdout=stdout, stderr=stderr)
+
+
+def test_gh_reports_timeout_and_vanished_binary() -> None:
+    with patch.object(dependabot.shutil, "which", return_value="/usr/bin/gh"):
+        with patch.object(
+            dependabot.subprocess, "run", side_effect=subprocess.TimeoutExpired("gh", 1)
+        ):
+            assert dependabot._gh(["x"]) == (None, f"gh timed out after {dependabot._GH_TIMEOUT}s")
+        with patch.object(dependabot.subprocess, "run", side_effect=FileNotFoundError):
+            assert dependabot._gh(["x"]) == (None, "gh not found")
+
+
+@pytest.mark.parametrize(
+    ("proc", "list_err", "body_err", "close_err"),
+    [
+        (_proc(1, stderr="denied"), "denied", "denied", "denied"),
+        (_proc(0, stdout="[1"), "gh output parse error", "gh pr view parse error", ""),
+        (_proc(0, stdout='{"a": 1}'), "unexpected gh output (not a list)", "", ""),
+    ],
+)
+def test_gh_helpers_report_failed_and_malformed_responses(
+    proc: MagicMock, list_err: str, body_err: str, close_err: str
+) -> None:
+    with patch.object(dependabot, "_gh", return_value=(proc, "")):
+        assert dependabot._gh_list_dependabot_prs("o/r")[1].startswith(list_err)
+        assert dependabot._gh_pr_body("o/r", 1)[1].startswith(body_err)
+        assert dependabot._gh_close_pr("o/r", 1, "c").startswith(close_err)
