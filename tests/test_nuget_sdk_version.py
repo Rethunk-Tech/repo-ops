@@ -39,6 +39,9 @@ RELEASES = {
 }
 
 
+_REAL_INSTALLED_SDKS = nuget.installed_sdks.__wrapped__
+
+
 @pytest.fixture(autouse=True)
 def _index(monkeypatch: pytest.MonkeyPatch) -> None:
     documents = {nuget._SDK_INDEX: INDEX, **RELEASES}
@@ -157,3 +160,49 @@ def test_sdk_bump_stops_at_the_newest_installed_patch(
     # A held bump carries a derived hold, so the report marks it held instead of asking for a move.
     hold = next((nuget.installed_sdk_hold(_ws(tmp_path), h) for h in held), None)
     assert (hold.max_version if hold else None) == ("10.0.100" if held_to else None)
+
+
+def test_sdk_pin_ignores_missing_and_invalid_json(tmp_path: Path) -> None:
+    bad = tmp_path / "global.json"
+    bad.write_text("{not json")
+    assert nuget.sdk_pin(tmp_path / "absent.json") is None
+    assert nuget.sdk_pin(bad) is None
+
+
+def test_sdk_versions_empty_when_the_index_is_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
+    def offline(url: str) -> object:
+        raise OSError("offline")
+
+    monkeypatch.setattr(nuget, "_get_json", offline)
+    assert nuget.sdk_versions() == ()
+
+
+def test_sdk_versions_keep_the_channels_that_load(monkeypatch: pytest.MonkeyPatch) -> None:
+    documents = {nuget._SDK_INDEX: INDEX, **RELEASES}
+
+    def flaky(url: str) -> object:
+        if "10.0" in url and url != nuget._SDK_INDEX:
+            raise OSError("down")
+        return documents[url]
+
+    monkeypatch.setattr(nuget, "_get_json", flaky)
+    assert nuget.sdk_versions() == ("9.0.300", "9.0.124")
+
+
+@pytest.mark.parametrize(
+    ("returncode", "stdout", "expected"),
+    [
+        (
+            0,
+            "9.0.300 [/usr/share/dotnet/sdk]\n10.0.104 [/x]\nnot a version\n",
+            ("9.0.300", "10.0.104"),
+        ),
+        (1, "9.0.300 [/x]\n", ()),
+    ],
+)
+def test_installed_sdks_parses_dotnet_list(
+    returncode: int, stdout: str, expected, make_proc
+) -> None:
+    proc = make_proc(returncode=returncode, stdout=stdout)
+    with patch.object(nuget, "run", return_value=proc):
+        assert _REAL_INSTALLED_SDKS() == expected
