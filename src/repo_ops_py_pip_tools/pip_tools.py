@@ -26,7 +26,7 @@ from repo_ops_models import Change, Workspace
 from repo_ops_py.direct_requirements import requirement_satisfied
 from repo_ops_py.pypi import pypi_latest as _pypi_latest
 from repo_ops_py.requirements import normalize_requirement_name, parse_requirements_lines
-from repo_ops_upgrade_remediations_core import stderr_tail
+from repo_ops_upgrade_remediations_core.remediations import stderr_tail
 
 # ---------------------------------------------------------------------------
 # Package version-ceiling ("hold") rules
