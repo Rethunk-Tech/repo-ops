@@ -578,51 +578,52 @@ def apply_submodule_tag_advances(
             applied.append(bump)
             continue
 
-        try:
-            # Fetch only the specific target tag to keep network overhead low.
-            fetch_proc = run_git(
-                submod_dir,
-                "fetch",
-                "--",
-                bump.url,
-                f"refs/tags/{bump.latest_tag}:refs/tags/{bump.latest_tag}",
-                env={**os.environ, "GIT_ALLOW_PROTOCOL": "https:ssh"},
-                timeout=120,
-            )
-        except (FileNotFoundError, OSError) as exc:
-            applied.append(_fail_submodule_advance(bump, f"fetch failed: {exc}"))
+        failure = _checkout_tag(submod_dir, bump.url, bump.latest_tag, bump.parent, bump.path)
+        if failure is not None:
+            applied.append(_fail_submodule_advance(bump, failure))
             continue
-        if fetch_proc.returncode != 0:
-            err = (fetch_proc.stderr or fetch_proc.stdout or "git fetch failed").strip()
-            applied.append(_fail_submodule_advance(bump, f"fetch failed: {err}"))
-            continue
-
-        try:
-            # Use --detach with the full refs/tags/<tag> ref to avoid ambiguity
-            # when a branch name shadows a tag name.
-            checkout_proc = run_git(
-                submod_dir,
-                "checkout",
-                "--detach",
-                f"refs/tags/{bump.latest_tag}",
-                timeout=30,
-            )
-        except (FileNotFoundError, OSError) as exc:
-            applied.append(_fail_submodule_advance(bump, f"checkout failed: {exc}"))
-            continue
-        if checkout_proc.returncode != 0:
-            err = (checkout_proc.stderr or checkout_proc.stdout or "git checkout failed").strip()
-            applied.append(_fail_submodule_advance(bump, f"checkout failed: {err}"))
-            continue
-
-        # Stage the updated gitlink in the parent.  A failure here is unlikely
-        # (checkout succeeded) but non-fatal — the caller can commit manually.
-        with contextlib.suppress(FileNotFoundError, OSError):
-            run_git(bump.parent, "add", bump.path, timeout=30)
         applied.append(bump)
 
     _enforce_version_ceilings(links, allow_dirty=allow_dirty)
     return applied
+
+
+def _checkout_tag(git_repo: Path, url: str, tag: str, parent: Path, path: str) -> str | None:
+    """Fetch *tag*, detach-checkout it in *git_repo* and stage the gitlink in *parent*.
+
+    Returns a failure reason, or None on success.
+    """
+    try:
+        # Fetch only the specific target tag to keep network overhead low.
+        fetch_proc = run_git(
+            git_repo,
+            "fetch",
+            "--",
+            url,
+            f"refs/tags/{tag}:refs/tags/{tag}",
+            env={**os.environ, "GIT_ALLOW_PROTOCOL": "https:ssh"},
+            timeout=120,
+        )
+    except (FileNotFoundError, OSError) as exc:
+        return f"fetch failed: {exc}"
+    if fetch_proc.returncode != 0:
+        err = (fetch_proc.stderr or fetch_proc.stdout or "git fetch failed").strip()
+        return f"fetch failed: {err}"
+
+    try:
+        # --detach with the full refs/tags/<tag> ref avoids ambiguity when a
+        # branch name shadows a tag name.
+        checkout_proc = run_git(git_repo, "checkout", "--detach", f"refs/tags/{tag}", timeout=30)
+    except (FileNotFoundError, OSError) as exc:
+        return f"checkout failed: {exc}"
+    if checkout_proc.returncode != 0:
+        err = (checkout_proc.stderr or checkout_proc.stdout or "git checkout failed").strip()
+        return f"checkout failed: {err}"
+
+    # Staging is non-fatal (checkout succeeded): the caller can commit manually.
+    with contextlib.suppress(FileNotFoundError, OSError):
+        run_git(parent, "add", path, timeout=30)
+    return None
 
 
 def _fail_submodule_advance(bump: SubmoduleTagBump, reason: str) -> SubmoduleTagBump:
@@ -687,33 +688,4 @@ def _enforce_version_ceilings(links: list[SubmoduleLink], *, allow_dirty: bool) 
         if not allow_dirty and is_git_dirty(link.git_repo):
             continue
 
-        try:
-            fetch_proc = run_git(
-                link.git_repo,
-                "fetch",
-                "--",
-                link.url,
-                f"refs/tags/{target_tag}:refs/tags/{target_tag}",
-                env={**os.environ, "GIT_ALLOW_PROTOCOL": "https:ssh"},
-                timeout=120,
-            )
-        except (FileNotFoundError, OSError):
-            continue
-        if fetch_proc.returncode != 0:
-            continue
-
-        try:
-            checkout_proc = run_git(
-                link.git_repo,
-                "checkout",
-                "--detach",
-                f"refs/tags/{target_tag}",
-                timeout=30,
-            )
-        except (FileNotFoundError, OSError):
-            continue
-        if checkout_proc.returncode != 0:
-            continue
-
-        with contextlib.suppress(FileNotFoundError, OSError):
-            run_git(link.parent, "add", link.path, timeout=30)
+        _checkout_tag(link.git_repo, link.url, target_tag, link.parent, link.path)
