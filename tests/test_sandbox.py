@@ -384,6 +384,11 @@ def test_scrub_drops_credential_lines_and_keeps_neighbours(name: str, line: str,
     assert out == keep
 
 
+def test_tmp_parent_dirs_creates_each_parent_under_tmp_once() -> None:
+    flags = process._tmp_parent_dirs(["/tmp/a/b/c", "/tmp/a/d", "/var/x", "/tmp"])
+    assert flags == ["--dir", "/tmp/a", "--dir", "/tmp/a/b"]
+
+
 def test_global_config_path_ignores_relative_xdg(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
