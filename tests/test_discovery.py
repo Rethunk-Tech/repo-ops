@@ -166,6 +166,14 @@ def test_iter_scanned_dirs_skips_node_modules(tmp_path: Path):
     assert not any("node_modules" in str(p) for p in dirs)
 
 
+def test_iter_scanned_dirs_skip_and_nested_repos(tmp_path: Path) -> None:
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "sub" / ".git").mkdir(parents=True)
+    (tmp_path / "keep").mkdir()
+    dirs = {d.name for d, _ in iter_scanned_dirs(tmp_path, skip={"bin"}, prune_nested_repos=True)}
+    assert dirs == {tmp_path.name, "keep"}
+
+
 def test_iter_scanned_dirs_skips_wailsjs(tmp_path: Path) -> None:
     """Regression: generated Wails wailsjs/ binding dirs must be pruned by the walker."""
     from repo_ops_core.constants import SKIP_DIRS

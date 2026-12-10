@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import gzip
 import json
-import os
 import re
 import subprocess
 import urllib.error
@@ -33,6 +32,7 @@ from repo_ops_core.holds import HoldRule, resolve_package_hold, target_within_ho
 from repo_ops_core.http import open_url
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import semver_precedence
+from repo_ops_core.walk import iter_scanned_dirs
 from repo_ops_models import Change, Workspace
 
 NUGET_ORG = "https://api.nuget.org/v3/index.json"
@@ -57,21 +57,11 @@ def _attr(tag: str, name: str) -> re.Match[str] | None:
     return re.search(_ATTR_RE.format(name=name), tag)
 
 
-def _walk(mdir: Path) -> list[tuple[Path, list[str]]]:
-    """Directories under *mdir* with their file names, skipping build output and nested repos."""
-    out: list[tuple[Path, list[str]]] = []
-    for dirpath, dirnames, filenames in os.walk(mdir):
-        here = Path(dirpath)
-        dirnames[:] = [d for d in dirnames if d not in _SKIP and not (here / d / ".git").exists()]
-        out.append((here, filenames))
-    return out
-
-
 def find_nuget_files(mdir: Path) -> list[Path]:
     """Every file a NuGet apply may rewrite: project files, ``global.json`` and lock files."""
     return sorted(
         here / name
-        for here, names in _walk(mdir)
+        for here, names in iter_scanned_dirs(mdir, skip=_SKIP, prune_nested_repos=True)
         for name in names
         if name.endswith(PROJECT_SUFFIXES) or name in (_LOCKFILE, "global.json")
     )

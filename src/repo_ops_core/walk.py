@@ -15,13 +15,16 @@ def iter_scanned_dirs(
     root: Path,
     *,
     prune: frozenset[str] | set[str] | None = None,
+    skip: frozenset[str] | set[str] = frozenset(),
+    prune_nested_repos: bool = False,
 ) -> Iterator[tuple[Path, set[str]]]:
     """Walk *root*, pruning SKIP_DIRS and excluded paths.
 
     *prune* holds realpath-normalised directories to skip entirely, along with
     everything beneath them. Callers use it to keep a nested checkout's files
     out of its parent's totals, so a repo and its submodules are not both
-    credited with the same manifests.
+    credited with the same manifests. *skip* names extra directory names to
+    prune; *prune_nested_repos* drops any subdirectory holding its own ``.git``.
 
     Yields ``(directory, filenames)`` for each visited directory.
     """
@@ -31,8 +34,14 @@ def iter_scanned_dirs(
     if pruned and os.path.realpath(str(root)) in pruned:
         return
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         mdir = Path(dirpath)
+        dirnames[:] = [
+            d
+            for d in dirnames
+            if d not in SKIP_DIRS
+            and d not in skip
+            and not (prune_nested_repos and (mdir / d / ".git").exists())
+        ]
         if should_exclude(str(mdir)):
             dirnames.clear()
             continue
