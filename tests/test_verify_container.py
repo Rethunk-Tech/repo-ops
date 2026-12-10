@@ -191,3 +191,39 @@ def test_container_verify_empty_diff_is_ok(tmp_path: Path, make_workspace: Any) 
     with patch("repo_ops_container.container.open_url") as mock_open:
         assert verify_workspace(ws) is None
     mock_open.assert_not_called()
+
+
+def _open_digestless_head_then_get(
+    url: str,
+    *,
+    timeout: float,
+    headers: dict[str, str] | None = None,
+    method: str | None = None,
+    **_: Any,
+) -> MagicMock:
+    del timeout, headers
+    if url.rstrip("/").endswith("/v2"):
+        return _resp()
+    if "/manifests/" in url:
+        return (
+            _resp() if method == "HEAD" else _resp(headers={"Docker-Content-Digest": "sha256:abc"})
+        )
+    raise AssertionError(f"unexpected {method} {url}")
+
+
+def test_container_verify_falls_back_to_get_after_a_digestless_head(
+    tmp_path: Path, make_workspace: Any
+) -> None:
+    ws = make_workspace(tmp_path, manager="container", ecosystem="container")
+    edits = {
+        "Dockerfile": OwnedEdit(
+            before=b"FROM registry.test/app:1\n",
+            from_head=True,
+            applied=b"FROM registry.test/app:2\n",
+        )
+    }
+    with (
+        patch.dict("os.environ", {"DOCKER_CONFIG": str(tmp_path)}),
+        patch("repo_ops_container.container.open_url", side_effect=_open_digestless_head_then_get),
+    ):
+        assert verify_workspace(ws, owned_edits=edits) is None
