@@ -22,20 +22,35 @@ from repo_ops_upgrade import post_apply_commit
 from repo_ops_upgrade.post_apply import collect_changes_after_apply
 
 
+def _ws_bundle(
+    git_repo: Path,
+    *,
+    path: Path | None = None,
+    ecosystem: str = "node",
+    manager: str = "yarn",
+    label: str = "root",
+    bundle_label: str | None = None,
+    changes: list[Change] | None = None,
+) -> RepoBundle:
+    ws = Workspace(
+        path=path or git_repo,
+        ecosystem=ecosystem,
+        manager=manager,
+        git_repo=git_repo,
+        label=label,
+    )
+    wr = WorkspaceResult(workspace=ws, status="ok")
+    wr.changes = [Change("pkg", "1", "2")] if changes is None else changes
+    return RepoBundle(git_repo=git_repo, label=bundle_label or label, workspaces=[wr])
+
+
 def _bundle(
     tmp_path: Path, init_git_repo, *, started_dirty: bool = False, commit: bool = False
 ) -> RepoBundle:
     init_git_repo(tmp_path, commit=commit)
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="npm",
-        git_repo=tmp_path,
-        label="demo",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.started_dirty = started_dirty
-    return RepoBundle(git_repo=tmp_path, label="demo", workspaces=[wr])
+    bundle = _ws_bundle(tmp_path, manager="npm", label="demo", changes=[])
+    bundle.workspaces[0].started_dirty = started_dirty
+    return bundle
 
 
 @pytest.mark.parametrize(
@@ -453,17 +468,9 @@ def test_owned_edits_exclude_unrelated_root_lockfile(tmp_path: Path, init_git_re
     """An npm apply must not stage a dirty yarn.lock just because NODE_LOCKFILES
     lists every Node lockfile basename."""
     init_git_repo(tmp_path)
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="npm",
-        git_repo=tmp_path,
-        label="root",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("pkg", "1", "2")]
+    bundle = _ws_bundle(tmp_path, manager="npm")
+    wr = bundle.workspaces[0]
     wr.owned_edits = _owned("package-lock.json", "package.json")
-    bundle = RepoBundle(git_repo=tmp_path, label="root", workspaces=[wr])
     scoped = post_apply_commit.upgrade_scoped_paths(
         bundle, ["package-lock.json", "package.json", "yarn.lock"]
     )
@@ -473,17 +480,9 @@ def test_owned_edits_exclude_unrelated_root_lockfile(tmp_path: Path, init_git_re
 def test_owned_edits_exclude_unrelated_root_bun_lockb(tmp_path: Path, init_git_repo) -> None:
     """A bun apply that only rewrote bun.lock must not stage a pre-dirty bun.lockb."""
     init_git_repo(tmp_path)
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="bun",
-        git_repo=tmp_path,
-        label="root",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("pkg", "1", "2")]
+    bundle = _ws_bundle(tmp_path, manager="bun")
+    wr = bundle.workspaces[0]
     wr.owned_edits = _owned("bun.lock", "package.json")
-    bundle = RepoBundle(git_repo=tmp_path, label="root", workspaces=[wr])
     scoped = post_apply_commit.upgrade_scoped_paths(
         bundle, ["bun.lock", "package.json", "bun.lockb"]
     )
@@ -494,17 +493,9 @@ def test_owned_edits_exclude_dirty_file_under_nested_prefix(tmp_path: Path, init
     init_git_repo(tmp_path)
     foo = tmp_path / "packages" / "foo"
     foo.mkdir(parents=True)
-    ws = Workspace(
-        path=foo,
-        ecosystem="node",
-        manager="npm",
-        git_repo=tmp_path,
-        label="foo",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("pkg", "1", "2")]
+    bundle = _ws_bundle(tmp_path, path=foo, manager="npm", label="foo", bundle_label="nested")
+    wr = bundle.workspaces[0]
     wr.owned_edits = _owned("packages/foo/package.json")
-    bundle = RepoBundle(git_repo=tmp_path, label="nested", workspaces=[wr])
     scoped = post_apply_commit.upgrade_scoped_paths(
         bundle, ["packages/foo/package.json", "packages/foo/notes.md"]
     )
@@ -610,17 +601,9 @@ def test_upgrade_scoped_paths_prefix_boundary(tmp_path: Path, init_git_repo) -> 
     foobar_dir = tmp_path / "packages" / "foobar"
     foobar_dir.mkdir(parents=True)
 
-    ws = Workspace(
-        path=foo_dir,
-        ecosystem="node",
-        manager="yarn",
-        git_repo=tmp_path,
-        label="foo",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("pkg", "1", "2")]
+    bundle = _ws_bundle(tmp_path, path=foo_dir, label="foo", bundle_label="boundary")
+    wr = bundle.workspaces[0]
     wr.owned_edits = _owned("packages/foo/yarn.lock")
-    bundle = RepoBundle(git_repo=tmp_path, label="boundary", workspaces=[wr])
 
     porcelain = [
         "packages/foo/yarn.lock",
@@ -637,16 +620,7 @@ def test_upgrade_scoped_paths_no_prefix_without_owned_edits(tmp_path: Path, init
     foo_dir = tmp_path / "packages" / "foo"
     foo_dir.mkdir(parents=True)
 
-    ws = Workspace(
-        path=foo_dir,
-        ecosystem="node",
-        manager="yarn",
-        git_repo=tmp_path,
-        label="foo",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("pkg", "1", "2")]
-    bundle = RepoBundle(git_repo=tmp_path, label="closed", workspaces=[wr])
+    bundle = _ws_bundle(tmp_path, path=foo_dir, label="foo", bundle_label="closed")
 
     scoped = post_apply_commit.upgrade_scoped_paths(
         bundle, ["packages/foo/yarn.lock", "packages/foo/.yarnrc.yml"]
@@ -661,16 +635,7 @@ def test_upgrade_scoped_paths_root_exact_path(tmp_path: Path, init_git_repo) -> 
     active workspace is at the repo root and the subdirectory is unrelated.
     """
     init_git_repo(tmp_path)
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="yarn",
-        git_repo=tmp_path,
-        label="root",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("pkg", "1", "2")]
-    bundle = RepoBundle(git_repo=tmp_path, label="root", workspaces=[wr])
+    bundle = _ws_bundle(tmp_path)
 
     porcelain = ["yarn.lock", "sub/yarn.lock"]
     scoped = post_apply_commit.upgrade_scoped_paths(bundle, porcelain)
@@ -697,16 +662,7 @@ def test_upgrade_scoped_paths_includes_nested_yarn_workspace_member(
     )
     (tmp_path / "apps" / "web").mkdir(parents=True)
 
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="yarn",
-        git_repo=tmp_path,
-        label="root",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("pkg", "1", "2")]
-    bundle = RepoBundle(git_repo=tmp_path, label="root", workspaces=[wr])
+    bundle = _ws_bundle(tmp_path)
 
     porcelain = ["yarn.lock", "apps/web/package.json"]
     scoped = post_apply_commit.upgrade_scoped_paths(bundle, porcelain)
@@ -726,16 +682,7 @@ def test_upgrade_scoped_paths_excludes_non_member_nested_package_json(
     )
     (tmp_path / "vendor" / "other").mkdir(parents=True)
 
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="yarn",
-        git_repo=tmp_path,
-        label="root",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("pkg", "1", "2")]
-    bundle = RepoBundle(git_repo=tmp_path, label="root", workspaces=[wr])
+    bundle = _ws_bundle(tmp_path)
 
     porcelain = ["yarn.lock", "vendor/other/package.json"]
     scoped = post_apply_commit.upgrade_scoped_paths(bundle, porcelain)
@@ -756,16 +703,7 @@ def test_upgrade_scoped_paths_includes_soup_table(
     """A SOUP table rewritten on apply must be staged with the deps commit."""
     init_git_repo(tmp_path)
     (tmp_path / ".repo-ops.toml").write_text('[soup]\npath = "docs/SOUP.md"\n', encoding="utf-8")
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="yarn",
-        git_repo=tmp_path,
-        label="root",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("next", "^16.3.0", "^16.4.0")]
-    bundle = RepoBundle(git_repo=tmp_path, label="root", workspaces=[wr])
+    bundle = _ws_bundle(tmp_path, changes=[Change("next", "^16.3.0", "^16.4.0")])
 
     porcelain = ["yarn.lock", "docs/SOUP.md"]
     scoped = post_apply_commit.upgrade_scoped_paths(bundle, porcelain)
@@ -782,15 +720,8 @@ def test_upgrade_scoped_paths_includes_applied_remediation_file(
     manifest/lockfile — and it must be staged alongside the lockfile rather
     than silently dropped and left dirty on main."""
     init_git_repo(tmp_path)
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="yarn",
-        git_repo=tmp_path,
-        label="root",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("pkg", "1", "2")]
+    bundle = _ws_bundle(tmp_path)
+    wr = bundle.workspaces[0]
     wr.remediations = [
         {
             "id": "biome_schema",
@@ -799,7 +730,6 @@ def test_upgrade_scoped_paths_includes_applied_remediation_file(
             "files": ["biome.json"],
         }
     ]
-    bundle = RepoBundle(git_repo=tmp_path, label="root", workspaces=[wr])
 
     porcelain = ["yarn.lock", "biome.json"]
     scoped = post_apply_commit.upgrade_scoped_paths(bundle, porcelain)
@@ -814,15 +744,8 @@ def test_upgrade_scoped_paths_excludes_unapplied_remediation_file(
     """A remediation that only reported (plan mode) or failed to apply must not
     stage the file it would have touched — nothing was actually written."""
     init_git_repo(tmp_path)
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="yarn",
-        git_repo=tmp_path,
-        label="root",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("pkg", "1", "2")]
+    bundle = _ws_bundle(tmp_path)
+    wr = bundle.workspaces[0]
     wr.remediations = [
         {
             "id": "biome_schema",
@@ -831,7 +754,6 @@ def test_upgrade_scoped_paths_excludes_unapplied_remediation_file(
             "files": ["biome.json"],
         }
     ]
-    bundle = RepoBundle(git_repo=tmp_path, label="root", workspaces=[wr])
 
     # biome.json is pre-existing dirt (unrelated to this run) — must not be swept in.
     porcelain = ["yarn.lock", "biome.json"]
@@ -851,15 +773,8 @@ def test_upgrade_scoped_paths_includes_nested_remediation_file(
     sub = tmp_path / "frontend"
     sub.mkdir()
 
-    ws = Workspace(
-        path=sub,
-        ecosystem="node",
-        manager="yarn",
-        git_repo=tmp_path,
-        label="frontend",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("pkg", "1", "2")]
+    bundle = _ws_bundle(tmp_path, path=sub, label="frontend", bundle_label="root")
+    wr = bundle.workspaces[0]
     wr.remediations = [
         {
             "id": "biome_schema",
@@ -868,7 +783,6 @@ def test_upgrade_scoped_paths_includes_nested_remediation_file(
             "files": ["biome.json"],
         }
     ]
-    bundle = RepoBundle(git_repo=tmp_path, label="root", workspaces=[wr])
 
     porcelain = ["frontend/yarn.lock", "frontend/biome.json"]
     scoped = post_apply_commit.upgrade_scoped_paths(bundle, porcelain)
@@ -1133,7 +1047,6 @@ def test_collect_changes_no_diff_reports_nothing(tmp_path: Path) -> None:
 def test_root_lockfiles_and_manifests_in_commit_scope(
     tmp_path: Path,
     init_git_repo,
-    make_workspace,
     ecosystem: str,
     manager: str,
     before: dict[str, str | bytes],
@@ -1154,10 +1067,9 @@ def test_root_lockfiles_and_manifests_in_commit_scope(
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
     subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True)
     _write(after)
-    ws = make_workspace(tmp_path, ecosystem=ecosystem, manager=manager, label="demo")
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [change]
-    bundle = RepoBundle(git_repo=tmp_path, label="demo", workspaces=[wr])
+    bundle = _ws_bundle(
+        tmp_path, ecosystem=ecosystem, manager=manager, label="demo", changes=[change]
+    )
     plan = post_apply_commit.plan_repo_commit(bundle)
     assert plan.skipped_reason is None
     assert set(plan.files) == expected
@@ -1184,16 +1096,12 @@ def test_upgrade_scoped_paths_includes_container_files(tmp_path: Path, init_git_
     init_git_repo(tmp_path)
     (tmp_path / "Containerfile").write_text("FROM fedora:44\n", encoding="utf-8")
     (tmp_path / "Dockerfile").symlink_to("Containerfile")
-    ws = Workspace(
-        path=tmp_path,
+    bundle = _ws_bundle(
+        tmp_path,
         ecosystem="container",
         manager="container",
-        git_repo=tmp_path,
-        label="root",
+        changes=[Change("registry.fedoraproject.org/fedora:44", "sha256:old", "sha256:new")],
     )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("registry.fedoraproject.org/fedora:44", "sha256:old", "sha256:new")]
-    bundle = RepoBundle(git_repo=tmp_path, label="root", workspaces=[wr])
 
     scoped = post_apply_commit.upgrade_scoped_paths(
         bundle, ["Containerfile", "Dockerfile", "unrelated.txt"]
