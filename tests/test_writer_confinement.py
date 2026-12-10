@@ -244,3 +244,5 @@ def test_lockfile_for_names_the_manager_lockfile(tmp_path: Path) -> None:
     assert workspaces.lockfile_for(tmp_path, "npm").name == "package-lock.json"
     assert workspaces.lockfile_for(tmp_path, "pnpm").name == "pnpm-lock.yaml"
     assert workspaces.lockfile_for(tmp_path, "yarn").name == "yarn.lock"
+    with pytest.raises(ValueError, match="deno"):
+        workspaces.lockfile_for(tmp_path, "deno")

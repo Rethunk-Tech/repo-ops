@@ -117,18 +117,6 @@ def pm_version_argv(manager: str) -> list[str] | None:
     return [manager, "--version"]
 
 
-def lockfile_manager(mdir: Path) -> str | None:
-    if (mdir / "package-lock.json").exists():
-        return "npm"
-    if (mdir / "pnpm-lock.yaml").exists():
-        return "pnpm"
-    if (mdir / "bun.lock").exists():
-        return "bun"
-    if (mdir / "yarn.lock").exists():
-        return "yarn"
-    return None
-
-
 _MANAGER_LOCKFILE = {
     "npm": "package-lock.json",
     "pnpm": "pnpm-lock.yaml",
@@ -137,11 +125,16 @@ _MANAGER_LOCKFILE = {
 }
 
 
+def lockfile_manager(mdir: Path) -> str | None:
+    return next((mgr for mgr, name in _MANAGER_LOCKFILE.items() if (mdir / name).exists()), None)
+
+
 def lockfile_for(mdir: Path, manager: str) -> Path:
     """The lockfile *manager* writes in *mdir*; a missing one resolves through its parent."""
-    candidates = [m for m in (_MANAGER_LOCKFILE.get(manager),) if m]
-    if manager == "bun":
-        candidates.append("bun.lockb")
+    name = _MANAGER_LOCKFILE.get(manager)
+    if name is None:
+        raise ValueError(f"no lockfile known for package manager {manager!r}")
+    candidates = [name, "bun.lockb"] if manager == "bun" else [name]
     existing = next((mdir / name for name in candidates if (mdir / name).exists()), None)
     return existing if existing is not None else mdir / candidates[0]
 
