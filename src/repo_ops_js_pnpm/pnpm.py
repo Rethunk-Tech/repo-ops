@@ -237,30 +237,19 @@ def _pnpm_outdated(ws: Workspace) -> tuple[list[Change], list[Change]]:
         try:
             data = json.loads(proc.stdout)
             items = data if isinstance(data, list) else data.get("packages", data)
-            if isinstance(items, dict):
-                for name, meta in items.items():
-                    if isinstance(meta, dict):
-                        cur = str(meta.get("current", "?"))
-                        wanted = str(meta.get("wanted", "?"))
-                        latest = str(meta.get("latest", "?"))
-                        outdated[name] = (cur, wanted, latest)
-                        _bucket_pnpm_pkg(name, cur, wanted, latest, changes, behind_latest, ws=ws)
-            elif isinstance(items, list):
-                for meta in items:
-                    if isinstance(meta, dict) and meta.get("name"):
-                        cur = str(meta.get("current", "?"))
-                        wanted = str(meta.get("wanted", "?"))
-                        latest = str(meta.get("latest", "?"))
-                        outdated[str(meta["name"])] = (cur, wanted, latest)
-                        _bucket_pnpm_pkg(
-                            str(meta["name"]),
-                            cur,
-                            wanted,
-                            latest,
-                            changes,
-                            behind_latest,
-                            ws=ws,
-                        )
+            if isinstance(items, list):
+                rows = [(str(m["name"]), m) for m in items if isinstance(m, dict) and m.get("name")]
+            elif isinstance(items, dict):
+                rows = list(items.items())
+            else:
+                rows = []
+            for name, meta in rows:
+                if isinstance(meta, dict):
+                    cur = str(meta.get("current", "?"))
+                    wanted = str(meta.get("wanted", "?"))
+                    latest = str(meta.get("latest", "?"))
+                    outdated[name] = (cur, wanted, latest)
+                    _bucket_pnpm_pkg(name, cur, wanted, latest, changes, behind_latest, ws=ws)
         except json.JSONDecodeError:
             snippet = proc.stdout[:200].strip()
             print(

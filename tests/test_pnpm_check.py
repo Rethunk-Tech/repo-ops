@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 from unittest.mock import patch
@@ -54,3 +55,16 @@ def test_check_pnpm_malformed_json_snippet_truncated(
     assert "WARN" in captured.err
     # Snippet in warning should not contain the full 500-char string.
     assert "x" * 500 not in captured.err
+
+
+def test_check_pnpm_parses_dict_and_list_outdated_shapes(tmp_path: Path, make_workspace) -> None:
+    row = {"current": "1.0.0", "wanted": "1.1.0", "latest": "1.1.0"}
+    shapes = (
+        json.dumps({"left-pad": row}),
+        json.dumps([{"name": "left-pad", **row}]),
+    )
+    ws = make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")
+    for stdout in shapes:
+        with patch("repo_ops_js_pnpm.pnpm.run", _make_run(stdout)):
+            changes, _ = check_pnpm(ws)
+        assert [(c.name, c.from_ver, c.to) for c in changes] == [("left-pad", "1.0.0", "1.1.0")]
