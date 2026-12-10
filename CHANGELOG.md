@@ -9,15 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-<<<<<<< HEAD
 - Verify installs once: the locked `uv sync` stands in for gate's frozen install, and later gate passes set `GATE_NO_INSTALL=1`.
 - `--skip-fresh` skips a repo only when gate's own reuse verdict (fingerprint and gate set included) says its stored pass is reusable, not on tree freshness alone.
 - pip-tools verify runs the project's declared gates once `requirements.txt` is in sync, instead of passing on the drift check alone.
 - The sandbox's memory scope, cap and gate state directory come from `gate --json limits`: nested-project and user-config caps apply, an enclosing lower cap is inherited instead of escaped by a sibling scope, and a custom `GATE_STATE_DIR` is bound writable.
 - A `[generate] run` that is only a shell comment is a no-op instead of spawning `#`.
-=======
 - `apply` reports pdm, poetry, pipenv and deno workspaces as skipped (`unsupported manager`), matching `plan`, instead of failing them with `no applier`.
->>>>>>> 9bfdbe6 (fix(upgrade): skip managers without an applier on apply, as plan does)
 - `plan` skips a yarn workspace whose `yarn.lock` or `package.json` links outside the repo instead of letting `yarn up` write through the link in the plan copy.
 - Delegate signed, path-scoped upgrade and submodule commits to `rgit commit`.
 - A report-only or canary-held Actions row no longer puts its workflow into the commit scope, so an operator-dirty workflow cannot drop the dependency commit.
