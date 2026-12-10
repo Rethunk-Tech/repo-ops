@@ -18,7 +18,7 @@ import pytest
 
 from repo_ops_upgrade import submodules
 from repo_ops_upgrade.submodules import (
-    _REPORT_ONLY_PREFIX,
+    REPORT_ONLY_PREFIX,
     SubmoduleLink,
     SubmoduleTagBump,
     _fetch_remote_tags,
@@ -196,7 +196,7 @@ def test_check_sha_only_pin_is_report_only(tmp_path: Path, make_submodule_link) 
         bumps = check_submodule_tag_advances([link])
     assert len(bumps) == 1
     assert not bumps[0].is_actionable
-    assert _REPORT_ONLY_PREFIX in bumps[0].latest_tag
+    assert REPORT_ONLY_PREFIX in bumps[0].latest_tag
     assert "no exact tag" in bumps[0].latest_tag
     assert bumps[0].current_tag == ""
 

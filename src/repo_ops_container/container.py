@@ -60,7 +60,7 @@ from repo_ops_core.git import git_repo_for
 from repo_ops_core.holds import HoldRule, clamp_failed, resolve_package_hold
 from repo_ops_core.http import open_url
 from repo_ops_core.version_utils import semver_tuple, version_satisfies_ceiling
-from repo_ops_models import Change, OwnedEdit, Workspace
+from repo_ops_models import REPORT_ONLY_PREFIX, Change, OwnedEdit, Workspace
 
 # ---------------------------------------------------------------------------
 # File patterns that signal a container workspace
@@ -1111,8 +1111,6 @@ def _resolve_hold_tag_target(current_tag: str, tags: list[str], rule: HoldRule) 
 # Check
 # ---------------------------------------------------------------------------
 
-_REPORT_ONLY_PREFIX = "[report-only] "
-
 
 def _resolve_tag_target(ws: Workspace, image: str, tag: str) -> tuple[str | None, str | None]:
     """Resolve the tag *image*:*tag* should move to.
@@ -1193,7 +1191,7 @@ def check_container(ws: Workspace) -> list[Change]:
                     Change(
                         name=f"{image}@{sha[:16]}",
                         from_ver="sha-pinned",
-                        to=f"{_REPORT_ONLY_PREFIX}sha-pinned; use a tag to enable updates",
+                        to=f"{REPORT_ONLY_PREFIX}sha-pinned; use a tag to enable updates",
                     )
                 )
                 continue
@@ -1214,7 +1212,7 @@ def check_container(ws: Workspace) -> list[Change]:
                         Change(
                             name=f"{image}:{tag}",
                             from_ver=tag,
-                            to=f"{_REPORT_ONLY_PREFIX}{reason}",
+                            to=f"{REPORT_ONLY_PREFIX}{reason}",
                         )
                     )
                     continue
@@ -1225,7 +1223,7 @@ def check_container(ws: Workspace) -> list[Change]:
                             Change(
                                 name=f"{image}:{tag}",
                                 from_ver=tag,
-                                to=f"{_REPORT_ONLY_PREFIX}digest query failed for {target_tag}",
+                                to=f"{REPORT_ONLY_PREFIX}digest query failed for {target_tag}",
                             )
                         )
                     else:
@@ -1249,7 +1247,7 @@ def check_container(ws: Workspace) -> list[Change]:
                         Change(
                             name=f"{image}:{tag}",
                             from_ver=sha,
-                            to=f"{_REPORT_ONLY_PREFIX}digest query failed",
+                            to=f"{REPORT_ONLY_PREFIX}digest query failed",
                         )
                     )
                 elif new_digest == sha:
@@ -1274,7 +1272,7 @@ def check_container(ws: Workspace) -> list[Change]:
                     Change(
                         name=image,
                         from_ver="(no tag)",
-                        to=f"{_REPORT_ONLY_PREFIX}no explicit tag; pin to a semver tag",
+                        to=f"{REPORT_ONLY_PREFIX}no explicit tag; pin to a semver tag",
                     )
                 )
                 continue
@@ -1285,7 +1283,7 @@ def check_container(ws: Workspace) -> list[Change]:
                     Change(
                         name=f"{image}:{tag}",
                         from_ver=tag,
-                        to=f"{_REPORT_ONLY_PREFIX}{reason}",
+                        to=f"{REPORT_ONLY_PREFIX}{reason}",
                     )
                 )
                 continue
@@ -1417,7 +1415,7 @@ def apply_container(ws: Workspace) -> None:
     # tag+digest pins moving to a new tag: both halves rewritten together.
     ref_bumps: list[tuple[str, str, str, str, str]] = []
     for ch in check_container(ws):
-        if ch.to.startswith(_REPORT_ONLY_PREFIX):
+        if ch.to.startswith(REPORT_ONLY_PREFIX):
             continue
         image, tag = ch.name.rsplit(":", 1)
         if ch.from_ver.startswith("sha256:"):

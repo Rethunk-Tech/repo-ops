@@ -16,6 +16,7 @@ VERIFY_ERROR_MAX = 2048
 # than hardcoding the literal, so any_dirty_skip() below stays in sync with
 # the exact wording a future change might make.
 DIRTY_SKIP_MARKER = "dirty git worktree"
+REPORT_ONLY_PREFIX = "[report-only] "
 
 
 @dataclass

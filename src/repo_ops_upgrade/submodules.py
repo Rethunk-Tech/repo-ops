@@ -16,8 +16,9 @@ from repo_ops_core.filesystem import norm_rel
 from repo_ops_core.git import git_repo_for, is_git_dirty, run_git
 from repo_ops_core.holds import HoldRule, clamp_failed, resolve_package_hold, target_within_hold
 from repo_ops_core.version_utils import version_satisfies_ceiling
+from repo_ops_models import REPORT_ONLY_PREFIX
 from repo_ops_upgrade import holds, tags
-from repo_ops_upgrade.tags import is_semver_tag, resolve_latest_tag, resolve_sha_refresh
+from repo_ops_upgrade.tags import REMOTE_ENV, is_semver_tag, resolve_latest_tag, resolve_sha_refresh
 
 logger = logging.getLogger(__name__)
 
@@ -236,7 +237,6 @@ def _dirty_submodule_paths(parent: Path, submodule_paths: list[str]) -> list[str
 
 #: Prefix that marks non-actionable entries (mirrors the container
 #: ecosystems so the report layer can distinguish them uniformly).
-_REPORT_ONLY_PREFIX = "[report-only] "
 
 
 #: Bounded timeout (seconds) for ``git ls-remote`` calls.
@@ -267,7 +267,7 @@ class SubmoduleTagBump:
     @property
     def is_actionable(self) -> bool:
         """True when ``latest_tag`` is a concrete target (not report-only)."""
-        return not self.latest_tag.startswith(_REPORT_ONLY_PREFIX)
+        return not self.latest_tag.startswith(REPORT_ONLY_PREFIX)
 
     def to_json(self) -> dict[str, str]:
         return {
@@ -443,7 +443,7 @@ def check_submodule_tag_advances(
                     url=url,
                     current_tag="",
                     latest_tag=(
-                        f"{_REPORT_ONLY_PREFIX}no exact tag at HEAD; "
+                        f"{REPORT_ONLY_PREFIX}no exact tag at HEAD; "
                         "pin to a semver tag to enable updates"
                     ),
                     parent=link.parent,
@@ -458,7 +458,7 @@ def check_submodule_tag_advances(
                     path=link.path,
                     url=url,
                     current_tag=current_tag,
-                    latest_tag=f"{_REPORT_ONLY_PREFIX}non-semver tag; manual review required",
+                    latest_tag=f"{REPORT_ONLY_PREFIX}non-semver tag; manual review required",
                     parent=link.parent,
                     git_repo=link.git_repo,
                 )
@@ -472,7 +472,7 @@ def check_submodule_tag_advances(
                     path=link.path,
                     url=url,
                     current_tag=current_tag,
-                    latest_tag=f"{_REPORT_ONLY_PREFIX}tag fetch failed (network or git error)",
+                    latest_tag=f"{REPORT_ONLY_PREFIX}tag fetch failed (network or git error)",
                     parent=link.parent,
                     git_repo=link.git_repo,
                 )
@@ -582,7 +582,7 @@ def _checkout_tag(git_repo: Path, url: str, tag: str, parent: Path, path: str) -
             "--",
             url,
             f"refs/tags/{tag}:refs/tags/{tag}",
-            env={**os.environ, "GIT_ALLOW_PROTOCOL": "https:ssh"},
+            env=REMOTE_ENV,
             timeout=120,
         )
     except (FileNotFoundError, OSError) as exc:
@@ -611,7 +611,7 @@ def _fail_submodule_advance(bump: SubmoduleTagBump, reason: str) -> SubmoduleTag
     """Log a failed fetch/checkout and mark the bump so gitlink staging skips it."""
     logger.warning("submodule %s: %s", bump.path, reason)
     print(f"WARN submodule {bump.path}: {reason}", file=sys.stderr)
-    return replace(bump, latest_tag=f"{_REPORT_ONLY_PREFIX}{reason}")
+    return replace(bump, latest_tag=f"{REPORT_ONLY_PREFIX}{reason}")
 
 
 def _enforce_version_ceilings(links: list[SubmoduleLink], *, allow_dirty: bool) -> None:
@@ -638,7 +638,7 @@ def _enforce_version_ceilings(links: list[SubmoduleLink], *, allow_dirty: bool) 
             if not matching_tags:
                 continue
             _, current_tag, _ = max(matching_tags, key=lambda item: (item[0], item[1]))
-            if version_satisfies_ceiling(current_tag.lstrip("vV"), rule.max_version):
+            if version_satisfies_ceiling(current_tag, rule.max_version):
                 continue
             target_tag = _resolve_hold_sha_target(current_sha or "", refs, rule)
             if target_tag is None:
@@ -646,7 +646,7 @@ def _enforce_version_ceilings(links: list[SubmoduleLink], *, allow_dirty: bool) 
                     link.path, rule.max_version, "submodule", "no available tag satisfies ceiling"
                 )
         elif is_semver_tag(current_tag):
-            if version_satisfies_ceiling(current_tag.lstrip("vV"), rule.max_version):
+            if version_satisfies_ceiling(current_tag, rule.max_version):
                 continue
             tags = _fetch_remote_tags(link.url)
             if tags is None:
