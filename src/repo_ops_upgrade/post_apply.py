@@ -24,6 +24,7 @@ from repo_ops_lockfiles.snapshots import (
     snapshot_workspace_files,
 )
 from repo_ops_models import Change, OwnedEdit, Workspace
+from repo_ops_upgrade.post_apply_commit import parse_porcelain_status
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +60,6 @@ class FileDigest(NamedTuple):
 # parallel, and an unignored build tree would otherwise pin its whole size in
 # RSS until verify finishes.
 _STATE_BYTE_BUDGET = 8 * 1024 * 1024
-_DIGEST_CHUNK = 1024 * 1024
 
 WorktreeState = dict[str, bytes | FileDigest | None]
 
@@ -229,26 +229,12 @@ def _dirty_paths(repo: Path) -> dict[str, str] | None:
     )
     if proc.returncode != 0:
         return None
-    out: dict[str, str] = {}
-    fields = proc.stdout.split("\0")
-    i = 0
-    while i < len(fields):
-        entry = fields[i]
-        i += 1
-        if len(entry) < 4:
-            continue
-        if "R" in entry[:2] or "C" in entry[:2]:
-            i += 1  # rename origin field
-        out[entry[3:]] = entry[:2]
-    return out
+    return parse_porcelain_status(proc.stdout)
 
 
 def _digest_file(path: Path) -> FileDigest:
-    digest = hashlib.sha256()
     with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(_DIGEST_CHUNK), b""):
-            digest.update(chunk)
-    return FileDigest(digest.hexdigest())
+        return FileDigest(hashlib.file_digest(handle, "sha256").hexdigest())
 
 
 def capture_worktree_state(repo: Path) -> WorktreeState | None:
