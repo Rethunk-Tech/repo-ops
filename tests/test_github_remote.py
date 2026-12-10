@@ -40,3 +40,13 @@ def test_github_remote_accepts_ssh_forms(tmp_path: Path) -> None:
     ssh = _init_repo(tmp_path / "ssh")
     _add_remote(ssh, "origin", "ssh://git@github.com/owner/repo.git")
     assert github_remote(ssh) == "ssh://git@github.com/owner/repo.git"
+
+
+def test_github_remote_is_origin_only(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path / "r")
+    _add_remote(repo, "a-mirror", "git@github.com:stranger/x.git")
+    _add_remote(repo, "origin", "git@github.com:Owned/x.git")
+    assert github_remote(repo) == "git@github.com:Owned/x.git"
+    mirror_only = _init_repo(tmp_path / "m")
+    _add_remote(mirror_only, "mirror", "git@github.com:stranger/x.git")
+    assert github_remote(mirror_only) is None

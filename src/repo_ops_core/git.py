@@ -125,13 +125,17 @@ def repo_label(repo: Path | str, roots: list[str]) -> str:
 
 
 def github_remote(repo: Path | str) -> str | None:
-    """Return the first github.com remote URL of *repo*, or None."""
+    """Return the github.com URL of *repo*'s origin, or None.
+
+    Only origin: the ownership gate vets origin, so a mirror remote must never
+    name the repo a sweep acts on.
+    """
     proc = run_git(repo, "remote", "-v")
     if proc.returncode != 0:
         return None
     for line in proc.stdout.splitlines():
         parts = line.split()
-        if len(parts) < 2:
+        if len(parts) < 2 or parts[0] != "origin":
             continue
         url = parts[1]
         if url.startswith("git@github.com:") or urlparse(url).hostname == "github.com":

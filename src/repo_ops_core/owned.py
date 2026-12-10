@@ -54,24 +54,25 @@ def _origin(repo: Path) -> tuple[str, list[str]] | None:
     return host, [p.lower() for p in parts]
 
 
-def origin_org(repo: Path) -> str | None:
-    """Org (or Azure DevOps namespace) of *repo*'s ``remote.origin.url``, lowercase."""
-    origin = _origin(repo)
+def _org_of(origin: tuple[str, list[str]] | None) -> str | None:
     if origin is None:
         return None
     return origin[1][0] if origin[1] else ""
 
 
-def origin_slug(repo: Path) -> str:
-    """``org/repo`` of *repo*'s origin, lowercase, without ``.git``; empty when unknown."""
-    parts = (_origin(repo) or ("", []))[1]
+def _slug_of(origin: tuple[str, list[str]] | None) -> str:
+    parts = (origin or ("", []))[1]
     return "/".join(parts[:2]).removesuffix(".git") if len(parts) >= 2 else ""
 
 
-def _github_slug(repo: Path) -> str:
-    """:func:`origin_slug` for a github.com origin only (an Azure DevOps path is no GitHub repo)."""
-    origin = _origin(repo)
-    return origin_slug(repo) if origin and origin[0] == "github.com" else ""
+def origin_org(repo: Path) -> str | None:
+    """Org (or Azure DevOps namespace) of *repo*'s ``remote.origin.url``, lowercase."""
+    return _org_of(_origin(repo))
+
+
+def origin_slug(repo: Path) -> str:
+    """``org/repo`` of *repo*'s origin, lowercase, without ``.git``; empty when unknown."""
+    return _slug_of(_origin(repo))
 
 
 def _fork_cache() -> Path:
@@ -128,22 +129,24 @@ def foreign_repos(
     adopted = adopted_repos()
     ask = fork_lookup or gh_fork_lookup
     out: dict[Path, str] = {}
-    undecided: list[Path] = []
+    undecided: dict[Path, str] = {}
     for repo in repos:
         if not repo.is_dir():
             continue
-        org = origin_org(repo)
+        origin = _origin(repo)
+        org = _org_of(origin)
+        slug = _slug_of(origin)
         if org is not None and org not in allowed:
             out[repo] = f"not our org: {repo} ({org or 'unrecognised origin'})"
-        elif origin_slug(repo) in adopted:
+        elif slug in adopted:
             continue
         elif run_git(repo, "config", "--get", "remote.upstream.url").stdout.strip():
             out[repo] = f"fork: {repo}"
-        elif _github_slug(repo):
-            undecided.append(repo)
-    forks = ask({_github_slug(r) for r in undecided}) if undecided else {}
-    for repo in undecided:
-        if forks.get(_github_slug(repo)):
+        elif slug and origin and origin[0] == "github.com":
+            undecided[repo] = slug
+    forks = ask(set(undecided.values())) if undecided else {}
+    for repo, slug in undecided.items():
+        if forks.get(slug):
             out[repo] = f"fork: {repo}"
     return out
 
