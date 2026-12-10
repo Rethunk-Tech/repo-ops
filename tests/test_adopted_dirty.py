@@ -389,3 +389,11 @@ def test_inflight_without_a_git_dir_is_a_no_op(tmp_path: Path) -> None:
     inflight.record(tmp_path, {"a": "h"})
     inflight.forget(tmp_path, ["a"])
     assert inflight.load(tmp_path) == {}
+
+
+def test_inflight_in_a_plain_directory_is_a_no_op(tmp_path: Path) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    inflight.record(plain, {"a": "h"})
+    inflight.forget(plain, ["a"])
+    assert inflight.load(plain) == {}
