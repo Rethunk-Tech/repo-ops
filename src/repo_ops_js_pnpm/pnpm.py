@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sys
 from collections.abc import MutableMapping
+from functools import lru_cache
 from io import StringIO
 from pathlib import Path
 from typing import Any
@@ -83,7 +84,21 @@ def _is_catalog_protocol(value: str) -> bool:
 
 
 def _catalog_specs(ws: Workspace) -> dict[str, list[str]]:
+    """Catalog specs by package; parsed once per file state (path, mtime, size).
+
+    Callers only read the result: it is shared between calls.
+    """
     path = _catalog_workspace_path(ws)
+    try:
+        st = path.stat()
+    except OSError:
+        return {}
+    return _parse_catalog_specs(path, st.st_mtime_ns, st.st_size)
+
+
+@lru_cache(maxsize=32)
+def _parse_catalog_specs(path: Path, mtime_ns: int, size: int) -> dict[str, list[str]]:
+    del mtime_ns, size  # cache key only: a changed file re-parses
     if not path.is_file():
         return {}
     try:
