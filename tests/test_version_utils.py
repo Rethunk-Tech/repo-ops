@@ -66,7 +66,8 @@ def test_pep440_precedence_orders_post_extra_component_and_prerelease():
     assert p("1.2.3.4") < p("1.2.3.5")
     assert p("1.2.3") < p("1.2.3.1")
     assert p("1.2.3") == p("1.2.3.0")
-    assert p("1.0.dev1") < p("1.0rc1") < p("1.0")
+    assert p("1.0.dev1") < p("1.0a1") < p("1.0b1") < p("1.0rc1") < p("1.0")
+    assert p("1.0.dev1") < p("1.0.dev2")
 
 
 def test_version_parts_without_digits_sorts_lowest() -> None:

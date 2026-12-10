@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `[generate] run` that is only a shell comment is a no-op instead of spawning `#`.
 - `apply` reports pdm, poetry, pipenv and deno workspaces as skipped (`unsupported manager`), matching `plan`, instead of failing them with `no applier`.
 - `plan` skips a yarn workspace whose `yarn.lock` or `package.json` links outside the repo instead of letting `yarn up` write through the link in the plan copy.
+- Python `dev` releases now order below `a`/`b`/`rc` of the same version (`1.0.dev1 < 1.0a1 < 1.0rc1 < 1.0`).
+- The submodule tag fetch no longer prompts for credentials on a private remote (it shares the other remote calls' environment).
+- `repo-ops --version` and `--help` no longer import the subcommand packages.
 - Delegate signed, path-scoped upgrade and submodule commits to `rgit commit`.
 - A report-only or canary-held Actions row no longer puts its workflow into the commit scope, so an operator-dirty workflow cannot drop the dependency commit.
 - `dependabot` no longer reads a short-SHA Actions pin such as `123abcd` as version 123 (it could close a live PR); it shares the updater's digest test.

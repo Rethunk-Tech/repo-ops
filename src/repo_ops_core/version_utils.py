@@ -85,14 +85,15 @@ def is_prerelease(version: str) -> bool:
 
 def pep440_precedence(version: str) -> tuple:
     """:func:`semver_precedence` that also reads a PEP 440 ``a``/``b``/``rc``/``dev`` suffix as a prerelease."""
-    # shortcut: a/b/rc/dev map to SemVer prerelease ids, so dev orders above a/b/rc
-    # of the same release; take a real PEP 440 parser if that ordering ever matters.
+    # a/b/rc map to SemVer prerelease ids; dev gets a leading numeric id, which
+    # SemVer orders below every alphanumeric one, so dev < a < b < rc < release.
     version = re.sub(
         r"^([\d.]*\d)\.post(\d+)",
         lambda m: f"{'.'.join(_pad3(m[1].split('.')))}.{m[2]}",
         version,
     )
-    return semver_precedence(re.sub(r"^([\d.]*\d)\.?((?:a|b|rc|dev)\d*)", r"\1-\2", version))
+    version = re.sub(r"^([\d.]*\d)\.?dev(\d*)", r"\1-0.dev\2", version)
+    return semver_precedence(re.sub(r"^([\d.]*\d)\.?((?:a|b|rc)\d*)", r"\1-\2", version))
 
 
 def _ceiling_parts(max_version: str) -> list[str]:
