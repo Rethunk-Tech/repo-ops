@@ -9,7 +9,7 @@ boundaries (Dependabot parity for major-bump PRs).
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from typing import Any
 
 from repo_ops_upgrade.actions import scan_actions
 
@@ -21,35 +21,22 @@ _OTHER = "ffffffffffffffffffffffffffffffffffffffff"
 _V7 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 
-def _make_tags_proc(*lines: str) -> MagicMock:
-    return MagicMock(returncode=0, stdout="\n".join(lines) + "\n", stderr="")
-
-
-def _wf(tmp_path: Path, content: str) -> Path:
-    wf_dir = tmp_path / ".github" / "workflows"
-    wf_dir.mkdir(parents=True)
-    wf = wf_dir / "ci.yml"
-    wf.write_text(content, encoding="utf-8")
-    return wf
-
-
-def test_refresh_advances_digest_within_major_and_keeps_comment(tmp_path: Path) -> None:
+def test_refresh_advances_digest_within_major_and_keeps_comment(
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any, gh_run: Any
+) -> None:
     """# v6 SHA pin at v6.0.2 → digest rewritten to v6.0.3's commit; # v6 preserved."""
-    wf = _wf(
+    wf = write_workflow(
         tmp_path,
         f"jobs:\n  ci:\n    steps:\n      - uses: actions/checkout@{_OLD}  # v6\n",
     )
-    tags_proc = _make_tags_proc(
+    tags_proc = make_tags_proc(
         f"v6.0.3 {_NEW}",
         f"v6.0.2 {_OLD}",
         f"v6.0.1 {_OTHER}",
         f"v6 {_OTHER}",
     )
 
-    with (
-        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=tags_proc),
-    ):
+    with gh_run(tags_proc):
         bumps, scanned = scan_actions(tmp_path, apply=True)
 
     assert scanned == 1
@@ -67,38 +54,36 @@ def test_refresh_advances_digest_within_major_and_keeps_comment(tmp_path: Path) 
     assert "# v6" in text  # digest stays pinned; audit hint preserved
 
 
-def test_refresh_rewrites_exact_comment_to_new_release(tmp_path: Path) -> None:
+def test_refresh_rewrites_exact_comment_to_new_release(
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any, gh_run: Any
+) -> None:
     """# v6.0.2 hint on a within-major refresh to v6.0.3 → # v6.0.3; trailing text kept."""
-    wf = _wf(
+    wf = write_workflow(
         tmp_path,
         f"jobs:\n  ci:\n    steps:\n      - uses: actions/checkout@{_OLD} #v6.0.2 audited\n",
     )
-    tags_proc = _make_tags_proc(f"v6.0.3 {_NEW}", f"v6.0.2 {_OLD}", f"v6 {_NEW}")
+    tags_proc = make_tags_proc(f"v6.0.3 {_NEW}", f"v6.0.2 {_OLD}", f"v6 {_NEW}")
 
-    with (
-        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=tags_proc),
-    ):
+    with gh_run(tags_proc):
         scan_actions(tmp_path, apply=True)
 
     assert wf.read_text(encoding="utf-8").endswith(f"@{_NEW} #v6.0.3 audited\n")
 
 
-def test_refresh_resolves_major_via_tags_api_without_comment(tmp_path: Path) -> None:
+def test_refresh_resolves_major_via_tags_api_without_comment(
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any, gh_run: Any
+) -> None:
     """No # vN comment: the major is resolved from the tags API, then refreshed."""
-    wf = _wf(
+    wf = write_workflow(
         tmp_path,
         f"jobs:\n  ci:\n    steps:\n      - uses: actions/checkout@{_OLD}\n",
     )
-    tags_proc = _make_tags_proc(
+    tags_proc = make_tags_proc(
         f"v6.0.3 {_NEW}",
         f"v6.0.2 {_OLD}",  # current SHA → v6.0.2 → major 6
     )
 
-    with (
-        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=tags_proc),
-    ):
+    with gh_run(tags_proc):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     checkout = [b for b in bumps if b.action == "actions/checkout"]
@@ -107,22 +92,21 @@ def test_refresh_resolves_major_via_tags_api_without_comment(tmp_path: Path) -> 
     assert _NEW in wf.read_text(encoding="utf-8")
 
 
-def test_refresh_already_current_is_report_only(tmp_path: Path) -> None:
+def test_refresh_already_current_is_report_only(
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any, gh_run: Any
+) -> None:
     """When the pin is already the newest in-major digest, nothing is rewritten."""
-    wf = _wf(
+    wf = write_workflow(
         tmp_path,
         f"jobs:\n  ci:\n    steps:\n      - uses: actions/checkout@{_NEW}  # v6\n",
     )
     original = wf.read_text(encoding="utf-8")
-    tags_proc = _make_tags_proc(
+    tags_proc = make_tags_proc(
         f"v6.0.3 {_NEW}",  # newest in-major points at the current pin
         f"v6.0.2 {_OLD}",
     )
 
-    with (
-        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=tags_proc),
-    ):
+    with gh_run(tags_proc):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     checkout = [b for b in bumps if b.action == "actions/checkout"]
@@ -133,22 +117,21 @@ def test_refresh_already_current_is_report_only(tmp_path: Path) -> None:
     assert wf.read_text(encoding="utf-8") == original
 
 
-def test_refresh_two_part_tags_orders_by_semver_and_rewrites_comment(tmp_path: Path) -> None:
+def test_refresh_two_part_tags_orders_by_semver_and_rewrites_comment(
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any, gh_run: Any
+) -> None:
     """gh-actions case: v1.10 > v1.9 despite two-part tags; floating v1 still at v1.9.
 
     The sub-path action's tags are fetched from its owner/repo.
     """
     action = "Rethunk-Tech/gh-actions/setup-go"
-    wf = _wf(
+    wf = write_workflow(
         tmp_path,
         f"jobs:\n  ci:\n    steps:\n      - uses: {action}@{_OLD} # v1.9\n",
     )
-    tags_proc = _make_tags_proc(f"v1.10 {_NEW}", f"v1.9 {_OLD}", f"v1.8 {_OTHER}", f"v1 {_OLD}")
+    tags_proc = make_tags_proc(f"v1.10 {_NEW}", f"v1.9 {_OLD}", f"v1.8 {_OTHER}", f"v1 {_OLD}")
 
-    with (
-        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=tags_proc) as run_mock,
-    ):
+    with gh_run(tags_proc) as run_mock:
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     assert any("repos/Rethunk-Tech/gh-actions/tags" in c.args[0] for c in run_mock.call_args_list)
@@ -159,20 +142,19 @@ def test_refresh_two_part_tags_orders_by_semver_and_rewrites_comment(tmp_path: P
     assert wf.read_text(encoding="utf-8").endswith(f"@{_NEW} # v1.10\n")
 
 
-def test_refresh_mixed_two_and_three_part_tags_picks_highest(tmp_path: Path) -> None:
+def test_refresh_mixed_two_and_three_part_tags_picks_highest(
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any, gh_run: Any
+) -> None:
     """v1.10 outranks v1.9.3; a bare floating v1 on a newer commit is never a release."""
-    wf = _wf(
+    wf = write_workflow(
         tmp_path,
         f"jobs:\n  ci:\n    steps:\n      - uses: actions/checkout@{_OLD} # v1.9.3\n",
     )
-    tags_proc = _make_tags_proc(
+    tags_proc = make_tags_proc(
         f"v1 {_V7}", f"v1.9.3 {_OLD}", f"v1.10.0 {_NEW}", f"v1.10 {_NEW}", f"v1.9 {_OTHER}"
     )
 
-    with (
-        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=tags_proc),
-    ):
+    with gh_run(tags_proc):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     checkout = [b for b in bumps if b.action == "actions/checkout"]
@@ -180,19 +162,18 @@ def test_refresh_mixed_two_and_three_part_tags_picks_highest(tmp_path: Path) -> 
     assert _NEW in wf.read_text(encoding="utf-8")
 
 
-def test_refresh_bare_major_only_is_report_only(tmp_path: Path) -> None:
+def test_refresh_bare_major_only_is_report_only(
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any, gh_run: Any
+) -> None:
     """A floating v1 on a newer commit with no newer vN.M release does not move the pin."""
-    wf = _wf(
+    wf = write_workflow(
         tmp_path,
         f"jobs:\n  ci:\n    steps:\n      - uses: actions/checkout@{_OLD} # v1.9\n",
     )
     original = wf.read_text(encoding="utf-8")
-    tags_proc = _make_tags_proc(f"v1 {_NEW}", f"v1.9 {_OLD}")
+    tags_proc = make_tags_proc(f"v1 {_NEW}", f"v1.9 {_OLD}")
 
-    with (
-        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=tags_proc),
-    ):
+    with gh_run(tags_proc):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     assert [b.detail for b in bumps if b.action == "actions/checkout"] == [
@@ -206,24 +187,23 @@ def test_refresh_bare_major_only_is_report_only(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_cross_major_refresh_latest_updates_sha_and_comment(tmp_path: Path) -> None:
+def test_cross_major_refresh_latest_updates_sha_and_comment(
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any, gh_run: Any
+) -> None:
     """A v6 SHA pin advances to the v7 digest; # v6 comment → # v7."""
-    wf = _wf(
+    wf = write_workflow(
         tmp_path,
         f"jobs:\n  ci:\n    steps:\n      - uses: actions/checkout@{_OLD}  # v6\n",
     )
     # _OLD tags as v6.0.2; _V7 is v7.0.1 (the newer major's release).
-    tags_proc = _make_tags_proc(
+    tags_proc = make_tags_proc(
         f"v7.0.1 {_V7}",
         f"v7 {_V7}",
         f"v6.0.2 {_OLD}",
         f"v6 {_OTHER}",
     )
 
-    with (
-        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=tags_proc),
-    ):
+    with gh_run(tags_proc):
         bumps, scanned = scan_actions(
             tmp_path,
             apply=True,
@@ -246,25 +226,22 @@ def test_cross_major_refresh_latest_updates_sha_and_comment(tmp_path: Path) -> N
 
 
 def test_cross_major_refresh_no_newer_major_exact_tag_stays_within(
-    tmp_path: Path,
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any, gh_run: Any
 ) -> None:
     """Bare-major safety: v7 exists but only as bare tag (no v7.M.P) → stay in v6."""
-    wf = _wf(
+    wf = write_workflow(
         tmp_path,
         f"jobs:\n  ci:\n    steps:\n      - uses: actions/checkout@{_OLD}  # v6\n",
     )
     # v7 has only a bare tag, no vN.M.P release — _highest_exact_digest_in_major returns None.
-    tags_proc = _make_tags_proc(
+    tags_proc = make_tags_proc(
         f"v7 {_V7}",
         f"v6.0.3 {_NEW}",
         f"v6.0.2 {_OLD}",
         f"v6 {_OTHER}",
     )
 
-    with (
-        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=tags_proc),
-    ):
+    with gh_run(tags_proc):
         bumps, _ = scan_actions(
             tmp_path,
             apply=True,
@@ -283,25 +260,22 @@ def test_cross_major_refresh_no_newer_major_exact_tag_stays_within(
 
 
 def test_cross_major_refresh_already_current_on_new_major_is_noop(
-    tmp_path: Path,
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any, gh_run: Any
 ) -> None:
     """Pin already at v7's digest → already_current short-circuit, report only."""
-    wf = _wf(
+    wf = write_workflow(
         tmp_path,
         f"jobs:\n  ci:\n    steps:\n      - uses: actions/checkout@{_V7}  # v7\n",
     )
     original = wf.read_text(encoding="utf-8")
-    tags_proc = _make_tags_proc(
+    tags_proc = make_tags_proc(
         f"v7.0.1 {_V7}",
         f"v7 {_V7}",
         f"v6.0.2 {_OLD}",
         f"v6 {_OTHER}",
     )
 
-    with (
-        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=tags_proc),
-    ):
+    with gh_run(tags_proc):
         bumps, _ = scan_actions(
             tmp_path,
             apply=True,
@@ -314,42 +288,40 @@ def test_cross_major_refresh_already_current_on_new_major_is_noop(
     assert wf.read_text(encoding="utf-8") == original
 
 
-def test_refresh_never_moves_a_pin_back_to_an_older_release(tmp_path: Path) -> None:
+def test_refresh_never_moves_a_pin_back_to_an_older_release(
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any, gh_run: Any
+) -> None:
     """A pin at v6.0.4 (newer than any tag the stale list has) stays put rather than dropping to v6.0.3."""
     pinned = "cccccccccccccccccccccccccccccccccccccccc"
-    wf = _wf(
+    wf = write_workflow(
         tmp_path,
         f"jobs:\n  ci:\n    steps:\n      - uses: actions/checkout@{pinned} # v6.0.4\n",
     )
-    tags_proc = _make_tags_proc(f"v6.0.3 {_NEW}", f"v6.0.2 {_OLD}", f"v6 {_NEW}")
+    tags_proc = make_tags_proc(f"v6.0.3 {_NEW}", f"v6.0.2 {_OLD}", f"v6 {_NEW}")
 
-    with (
-        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=tags_proc),
-    ):
+    with gh_run(tags_proc):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     assert pinned in wf.read_text(encoding="utf-8")
     assert not [b for b in bumps if b.action == "actions/checkout" and b.latest == _NEW], bumps
 
 
-def test_refresh_never_repins_a_release_to_a_prerelease(tmp_path: Path) -> None:
+def test_refresh_never_repins_a_release_to_a_prerelease(
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any, gh_run: Any
+) -> None:
     """A newer rc in the pin's major, or an rc-only next major, is not a release to pin."""
-    wf = _wf(
+    wf = write_workflow(
         tmp_path,
         f"jobs:\n  ci:\n    steps:\n      - uses: actions/checkout@{_OLD}  # v6.0.2\n",
     )
-    tags_proc = _make_tags_proc(
+    tags_proc = make_tags_proc(
         f"v7.0.0-beta.1 {_V7}",
         f"v6.1.0-rc.1 {_NEW}",
         f"v6.0.2 {_OLD}",
         f"v6 {_OLD}",
     )
 
-    with (
-        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=tags_proc),
-    ):
+    with gh_run(tags_proc):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     text = wf.read_text(encoding="utf-8")
@@ -357,19 +329,20 @@ def test_refresh_never_repins_a_release_to_a_prerelease(tmp_path: Path) -> None:
     assert _NEW not in text and _V7 not in text
 
 
-def test_truncated_graphql_page_falls_back_to_rest_for_an_unlisted_sha(tmp_path: Path) -> None:
+def test_truncated_graphql_page_falls_back_to_rest_for_an_unlisted_sha(
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any, gh_run: Any
+) -> None:
     """A SHA pin with no # vN hint that is past the GraphQL page resolves over REST."""
     from repo_ops_upgrade import actions as actions_mod
 
-    wf = _wf(tmp_path, f"jobs:\n  ci:\n    steps:\n      - uses: actions/checkout@{_OLD}\n")
+    wf = write_workflow(
+        tmp_path, f"jobs:\n  ci:\n    steps:\n      - uses: actions/checkout@{_OLD}\n"
+    )
     page = actions_mod._tag_info_from_pairs([("v7.0.1", _V7)], truncated=True)
     cache: dict = {"actions/checkout": page}
-    rest = _make_tags_proc(f"v7.0.1 {_V7}", f"v6.0.3 {_NEW}", f"v6.0.2 {_OLD}")
+    rest = make_tags_proc(f"v7.0.1 {_V7}", f"v6.0.3 {_NEW}", f"v6.0.2 {_OLD}")
 
-    with (
-        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=rest) as run,
-    ):
+    with gh_run(rest) as run:
         scan_actions(tmp_path, apply=False, tag_cache=cache)
 
     assert run.called

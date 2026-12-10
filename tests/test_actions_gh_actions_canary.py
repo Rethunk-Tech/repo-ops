@@ -6,6 +6,7 @@ import json
 import subprocess
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -23,31 +24,23 @@ _GH = "Rethunk-Tech/gh-actions"
 _TAG = "v1.31"
 
 
-def _make_tags_proc(*lines: str) -> MagicMock:
-    return MagicMock(returncode=0, stdout="\n".join(lines) + "\n", stderr="")
-
-
-def _wf(repo: Path, content: str) -> Path:
-    wf_dir = repo / ".github" / "workflows"
-    wf_dir.mkdir(parents=True)
-    wf = wf_dir / "ci.yml"
-    wf.write_text(content, encoding="utf-8")
-    return wf
-
-
 def _which(name: str) -> str | None:
     return "/usr/bin/gh" if name == "gh" else None
 
 
-def _run_for_tags(cmd: list[str], *_args: object, **_kwargs: object) -> MagicMock:
-    joined = " ".join(cmd)
-    if f"repos/{_GH}/tags" in joined:
-        return _make_tags_proc(f"{_TAG} {_NEW}", f"v1.30 {_OLD}", "v1 {_NEW}")
-    if "repos/actions/checkout/tags" in joined:
-        return _make_tags_proc(
-            f"v6.0.3 {_CHECKOUT_NEW}", f"v6.0.2 {_CHECKOUT_OLD}", f"v6 {_CHECKOUT_NEW}"
-        )
-    return MagicMock(returncode=0, stdout="", stderr="")
+@pytest.fixture
+def run_for_tags(make_tags_proc: Any) -> Callable[..., Any]:
+    def _run(cmd: list[str], *_args: object, **_kwargs: object) -> Any:
+        joined = " ".join(cmd)
+        if f"repos/{_GH}/tags" in joined:
+            return make_tags_proc(f"{_TAG} {_NEW}", f"v1.30 {_OLD}", "v1 {_NEW}")
+        if "repos/actions/checkout/tags" in joined:
+            return make_tags_proc(
+                f"v6.0.3 {_CHECKOUT_NEW}", f"v6.0.2 {_CHECKOUT_OLD}", f"v6 {_CHECKOUT_NEW}"
+            )
+        return MagicMock(returncode=0, stdout="", stderr="")
+
+    return _run
 
 
 @pytest.fixture(autouse=True)
@@ -58,14 +51,16 @@ def _isolate_canary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator
     actions_mod._reset_canary_sweep()
 
 
-def test_unproven_gh_actions_tag_canaries_first_repo_and_holds_rest(tmp_path: Path) -> None:
+def test_unproven_gh_actions_tag_canaries_first_repo_and_holds_rest(
+    tmp_path: Path, write_workflow: Any, run_for_tags: Any
+) -> None:
     alpha = tmp_path / "alpha"
     beta = tmp_path / "beta"
-    alpha_wf = _wf(
+    alpha_wf = write_workflow(
         alpha,
         f"jobs:\n  ci:\n    steps:\n      - uses: {_GH}@{_OLD}  # v1.30\n",
     )
-    beta_wf = _wf(
+    beta_wf = write_workflow(
         beta,
         f"jobs:\n  ci:\n    steps:\n"
         f"      - uses: {_GH}@{_OLD}  # v1.30\n"
@@ -74,7 +69,7 @@ def test_unproven_gh_actions_tag_canaries_first_repo_and_holds_rest(tmp_path: Pa
 
     with (
         patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
-        patch("repo_ops_upgrade.actions.run", side_effect=_run_for_tags),
+        patch("repo_ops_upgrade.actions.run", side_effect=run_for_tags),
         patch("repo_ops_upgrade.actions._gate_policy_findings", return_value={}),
     ):
         scan_actions(alpha, apply=True)
@@ -89,22 +84,24 @@ def test_unproven_gh_actions_tag_canaries_first_repo_and_holds_rest(tmp_path: Pa
     assert [b.latest for b in held] == [_TAG]
 
 
-def test_proven_gh_actions_tag_bumps_every_repo(tmp_path: Path) -> None:
+def test_proven_gh_actions_tag_bumps_every_repo(
+    tmp_path: Path, write_workflow: Any, run_for_tags: Any
+) -> None:
     state = tmp_path / "xdg-state" / "repo-ops"
     state.mkdir(parents=True)
     (state / "gh-actions-proven.json").write_text(json.dumps({"proven": [_TAG]}), encoding="utf-8")
-    alpha_wf = _wf(
+    alpha_wf = write_workflow(
         tmp_path / "alpha",
         f"jobs:\n  ci:\n    steps:\n      - uses: {_GH}@{_OLD}  # v1.30\n",
     )
-    beta_wf = _wf(
+    beta_wf = write_workflow(
         tmp_path / "beta",
         f"jobs:\n  ci:\n    steps:\n      - uses: {_GH}@{_OLD}  # v1.30\n",
     )
 
     with (
         patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
-        patch("repo_ops_upgrade.actions.run", side_effect=_run_for_tags),
+        patch("repo_ops_upgrade.actions.run", side_effect=run_for_tags),
         patch("repo_ops_upgrade.actions._gate_policy_findings", return_value={}),
     ):
         scan_actions(tmp_path / "alpha", apply=True)
@@ -157,7 +154,11 @@ def test_ci_green_needs_a_non_security_success_and_no_failure(
 
 
 def test_a_dirty_skipped_repo_is_not_the_canary(
-    tmp_path: Path, init_git_repo, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    init_git_repo,
+    monkeypatch: pytest.MonkeyPatch,
+    write_workflow: Any,
+    run_for_tags: Any,
 ) -> None:
     from repo_ops_upgrade.run import main_apply
 
@@ -166,7 +167,7 @@ def test_a_dirty_skipped_repo_is_not_the_canary(
     for name in ("alpha", "beta"):
         repo = tmp_path / "fleet" / name
         init_git_repo(repo)
-        wfs[name] = _wf(repo, pinned)
+        wfs[name] = write_workflow(repo, pinned)
         subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
         subprocess.run(["git", "-C", str(repo), "commit", "-qm", "wf"], check=True)
     (tmp_path / "fleet" / "alpha" / "notes.txt").write_text("operator work\n")
@@ -174,7 +175,7 @@ def test_a_dirty_skipped_repo_is_not_the_canary(
 
     with (
         patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
-        patch("repo_ops_upgrade.actions.run", side_effect=_run_for_tags),
+        patch("repo_ops_upgrade.actions.run", side_effect=run_for_tags),
         patch("repo_ops_upgrade.actions._gate_policy_findings", return_value={}),
     ):
         main_apply(["--no-commit"])
@@ -184,7 +185,7 @@ def test_a_dirty_skipped_repo_is_not_the_canary(
 
 
 def test_green_ci_records_every_tag_pinned_and_unproven_newest_falls_back_to_proven(
-    tmp_path: Path,
+    tmp_path: Path, write_workflow: Any
 ) -> None:
     state = tmp_path / "xdg-state" / "repo-ops"
     state.mkdir(parents=True)
@@ -192,7 +193,7 @@ def test_green_ci_records_every_tag_pinned_and_unproven_newest_falls_back_to_pro
         json.dumps({"proven": ["v1.30"]}), encoding="utf-8"
     )
     green_repo = tmp_path / "green"
-    _wf(green_repo, f"jobs:\n  ci:\n    steps:\n      - uses: {_GH}@{_OLD}  # v1.31\n")
+    write_workflow(green_repo, f"jobs:\n  ci:\n    steps:\n      - uses: {_GH}@{_OLD}  # v1.31\n")
     runs = [{"conclusion": "success", "headSha": _NEW, "workflowName": "CI"}]
     with (
         patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
@@ -209,7 +210,7 @@ def test_green_ci_records_every_tag_pinned_and_unproven_newest_falls_back_to_pro
 
 
 def test_non_canary_repo_advances_to_highest_proven_tag_below_unproven_newest(
-    tmp_path: Path,
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any
 ) -> None:
     state = tmp_path / "xdg-state" / "repo-ops"
     state.mkdir(parents=True)
@@ -221,11 +222,11 @@ def test_non_canary_repo_advances_to_highest_proven_tag_below_unproven_newest(
 
     def run_tags(cmd: list[str], *_a: object, **_k: object) -> MagicMock:
         if f"repos/{_GH}/tags" in " ".join(cmd):
-            return _make_tags_proc(f"v1.32 {new}", f"v1.31 {mid}", f"v1.30 {_OLD}")
+            return make_tags_proc(f"v1.32 {new}", f"v1.31 {mid}", f"v1.30 {_OLD}")
         return MagicMock(returncode=0, stdout="", stderr="")
 
     wfs = {
-        n: _wf(
+        n: write_workflow(
             tmp_path / n,
             f"jobs:\n  ci:\n    steps:\n      - uses: {_GH}@{_OLD}  # v1.30\n",
         )
@@ -243,7 +244,7 @@ def test_non_canary_repo_advances_to_highest_proven_tag_below_unproven_newest(
 
 
 def _held_setup(
-    tmp_path: Path, pins: dict[str, str]
+    tmp_path: Path, pins: dict[str, str], make_tags_proc: Any, write_workflow: Any
 ) -> tuple[dict[str, Path], Callable[..., MagicMock]]:
     state = tmp_path / "xdg-state" / "repo-ops"
     state.mkdir(parents=True)
@@ -256,12 +257,12 @@ def _held_setup(
 
     def run_tags(cmd: list[str], *_a: object, **_k: object) -> MagicMock:
         if f"repos/{_GH}/tags" in " ".join(cmd):
-            return _make_tags_proc(f"v1.32 {new}", f"v1.31 {mid}", f"v1.30 {_OLD}")
+            return make_tags_proc(f"v1.32 {new}", f"v1.31 {mid}", f"v1.30 {_OLD}")
         return MagicMock(returncode=0, stdout="", stderr="")
 
     repos = {}
     for name, tag in pins.items():
-        _wf(
+        write_workflow(
             tmp_path / name,
             f"jobs:\n  ci:\n    steps:\n      - uses: {_GH}@{shas[tag]}  # {tag}\n",
         )
@@ -269,8 +270,10 @@ def _held_setup(
     return repos, run_tags
 
 
-def test_single_clone_non_canary_reports_unproven_tag_held(tmp_path: Path) -> None:
-    repos, run_tags = _held_setup(tmp_path, {"beta": "v1.31"})
+def test_single_clone_non_canary_reports_unproven_tag_held(
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any
+) -> None:
+    repos, run_tags = _held_setup(tmp_path, {"beta": "v1.31"}, make_tags_proc, write_workflow)
     with (
         patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
         patch("repo_ops_upgrade.actions.run", side_effect=run_tags),
@@ -282,8 +285,12 @@ def test_single_clone_non_canary_reports_unproven_tag_held(tmp_path: Path) -> No
     assert "v1.32 held for canary" in (bumps[0].detail or "")
 
 
-def test_fleet_apply_names_hold_for_non_canary_on_proven_tag(tmp_path: Path) -> None:
-    repos, run_tags = _held_setup(tmp_path, {"alpha": "v1.30", "beta": "v1.31"})
+def test_fleet_apply_names_hold_for_non_canary_on_proven_tag(
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any
+) -> None:
+    repos, run_tags = _held_setup(
+        tmp_path, {"alpha": "v1.30", "beta": "v1.31"}, make_tags_proc, write_workflow
+    )
     with (
         patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
         patch("repo_ops_upgrade.actions.run", side_effect=run_tags),

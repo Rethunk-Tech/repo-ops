@@ -3,16 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from typing import Any
 
 from repo_ops_upgrade.actions import discover_action_files, scan_actions
 
 _V10_2_0 = "cccccccccccccccccccccccccccccccccccccccc"
 _V10_1_0 = "dddddddddddddddddddddddddddddddddddddddd"
-
-
-def _make_tags_proc(*lines: str) -> MagicMock:
-    return MagicMock(returncode=0, stdout="\n".join(lines) + "\n", stderr="")
 
 
 _COMPOSITE = """\
@@ -49,19 +45,16 @@ def test_discover_action_files_skips_installed_and_vendored_manifests(tmp_path: 
     assert discover_action_files(tmp_path) == [real]
 
 
-def test_composite_action_yml_pin_bumps(tmp_path: Path) -> None:
+def test_composite_action_yml_pin_bumps(tmp_path: Path, make_tags_proc: Any, gh_run: Any) -> None:
     """A pinned third-party `uses:` inside a composite action.yml advances like a workflow pin."""
     action = _write_action(tmp_path / "setup-python" / "action.yml", _V10_1_0)
-    tags_proc = _make_tags_proc(
+    tags_proc = make_tags_proc(
         f"v10.2.0 {_V10_2_0}",
         f"v10.1.0 {_V10_1_0}",
         f"v10 {_V10_2_0}",
     )
 
-    with (
-        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=tags_proc),
-    ):
+    with gh_run(tags_proc):
         bumps, scanned = scan_actions(tmp_path, apply=True)
 
     assert scanned == 1
@@ -75,22 +68,21 @@ def test_composite_action_yml_pin_bumps(tmp_path: Path) -> None:
     assert "# v10.2.0" in text
 
 
-def test_composite_action_under_excluded_glob_is_not_scanned(tmp_path: Path) -> None:
+def test_composite_action_under_excluded_glob_is_not_scanned(
+    tmp_path: Path, make_tags_proc: Any, gh_run: Any
+) -> None:
     """A pin under an excluded workspace glob is neither scanned nor rewritten."""
     action = _write_action(
         tmp_path / ".github" / "test-fixtures" / "broken" / "action.yml", _V10_1_0
     )
     original = action.read_text(encoding="utf-8")
-    tags_proc = _make_tags_proc(
+    tags_proc = make_tags_proc(
         f"v10.2.0 {_V10_2_0}",
         f"v10.1.0 {_V10_1_0}",
         f"v10 {_V10_2_0}",
     )
 
-    with (
-        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
-        patch("repo_ops_upgrade.actions.run", return_value=tags_proc),
-    ):
+    with gh_run(tags_proc):
         bumps, scanned = scan_actions(
             tmp_path, apply=True, exclude_patterns=[".github/test-fixtures/*"]
         )

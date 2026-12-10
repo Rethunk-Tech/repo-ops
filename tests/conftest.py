@@ -8,6 +8,7 @@ any test driving it would pollute the developer's real state file.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 from collections.abc import Iterator
@@ -128,6 +129,45 @@ def make_submodule_link() -> Any:
         return SubmoduleLink(path=path, git_repo=git_repo, parent=root.resolve(), url=url)
 
     return _factory
+
+
+@pytest.fixture
+def make_tags_proc(make_proc: Any) -> Any:
+    """Factory fixture: the ``gh`` tags listing, one ``name sha`` (or name) line each."""
+
+    def _factory(*lines: str) -> subprocess.CompletedProcess[str]:
+        return make_proc(stdout="\n".join(lines) + "\n")
+
+    return _factory
+
+
+@pytest.fixture
+def write_workflow() -> Any:
+    """Factory fixture: write ``<root>/.github/workflows/ci.yml`` and return its path."""
+
+    def _factory(root: Path, content: str) -> Path:
+        wf_dir = root / ".github" / "workflows"
+        wf_dir.mkdir(parents=True)
+        wf = wf_dir / "ci.yml"
+        wf.write_text(content, encoding="utf-8")
+        return wf
+
+    return _factory
+
+
+@pytest.fixture
+def gh_run() -> Any:
+    """Context-manager factory: ``gh`` is on PATH and ``actions.run`` returns ``proc``."""
+
+    @contextlib.contextmanager
+    def _ctx(proc: Any) -> Iterator[Any]:
+        with (
+            patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
+            patch("repo_ops_upgrade.actions.run", return_value=proc) as run_mock,
+        ):
+            yield run_mock
+
+    return _ctx
 
 
 @pytest.fixture
