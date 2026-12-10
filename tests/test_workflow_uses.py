@@ -12,6 +12,7 @@ import pytest
 from repo_ops_upgrade.actions import scan_actions
 from repo_ops_upgrade.workflow_uses import (
     PinReplacement,
+    WorkflowParseError,
     _yaml_loader,
     parse_uses_ref,
     parse_workflow_uses,
@@ -260,3 +261,33 @@ def test_pin_bump_produces_exactly_one_line_diff(tmp_path: Path) -> None:
     assert "# keep this comment" in after_line, after_line
     # Indentation must be unchanged.
     assert before_line.index("uses:") == after_line.index("uses:"), "indentation shifted"
+
+
+def test_parse_uses_ref_rejects_spaces_and_keeps_reusable_workflow_refs() -> None:
+    assert parse_uses_ref("actions/checkout v4") is None
+    assert parse_uses_ref("org/repo/.github/workflows/ci.yml@main") == (
+        "org/repo/.github/workflows/ci.yml",
+        "main",
+    )
+
+
+def test_parse_workflow_uses_wraps_yaml_errors_and_accepts_empty(tmp_path: Path) -> None:
+    bad = tmp_path / "bad.yml"
+    bad.write_text(": {", encoding="utf-8")
+    with pytest.raises(WorkflowParseError, match=r"bad\.yml"):
+        parse_workflow_uses(bad)
+    empty = tmp_path / "empty.yml"
+    empty.write_text("", encoding="utf-8")
+    assert parse_workflow_uses(empty) == []
+
+
+def test_scan_actions_reports_a_malformed_workflow_as_a_failed_row(tmp_path: Path) -> None:
+    wf_dir = tmp_path / ".github" / "workflows"
+    wf_dir.mkdir(parents=True)
+    (wf_dir / "bad.yml").write_text(": {", encoding="utf-8")
+    with patch("repo_ops_upgrade.actions.shutil.which", return_value=None):
+        bumps, _ = scan_actions(tmp_path, apply=True)
+    assert [(b.action, b.status, b.workflow) for b in bumps] == [
+        ("(yaml)", "fail", ".github/workflows/bad.yml")
+    ]
+    assert (wf_dir / "bad.yml").read_text() == ": {"
