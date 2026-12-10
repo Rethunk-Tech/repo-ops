@@ -6,7 +6,7 @@ import re
 
 
 def normalize_requirement_name(name: str) -> str:
-    return name.lower().replace("_", "-").replace(".", "-")
+    return re.sub(r"[-_.]+", "-", name.lower())
 
 
 def parse_requirements_lines(text: str) -> dict[str, str]:

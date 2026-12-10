@@ -234,7 +234,7 @@ def _run_uv_compile(
             if match is None or match.group(1) in held_names:
                 break
             name = match.group(1)
-            held = current.get(name.lower().replace("_", "-"))
+            held = current.get(normalize_requirement_name(name))
             if held is None:
                 break
             print(f"WARN uv could not resolve {name}; holding it at {held}", file=sys.stderr)

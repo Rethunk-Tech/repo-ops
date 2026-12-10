@@ -562,4 +562,6 @@ def test_check_rust_keeps_prerelease_updates(tmp_path: Path, make_workspace, mak
     ):
         result = check_rust(ws)
     changes = result[0] if isinstance(result, tuple) else result
-    assert [(c.name, c.from_ver, c.to) for c in changes] == [("foo", "1.0.0-beta.1", "1.0.0-beta.2")]
+    assert [(c.name, c.from_ver, c.to) for c in changes] == [
+        ("foo", "1.0.0-beta.1", "1.0.0-beta.2")
+    ]

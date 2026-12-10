@@ -520,3 +520,9 @@ def test_unsolvable_retry_holds_a_second_missing_pin_and_stops_on_a_repeat(
     assert proc.returncode == 0
     assert constraints == ["torch==2.14.0\n", "torch==2.14.0\nnumpy==1.0.0\n"]
     assert not (tmp_path / ".repo-ops-holds.txt").exists()
+
+
+def test_normalize_requirement_name_is_pep503():
+    from repo_ops_py.requirements import normalize_requirement_name
+
+    assert normalize_requirement_name("Zope.Interface_x--y") == "zope-interface-x-y"

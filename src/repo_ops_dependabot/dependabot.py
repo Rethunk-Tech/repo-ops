@@ -87,6 +87,7 @@ from repo_ops_lockfiles.parsers import (
     versions_uv_lock,
     versions_yarn_lock,
 )
+from repo_ops_py.requirements import normalize_requirement_name
 
 # ---------------------------------------------------------------------------
 # Data model
@@ -545,7 +546,7 @@ def _resolve_package_version(
 
     # PEP 503 normalization for Python packages: uv.lock stores names
     # lowercased with hyphens, while PR titles may use underscores/dots.
-    pep503_pkg = re.sub(r"[-_.]+", "-", pkg_lower)
+    pep503_pkg = normalize_requirement_name(pkg)
     if pep503_pkg != pkg_lower and pep503_pkg in lockfile_resolved:
         return lockfile_resolved[pep503_pkg], True
 
@@ -612,20 +613,16 @@ def _check_superseded(
     # bumps: a nested or duplicate copy still in [from, target) keeps it live.
     if pr.bump.from_ver:
         from_ver = _strip_v(pr.bump.from_ver)
-        key = _pep503(pkg)
+        key = normalize_requirement_name(pkg)
         for entry in lockfile_versions:
             name, ver = split_name_version(entry)
             if (
-                _pep503(name) == key
+                normalize_requirement_name(name) == key
                 and _version_gte(ver, from_ver)
                 and not _version_gte(ver, target)
             ):
                 return False, ver
     return True, current_ver
-
-
-def _pep503(name: str) -> str:
-    return re.sub(r"[-_.]+", "-", name.lower())
 
 
 # ---------------------------------------------------------------------------
