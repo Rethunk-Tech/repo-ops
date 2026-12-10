@@ -220,3 +220,11 @@ def test_apply_container_raises_when_hold_lookup_fails(
     ):
         container.apply_container(ws)
     assert dockerfile.read_bytes() == before
+
+
+def test_hold_tag_target_keeps_a_rolling_pin_precision() -> None:
+    from repo_ops_core.holds import HoldRule
+
+    rule = HoldRule(package="node", max_version="22")
+    tags = ["20", "22", "22.3.0", "24", "24.1.0"]
+    assert container._resolve_hold_tag_target("24", tags, rule) == "22"

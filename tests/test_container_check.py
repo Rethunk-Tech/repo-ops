@@ -262,6 +262,9 @@ def test_normalize_docker_image(image: str, host: str, repo: str) -> None:
         ("latest", ["1.25", "1.26"], None),
         # No candidates with same suffix → None.
         ("1.25-alpine", ["1.26-slim", "1.27-slim"], None),
+        # A rolling pin keeps its precision: patch tags never replace it.
+        ("24", ["22", "24", "24.0.0", "24.11.1"], None),
+        ("3.12-slim", ["3.12-slim", "3.13-slim", "3.13.1-slim"], "3.13-slim"),
     ],
 )
 def test_resolve_latest_tag(current: str, available: list[str], expected: str | None) -> None:

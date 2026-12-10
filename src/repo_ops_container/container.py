@@ -977,7 +977,13 @@ def _resolve_latest_tag(
     if suffix is None:
         return None
 
-    # Build candidate list: same suffix, semver-parseable
+    try:
+        ver_part = current_tag[: len(current_tag) - len(suffix)] if suffix else current_tag
+        current_tup = semver_tuple(ver_part)
+    except Exception:
+        return None
+
+    # Build candidate list: same suffix and precision, semver-parseable
     candidates: list[tuple[tuple[int, ...], str]] = []
     for t in available_tags:
         if not _is_semver_tag(t):
@@ -992,7 +998,7 @@ def _resolve_latest_tag(
             continue
         if major is not None and tup[0] != major:
             continue
-        if _is_date_snapshot(tup):
+        if _is_date_snapshot(tup) or len(tup) != len(current_tup):
             continue
         candidates.append((tup, t))
 
@@ -1000,12 +1006,6 @@ def _resolve_latest_tag(
         return None
 
     candidates.sort(key=lambda x: x[0], reverse=True)
-
-    try:
-        ver_part = current_tag[: len(current_tag) - len(suffix)] if suffix else current_tag
-        current_tup = semver_tuple(ver_part)
-    except Exception:
-        return None
 
     best_tup, best_tag = candidates[0]
 
@@ -1095,7 +1095,7 @@ def _resolve_hold_tag_target(current_tag: str, tags: list[str], rule: HoldRule) 
         if tag_version is None:
             continue
         tag_tup = semver_tuple(tag_version)
-        if _is_date_snapshot(tag_tup):
+        if _is_date_snapshot(tag_tup) or len(tag_tup) != len(current_tup):
             continue
         if version_satisfies_ceiling(tag_version, rule.max_version):
             candidates.append((tag_tup, tag))
