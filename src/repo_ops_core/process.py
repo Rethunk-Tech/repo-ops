@@ -487,18 +487,20 @@ def _sandboxed_argv(
     return argv
 
 
+GATE_MEMORY_DEFAULT = "24G"
 _GATE_MEMORY_DEFAULT = "24G"
 _scope_warned = False
 
 
+@functools.cache
 def _memory_cap(root: Path) -> str:
     """The run's memory cap: ``[limits] memory`` of the checkout's ``.gate.toml``, else gate's default."""
     try:
         limits = tomllib.loads((root / ".gate.toml").read_text(encoding="utf-8")).get("limits")
     except (OSError, ValueError):
-        return _GATE_MEMORY_DEFAULT
+        return GATE_MEMORY_DEFAULT
     value = limits.get("memory") if isinstance(limits, dict) else None
-    return value if isinstance(value, str) and value else _GATE_MEMORY_DEFAULT
+    return value if isinstance(value, str) and value else GATE_MEMORY_DEFAULT
 
 
 @functools.cache
