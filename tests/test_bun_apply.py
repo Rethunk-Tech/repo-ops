@@ -21,15 +21,16 @@ from repo_ops_upgrade_remediations_js.remediations import _rewritten_manifests
 _RESOLVER_PATH = "repo_ops_js.guards.resolved_version_from_node_modules"
 
 
-def test_apply_bun_updates_reported_packages_not_latest_flag(monkeypatch, fake_run: Any) -> None:
+@pytest.fixture
+def ghost_ws(tmp_path: Path, make_workspace: Any) -> Workspace:
+    return make_workspace(tmp_path, manager="bun", label="demo")
 
-    ws = Workspace(
-        path=Path("/tmp/proj"),
-        ecosystem="node",
-        manager="bun",
-        git_repo=Path("/tmp/proj"),
-        label="demo",
-    )
+
+def test_apply_bun_updates_reported_packages_not_latest_flag(
+    monkeypatch, fake_run: Any, ghost_ws: Workspace
+) -> None:
+
+    ws = ghost_ws
     with (
         patch("repo_ops_js_bun.bun.run", fake_run),
         patch(
@@ -48,15 +49,9 @@ def test_apply_bun_updates_reported_packages_not_latest_flag(monkeypatch, fake_r
     assert not any("--latest" in c for c in fake_run.calls)
 
 
-def test_apply_bun_rejects_dash_prefixed_package_names(fake_run: Any) -> None:
+def test_apply_bun_rejects_dash_prefixed_package_names(fake_run: Any, ghost_ws: Workspace) -> None:
 
-    ws = Workspace(
-        path=Path("/tmp/proj"),
-        ecosystem="node",
-        manager="bun",
-        git_repo=Path("/tmp/proj"),
-        label="demo",
-    )
+    ws = ghost_ws
     with (
         patch("repo_ops_js_bun.bun.run", fake_run),
         patch(
@@ -73,7 +68,7 @@ def test_apply_bun_rejects_dash_prefixed_package_names(fake_run: Any) -> None:
     ]
 
 
-def test_apply_bun_updates_packages_bun_audit_flags() -> None:
+def test_apply_bun_updates_packages_bun_audit_flags(ghost_ws: Workspace) -> None:
     calls: list[list[str]] = []
 
     def fake_run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -85,22 +80,12 @@ def test_apply_bun_updates_packages_bun_audit_flags() -> None:
         patch("repo_ops_js_bun.bun.run", fake_run),
         patch("repo_ops_js_bun.bun.check_bun", return_value=([], [])),
     ):
-        apply_bun(_ghost_ws())
+        apply_bun(ghost_ws)
 
     assert ["bun", "update", "--ignore-scripts", "--", "node-forge"] in calls
 
 
-def _ghost_ws() -> Workspace:
-    return Workspace(
-        path=Path("/tmp/proj"),
-        ecosystem="node",
-        manager="bun",
-        git_repo=Path("/tmp/proj"),
-        label="demo",
-    )
-
-
-def test_apply_bun_targeted_bump_defers_ghost_to_retry(monkeypatch) -> None:
+def test_apply_bun_targeted_bump_defers_ghost_to_retry(monkeypatch, ghost_ws: Workspace) -> None:
     """A blocked initial target is handed to targeted_bump_behind."""
     retry_inputs: list[list[Change]] = []
     blocked = Change("zod", "3.25.76", "4.0.0")
@@ -129,14 +114,16 @@ def test_apply_bun_targeted_bump_defers_ghost_to_retry(monkeypatch) -> None:
         ),
         patch("repo_ops_js_bun.bun.enforce_holds", return_value=[]),
     ):
-        behind = apply_bun(_ghost_ws())
+        behind = apply_bun(ghost_ws)
 
     initial_guard.assert_not_called()
     assert retry_inputs == [[blocked]]
     assert behind == [blocked]
 
 
-def test_apply_bun_bare_update_defers_ghost_to_retry(monkeypatch, fake_run: Any) -> None:
+def test_apply_bun_bare_update_defers_ghost_to_retry(
+    monkeypatch, fake_run: Any, ghost_ws: Workspace
+) -> None:
     """A blocked bare update is handed to targeted_bump_behind."""
     retry_inputs: list[list[Change]] = []
     blocked = Change("zod", "3.25.76", "4.0.0")
@@ -170,7 +157,7 @@ def test_apply_bun_bare_update_defers_ghost_to_retry(monkeypatch, fake_run: Any)
         ),
         patch("repo_ops_js_bun.bun.enforce_holds", return_value=[]),
     ):
-        behind = apply_bun(_ghost_ws())
+        behind = apply_bun(ghost_ws)
 
     initial_guard.assert_not_called()
     assert fake_run.calls == [
@@ -182,7 +169,7 @@ def test_apply_bun_bare_update_defers_ghost_to_retry(monkeypatch, fake_run: Any)
     assert behind == [blocked]
 
 
-def test_apply_bun_ok_when_resolved_meets_or_exceeds_target() -> None:
+def test_apply_bun_ok_when_resolved_meets_or_exceeds_target(ghost_ws: Workspace) -> None:
     """A resolution at or above the requested target is a real upgrade, not a ghost."""
 
     def fake_run(cmd, cwd, timeout=600, env=None):
@@ -197,18 +184,14 @@ def test_apply_bun_ok_when_resolved_meets_or_exceeds_target() -> None:
             ),
             patch(_RESOLVER_PATH, return_value=resolved),
         ):
-            apply_bun(_ghost_ws())  # must not raise
+            apply_bun(ghost_ws)  # must not raise
 
 
-def test_apply_bun_refreshes_lockfile_when_nothing_outdated(monkeypatch, fake_run: Any) -> None:
+def test_apply_bun_refreshes_lockfile_when_nothing_outdated(
+    monkeypatch, fake_run: Any, ghost_ws: Workspace
+) -> None:
 
-    ws = Workspace(
-        path=Path("/tmp/proj"),
-        ecosystem="node",
-        manager="bun",
-        git_repo=Path("/tmp/proj"),
-        label="demo",
-    )
+    ws = ghost_ws
     with (
         patch("repo_ops_js_bun.bun.run", fake_run),
         patch("repo_ops_js_bun.bun.check_bun", return_value=([], [])),
@@ -227,7 +210,9 @@ def test_apply_bun_refreshes_lockfile_when_nothing_outdated(monkeypatch, fake_ru
 # ---------------------------------------------------------------------------
 
 
-def test_apply_bun_fallback_guard_called_for_known_versions(fake_run: Any) -> None:
+def test_apply_bun_fallback_guard_called_for_known_versions(
+    fake_run: Any, ghost_ws: Workspace
+) -> None:
     """assert_targets_resolved is invoked in the fallback path.
 
     Version '?' forces the fallback (no targets built).  The guard is wired
@@ -248,7 +233,7 @@ def test_apply_bun_fallback_guard_called_for_known_versions(fake_run: Any) -> No
         ),
         patch("repo_ops_js_bun.bun.assert_targets_resolved", fake_guard),
     ):
-        apply_bun(_ghost_ws())
+        apply_bun(ghost_ws)
 
     assert fake_run.calls == [
         ["bun", "update", "--ignore-scripts"],
@@ -265,7 +250,7 @@ def test_apply_bun_fallback_guard_called_for_known_versions(fake_run: Any) -> No
 
 
 def test_apply_bun_prerelease_installed_does_not_satisfy_stable_target(
-    monkeypatch,
+    monkeypatch, ghost_ws: Workspace
 ) -> None:
     """4.0.0-rc.1 installed against target 4.0.0 is a ghost bump, not a landed bump.
 
@@ -284,11 +269,11 @@ def test_apply_bun_prerelease_installed_does_not_satisfy_stable_target(
         ),
         patch(_RESOLVER_PATH, return_value="4.0.0-rc.1"),
     ):
-        still_behind = apply_bun(_ghost_ws())
+        still_behind = apply_bun(ghost_ws)
     assert "zod" in [c.name for c in still_behind]
 
 
-def test_apply_bun_stable_installed_satisfies_stable_target() -> None:
+def test_apply_bun_stable_installed_satisfies_stable_target(ghost_ws: Workspace) -> None:
     """Stable 4.0.0 installed against stable target 4.0.0 is OK."""
 
     def fake_run(cmd, cwd, timeout=600, env=None):
@@ -302,10 +287,10 @@ def test_apply_bun_stable_installed_satisfies_stable_target() -> None:
         ),
         patch(_RESOLVER_PATH, return_value="4.0.0"),
     ):
-        apply_bun(_ghost_ws())  # must not raise
+        apply_bun(ghost_ws)  # must not raise
 
 
-def test_apply_bun_higher_prerelease_does_not_trigger_guard() -> None:
+def test_apply_bun_higher_prerelease_does_not_trigger_guard(ghost_ws: Workspace) -> None:
     """4.1.0-rc.1 installed > target 4.0.0 — not a ghost bump."""
 
     def fake_run(cmd, cwd, timeout=600, env=None):
@@ -319,10 +304,12 @@ def test_apply_bun_higher_prerelease_does_not_trigger_guard() -> None:
         ),
         patch(_RESOLVER_PATH, return_value="4.1.0-rc.1"),
     ):
-        apply_bun(_ghost_ws())  # must not raise: 4.1.0-rc.1 has higher M.m.p
+        apply_bun(ghost_ws)  # must not raise: 4.1.0-rc.1 has higher M.m.p
 
 
-def test_apply_bun_bumps_member_dep_from_member_directory(tmp_path: Path) -> None:
+def test_apply_bun_bumps_member_dep_from_member_directory(
+    tmp_path: Path, ghost_ws: Workspace
+) -> None:
     """bun rejects a member-only dep from the root, so the update runs in the member."""
     (tmp_path / "package.json").write_text('{"workspaces": ["apps/*"]}')
     web = tmp_path / "apps" / "web"
@@ -337,7 +324,7 @@ def test_apply_bun_bumps_member_dep_from_member_directory(tmp_path: Path) -> Non
     def fake_check(ws, *, members=True):
         return ([Change("next", "16.3.0", "16.3.5")], []) if ws.path == web else ([], [])
 
-    ws = Workspace(path=tmp_path, ecosystem="node", manager="bun", git_repo=tmp_path, label="demo")
+    ws = ghost_ws
     with (
         patch("repo_ops_js_bun.bun.run", fake_run),
         patch("repo_ops_js_bun.bun.check_bun", side_effect=fake_check),
@@ -348,7 +335,9 @@ def test_apply_bun_bumps_member_dep_from_member_directory(tmp_path: Path) -> Non
     assert not any("next@16.3.5" in " ".join(cmd) for cmd, cwd in calls if cwd == tmp_path)
 
 
-def test_apply_bun_moves_stale_private_peer_pin_and_refreshes_lockfile(tmp_path: Path) -> None:
+def test_apply_bun_moves_stale_private_peer_pin_and_refreshes_lockfile(
+    tmp_path: Path, ghost_ws: Workspace
+) -> None:
     """The peer edit lands in the snapshot, the manifest_format file set, and bun.lock."""
     (tmp_path / "package.json").write_text('{"workspaces": ["packages/*"]}')
     member = tmp_path / "packages" / "auth" / "package.json"
@@ -362,7 +351,7 @@ def test_apply_bun_moves_stale_private_peer_pin_and_refreshes_lockfile(tmp_path:
         calls.append((list(cmd), cwd))
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
-    ws = Workspace(path=tmp_path, ecosystem="node", manager="bun", git_repo=tmp_path, label="demo")
+    ws = ghost_ws
     snap = snapshot_workspace_files(tmp_path, "bun")
     with (
         patch("repo_ops_js_bun.bun.run", fake_run),
@@ -378,7 +367,7 @@ def test_apply_bun_moves_stale_private_peer_pin_and_refreshes_lockfile(tmp_path:
     assert json.loads(member.read_text())["peerDependencies"] == {"next": "16.3.1"}
 
 
-def test_apply_bun_audit_skips_held_package_and_reports_it() -> None:
+def test_apply_bun_audit_skips_held_package_and_reports_it(ghost_ws: Workspace) -> None:
     from repo_ops_core.holds import HoldRule
 
     calls: list[list[str]] = []
@@ -397,7 +386,7 @@ def test_apply_bun_audit_skips_held_package_and_reports_it() -> None:
         patch("repo_ops_js_bun.bun.resolve_package_hold", hold),
         patch("repo_ops_js_bun.bun.enforce_holds", return_value=[]),
     ):
-        behind = apply_bun(_ghost_ws())
+        behind = apply_bun(ghost_ws)
 
     assert ["bun", "update", "--ignore-scripts", "--", "node-forge"] in calls
     assert behind == [Change("lodash", "unknown", "4.17.20")]
@@ -451,12 +440,14 @@ def test_exact_flag_only_for_a_pinned_dependency() -> None:
     assert _exact_flag("b", pkg) == []
 
 
-def test_apply_bun_fails_when_bun_lock_lacks_an_optional_dependency(tmp_path: Path) -> None:
+def test_apply_bun_fails_when_bun_lock_lacks_an_optional_dependency(
+    tmp_path: Path, ghost_ws: Workspace
+) -> None:
     (tmp_path / "package.json").write_text("{}")
     (tmp_path / "bun.lock").write_text(
         '{"packages": {"pkg": ["pkg@1.0.0", "", {"optionalDependencies": {"pkg-linux": "1.0.0"}}]}}'
     )
-    ws = Workspace(path=tmp_path, ecosystem="node", manager="bun", git_repo=tmp_path, label="demo")
+    ws = ghost_ws
 
     with (
         patch(
@@ -469,7 +460,7 @@ def test_apply_bun_fails_when_bun_lock_lacks_an_optional_dependency(tmp_path: Pa
         apply_bun(ws)
 
 
-def test_apply_bun_audit_ignores_dash_prefixed_names() -> None:
+def test_apply_bun_audit_ignores_dash_prefixed_names(ghost_ws: Workspace) -> None:
     calls: list[list[str]] = []
 
     def fake_run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -481,13 +472,15 @@ def test_apply_bun_audit_ignores_dash_prefixed_names() -> None:
         patch("repo_ops_js_bun.bun.run", fake_run),
         patch("repo_ops_js_bun.bun.check_bun", return_value=([], [])),
     ):
-        apply_bun(_ghost_ws())
+        apply_bun(ghost_ws)
 
     assert ["bun", "update", "--ignore-scripts", "--", "node-forge"] in calls
 
 
 @pytest.mark.integration
-def test_apply_bun_refreshes_transitives_in_same_run_as_direct_bump(tmp_path: Path) -> None:
+def test_apply_bun_refreshes_transitives_in_same_run_as_direct_bump(
+    tmp_path: Path, ghost_ws: Workspace
+) -> None:
     """Real bun: a stale transitive lock entry moves in the apply that bumps a direct dep."""
     import re
     import shutil
@@ -514,7 +507,7 @@ def test_apply_bun_refreshes_transitives_in_same_run_as_direct_bump(tmp_path: Pa
     lock.write_text(re.sub(r'  "overrides": \{[^}]*\},\n', "", lock.read_text()), encoding="utf-8")
     assert '"source-map-js@1.2.3"' in lock.read_text()
 
-    ws = Workspace(path=tmp_path, ecosystem="node", manager="bun", git_repo=tmp_path, label="demo")
+    ws = ghost_ws
     apply_bun(ws)
 
     assert '"source-map-js@1.2.3"' not in lock.read_text()
