@@ -74,12 +74,11 @@ def test_print_human_report_header(capsys) -> None:
     assert "repo-ops plan" in out
 
 
-def test_merge_action_only_bundles(tmp_path: Path) -> None:
-    import subprocess
+def test_merge_action_only_bundles(tmp_path: Path, init_git_repo) -> None:
 
     from repo_ops_upgrade.discovery import merge_action_only_bundles
 
-    subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True)
+    init_git_repo(tmp_path)
     wf = tmp_path / ".github" / "workflows"
     wf.mkdir(parents=True)
     (wf / "ci.yml").write_text(

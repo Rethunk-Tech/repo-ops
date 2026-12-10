@@ -152,7 +152,6 @@ def test_apply_pnpm_refreshes_transitives_with_no_outdated_direct_dep(
     import re
     import shutil
 
-
     if shutil.which("pnpm") is None:
         pytest.skip("pnpm not installed")
     (tmp_path / "package.json").write_text(
