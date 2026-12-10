@@ -7,10 +7,10 @@ instead of indistinguishable from an ordinary behind-latest package.
 
 from __future__ import annotations
 
-import io
 from datetime import date, timedelta
 from pathlib import Path
-from unittest.mock import patch
+
+from _helpers import render
 
 from repo_ops_js.workspaces import check_with_members
 from repo_ops_models import Change, RepoBundle, WorkspaceResult
@@ -29,14 +29,13 @@ def _write_hold_config(tmp_path: Path, *, until: str | None = None) -> None:
 
 
 def _render_and_summarize(tmp_path: Path, bundle: RepoBundle) -> tuple[str, dict]:
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_human_report(
-            {tmp_path: bundle},
-            dry_run=True,
-        )
+    out = render(
+        print_human_report,
+        {tmp_path: bundle},
+        dry_run=True,
+    )
     summary = build_run_summary({tmp_path: bundle})
-    return buf.getvalue(), summary
+    return out, summary
 
 
 def test_held_behind_latest_row_header_and_summary(tmp_path: Path, make_workspace) -> None:

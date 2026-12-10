@@ -8,8 +8,7 @@ from the ``Failures:`` block, and never inflate the failure count.
 
 from __future__ import annotations
 
-import io
-from unittest.mock import patch
+from _helpers import render
 
 from repo_ops_upgrade.report import print_run_footer
 
@@ -39,15 +38,13 @@ def test_not_actionable_skips_render_as_informational() -> None:
             "reason": "no packageManager field and no lockfile",
         }
     ]
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_run_footer(
-            summary=_summary(),
-            failures=[],
-            exit_code=0,
-            discovery_skips=skips,
-        )
-    out = buf.getvalue()
+    out = render(
+        print_run_footer,
+        summary=_summary(),
+        failures=[],
+        exit_code=0,
+        discovery_skips=skips,
+    )
     # Reframed header: clearly informational, not a "Discovery skips" warning block.
     assert "Skipped (not actionable" in out
     assert "no action needed" in out
@@ -67,15 +64,13 @@ def test_not_actionable_skips_are_separate_from_failures() -> None:
         }
     ]
     failures = [("citadel", "ci.yml: actionlint reported errors")]
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_run_footer(
-            summary=_summary(failure_count=1),
-            failures=failures,
-            exit_code=1,
-            discovery_skips=skips,
-        )
-    out = buf.getvalue()
+    out = render(
+        print_run_footer,
+        summary=_summary(failure_count=1),
+        failures=failures,
+        exit_code=1,
+        discovery_skips=skips,
+    )
     # The skip path must not appear inside the Failures block.
     failures_idx = out.index("Failures:")
     skipped_idx = out.index("Skipped (not actionable")
@@ -88,13 +83,11 @@ def test_not_actionable_skips_are_separate_from_failures() -> None:
 
 def test_no_skip_section_when_none() -> None:
     """No skip section renders when there are no not-actionable skips."""
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_run_footer(
-            summary=_summary(discovery_skipped=0),
-            failures=[],
-            exit_code=0,
-            discovery_skips=[],
-        )
-    out = buf.getvalue()
+    out = render(
+        print_run_footer,
+        summary=_summary(discovery_skipped=0),
+        failures=[],
+        exit_code=0,
+        discovery_skips=[],
+    )
     assert "Skipped (not actionable" not in out

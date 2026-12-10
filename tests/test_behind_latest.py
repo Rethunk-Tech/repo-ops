@@ -11,11 +11,10 @@ Also covers: node/bun tuple-checker with empty behind_latest still triggers
 
 from __future__ import annotations
 
-import io
 from pathlib import Path
 from unittest.mock import patch
 
-from _helpers import make_bundle
+from _helpers import make_bundle, render
 
 from repo_ops._register import register_all
 from repo_ops_models import ActionBump, Change, Workspace, WorkspaceResult
@@ -212,13 +211,11 @@ def test_yarn_behind_latest_note_when_targeted_bump_already_requested(
             ),
         ],
     )
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_human_report(
-            {tmp_path: bundle},
-            dry_run=True,
-        )
-    out = buf.getvalue()
+    out = render(
+        print_human_report,
+        {tmp_path: bundle},
+        dry_run=True,
+    )
     assert "the targeted bump was attempted but could not move them" in out
     # Must NOT tell the operator to pass a flag they already passed.
     assert "pass --yarn-targeted-bump to attempt" not in out
@@ -238,10 +235,7 @@ def test_footer_hint_absent_when_none_behind_latest(tmp_path: Path) -> None:
         "actions_behind_latest": 0,
         "failure_count": 0,
     }
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_run_footer(summary=summary, failures=[], exit_code=0)
-    out = buf.getvalue()
+    out = render(print_run_footer, summary=summary, failures=[], exit_code=0)
     assert "behind-latest" not in out
 
 

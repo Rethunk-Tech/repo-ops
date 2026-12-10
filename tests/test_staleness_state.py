@@ -9,9 +9,10 @@ the store is empty.
 
 from __future__ import annotations
 
-import io
 from datetime import date, timedelta
 from unittest.mock import patch
+
+from _helpers import render
 
 from repo_ops_core import state as state_mod
 from repo_ops_core.state import cache_get_staleness, cache_record_behind_latest
@@ -128,10 +129,10 @@ def test_report_surfaces_score_delta_and_footer_top3(tmp_path, monkeypatch, make
     assert repo_json["new_behind_since_last_run"] == 4
     assert payload["summary"]["staleness_top"] == [{"repo": "test-repo", "score": 40.0}]
 
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_run_footer(summary=build_run_summary({repo: bundle}), failures=[], exit_code=0)
-    assert "  staleness: test-repo 40.0 (behind-count x days-behind)" in buf.getvalue()
+    out = render(
+        print_run_footer, summary=build_run_summary({repo: bundle}), failures=[], exit_code=0
+    )
+    assert "  staleness: test-repo 40.0 (behind-count x days-behind)" in out
 
 
 def test_process_workspace_records_plan_behind_latest(tmp_path, monkeypatch, make_workspace):

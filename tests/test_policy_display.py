@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import io
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
-from _helpers import make_bundle
+from _helpers import make_bundle, render
 
 from repo_ops_models import ActionBump
 from repo_ops_upgrade.report import (
@@ -89,13 +87,11 @@ def test_print_human_report_renders_policy_rows(tmp_path: Path) -> None:
             workflows_scanned=1,
         ),
     }
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_human_report(
-            bundles,
-            dry_run=True,
-        )
-    out = buf.getvalue()
+    out = render(
+        print_human_report,
+        bundles,
+        dry_run=True,
+    )
     assert "bad-corp/evil-action" in out
     assert "[policy]" in out
     assert "action not in org allowlist" in out
@@ -120,13 +116,11 @@ def test_print_human_report_renders_policy_status_marker(tmp_path: Path, status:
             workflows_scanned=1,
         ),
     }
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_human_report(
-            bundles,
-            dry_run=True,
-        )
-    out = buf.getvalue()
+    out = render(
+        print_human_report,
+        bundles,
+        dry_run=True,
+    )
     assert f"[{status}]" in out
     assert "→" not in out
 
@@ -149,13 +143,11 @@ def test_print_human_report_policy_violation_count_line(tmp_path: Path) -> None:
             workflows_scanned=1,
         ),
     }
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_human_report(
-            bundles,
-            dry_run=True,
-        )
-    out = buf.getvalue()
+    out = render(
+        print_human_report,
+        bundles,
+        dry_run=True,
+    )
     assert "Actions policy violations: 1" in out
 
 
@@ -170,13 +162,11 @@ def test_print_human_report_no_policy_count_when_zero(tmp_path: Path) -> None:
             workflows_scanned=1,
         ),
     }
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_human_report(
-            bundles,
-            dry_run=True,
-        )
-    out = buf.getvalue()
+    out = render(
+        print_human_report,
+        bundles,
+        dry_run=True,
+    )
     assert "policy violations" not in out.lower()
 
 
@@ -200,10 +190,7 @@ def test_print_run_footer_includes_policy_violations_row() -> None:
         "failure_count": 0,
         "packages_upgraded": 0,
     }
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_run_footer(summary=summary, failures=[], exit_code=0)
-    out = buf.getvalue()
+    out = render(print_run_footer, summary=summary, failures=[], exit_code=0)
     assert "actions policy violations" in out
     assert "3" in out
 
@@ -222,21 +209,19 @@ def test_print_run_footer_policy_violations_zero() -> None:
         "failure_count": 0,
         "packages_upgraded": 0,
     }
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_run_footer(summary=summary, failures=[], exit_code=0)
-    out = buf.getvalue()
+    out = render(print_run_footer, summary=summary, failures=[], exit_code=0)
     # A clean run prints no zero-count rows; a non-zero one still does.
     assert "actions policy violations" not in out
     assert "workspaces ok  1" in out
     assert "actions failures" not in out
 
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_run_footer(
-            summary={**summary, "actions_policy_violations": 2}, failures=[], exit_code=0
-        )
-    assert "actions policy violations  2" in buf.getvalue()
+    out = render(
+        print_run_footer,
+        summary={**summary, "actions_policy_violations": 2},
+        failures=[],
+        exit_code=0,
+    )
+    assert "actions policy violations  2" in out
 
 
 def test_print_run_footer_dry_run_says_would_upgrade(capsys: pytest.CaptureFixture[str]) -> None:

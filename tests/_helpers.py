@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -37,3 +40,11 @@ def make_bundle(
         actions=actions or [],
         actions_workflows_scanned=workflows_scanned,
     )
+
+
+def render(fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> str:
+    """Call a report printer and return what it wrote to stdout."""
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        fn(*args, **kwargs)
+    return buf.getvalue()

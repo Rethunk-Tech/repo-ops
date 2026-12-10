@@ -6,7 +6,7 @@ import io
 from pathlib import Path
 from unittest.mock import patch
 
-from _helpers import make_bundle
+from _helpers import make_bundle, render
 
 from repo_ops_models import (
     DIRTY_SKIP_MARKER,
@@ -152,10 +152,7 @@ def test_print_run_footer_includes_actions_failures_row(tmp_path: Path) -> None:
         "discovery_skipped": 0,
         "failure_count": 0,
     }
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_run_footer(summary=summary, failures=[], exit_code=0)
-    out = buf.getvalue()
+    out = render(print_run_footer, summary=summary, failures=[], exit_code=0)
     assert "actions failures" in out
     assert "2" in out
 

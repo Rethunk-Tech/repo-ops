@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import io
 import os
 from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from _helpers import render
 
 from repo_ops_core import state as state_mod
 from repo_ops_core.state import (
@@ -127,14 +127,12 @@ def test_human_report_skip_shows_aging(tmp_path: Path, monkeypatch: pytest.Monke
     from repo_ops_upgrade.report import print_human_report
 
     bundle = _skip_bundle(tmp_path)
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_human_report(
-            {tmp_path: bundle},
-            dry_run=False,
-        )
+    out = render(
+        print_human_report,
+        {tmp_path: bundle},
+        dry_run=False,
+    )
 
-    out = buf.getvalue()
     assert "dirty since 2026-05-01" in out
     assert "2 run(s)" in out
 
@@ -148,14 +146,12 @@ def test_human_report_skip_no_aging_without_history(
     from repo_ops_upgrade.report import print_human_report
 
     bundle = _skip_bundle(tmp_path)
-    buf = io.StringIO()
-    with patch("sys.stdout", buf):
-        print_human_report(
-            {tmp_path: bundle},
-            dry_run=False,
-        )
+    out = render(
+        print_human_report,
+        {tmp_path: bundle},
+        dry_run=False,
+    )
 
-    out = buf.getvalue()
     # Plain error, no aging annotation
     assert DIRTY_SKIP_MARKER in out
     assert "dirty since" not in out
