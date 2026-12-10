@@ -15,6 +15,7 @@ from repo_ops_core.state import (
     clear_dirty_skip,
     record_dirty_skip,
 )
+from repo_ops_models import DIRTY_SKIP_MARKER
 
 # ---------------------------------------------------------------------------
 # state.py — explicit dict API
@@ -116,7 +117,7 @@ def test_human_report_skip_shows_aging(tmp_path: Path, monkeypatch: pytest.Monke
             WorkspaceResult(
                 workspace=ws,
                 status="skip",
-                error="dirty git worktree (name the checkout as a root to update it anyway)",
+                error=f"{DIRTY_SKIP_MARKER} (name the checkout as a root to update it anyway)",
             )
         ],
     )
@@ -149,7 +150,7 @@ def test_human_report_skip_no_aging_without_history(
             WorkspaceResult(
                 workspace=ws,
                 status="skip",
-                error="dirty git worktree (name the checkout as a root to update it anyway)",
+                error=f"{DIRTY_SKIP_MARKER} (name the checkout as a root to update it anyway)",
             )
         ],
     )
@@ -162,7 +163,7 @@ def test_human_report_skip_no_aging_without_history(
 
     out = buf.getvalue()
     # Plain error, no aging annotation
-    assert "dirty git worktree" in out
+    assert DIRTY_SKIP_MARKER in out
     assert "dirty since" not in out
 
 
@@ -186,7 +187,7 @@ def test_json_payload_dirty_skip_fields(tmp_path: Path, monkeypatch: pytest.Monk
             WorkspaceResult(
                 workspace=ws,
                 status="skip",
-                error="dirty git worktree (name the checkout as a root to update it anyway)",
+                error=f"{DIRTY_SKIP_MARKER} (name the checkout as a root to update it anyway)",
             )
         ],
     )
@@ -237,7 +238,7 @@ def test_dirty_skip_records_in_cache(tmp_path: Path, monkeypatch: pytest.MonkeyP
         )
 
     assert out.status == "skip"
-    assert out.error is not None and "dirty git worktree" in out.error
+    assert out.error is not None and DIRTY_SKIP_MARKER in out.error
     entry = state_mod.cache_get_dirty_skip(tmp_path)
     assert entry is not None
     assert entry["runs"] == 1
@@ -269,7 +270,7 @@ def test_repo_started_dirty_override_skips_even_when_live_check_is_clean(
         )
 
     assert out.status == "skip"
-    assert out.error is not None and "dirty git worktree" in out.error
+    assert out.error is not None and DIRTY_SKIP_MARKER in out.error
 
 
 def test_repo_started_dirty_override_proceeds_even_when_live_check_is_dirty(

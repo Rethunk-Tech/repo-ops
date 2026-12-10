@@ -6,7 +6,14 @@ import io
 from pathlib import Path
 from unittest.mock import patch
 
-from repo_ops_models import ActionBump, Change, RepoBundle, Workspace, WorkspaceResult
+from repo_ops_models import (
+    DIRTY_SKIP_MARKER,
+    ActionBump,
+    Change,
+    RepoBundle,
+    Workspace,
+    WorkspaceResult,
+)
 from repo_ops_upgrade.discovery import DiscoveryDiagnostics
 from repo_ops_upgrade.report import (
     build_json_payload,
@@ -49,7 +56,7 @@ def test_build_run_summary_counts(tmp_path: Path) -> None:
                 WorkspaceResult(
                     workspace=ws,
                     status="skip",
-                    error="dirty git worktree (name the checkout as a root to update it anyway)",
+                    error=f"{DIRTY_SKIP_MARKER} (name the checkout as a root to update it anyway)",
                 ),
                 WorkspaceResult(
                     workspace=ws,

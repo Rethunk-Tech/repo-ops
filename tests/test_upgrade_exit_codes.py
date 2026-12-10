@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from repo_ops._register import register_all
-from repo_ops_models import WorkspaceResult
+from repo_ops_models import DIRTY_SKIP_MARKER, WorkspaceResult
 from repo_ops_upgrade.run import main_apply, main_plan
 
 
@@ -118,7 +118,7 @@ def test_plan_run_log_includes_footer(tmp_path: Path, capsys, init_git_repo, run
 
 def _dirty_skip(wr: WorkspaceResult, **_kwargs) -> WorkspaceResult:
     wr.status = "skip"
-    wr.error = "dirty git worktree (name the checkout as a root to update it anyway)"
+    wr.error = f"{DIRTY_SKIP_MARKER} (name the checkout as a root to update it anyway)"
     return wr
 
 

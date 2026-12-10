@@ -6,6 +6,7 @@ from pathlib import Path
 
 import repo_ops_models.models as models_mod
 from repo_ops_models import (
+    DIRTY_SKIP_MARKER,
     ActionBump,
     Change,
     RepoBundle,
@@ -45,7 +46,7 @@ def test_any_dirty_skip_uses_shared_constant_not_a_hardcoded_literal(
     wr = WorkspaceResult(
         workspace=make_workspace(tmp_path, ecosystem="py", manager="uv", label=""),
         status="skip",
-        error="dirty git worktree (name the checkout as a root to update it anyway)",
+        error=f"{DIRTY_SKIP_MARKER} (name the checkout as a root to update it anyway)",
     )
     bundle = RepoBundle(git_repo=Path("/tmp/repo"), label="", workspaces=[wr])
     # Monkeypatched constant; fixture uses a mismatched skip marker.

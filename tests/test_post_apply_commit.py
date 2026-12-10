@@ -9,7 +9,15 @@ from unittest.mock import patch
 
 import pytest
 
-from repo_ops_models import ActionBump, Change, OwnedEdit, RepoBundle, Workspace, WorkspaceResult
+from repo_ops_models import (
+    DIRTY_SKIP_MARKER,
+    ActionBump,
+    Change,
+    OwnedEdit,
+    RepoBundle,
+    Workspace,
+    WorkspaceResult,
+)
 from repo_ops_upgrade import post_apply_commit
 from repo_ops_upgrade.post_apply import collect_changes_after_apply
 
@@ -195,7 +203,7 @@ def test_skipped_dirty_sibling_workspace_does_not_block_commit(
         ),
         status="skip",
     )
-    sibling.error = "dirty git worktree (name the checkout as a root to update it anyway)"
+    sibling.error = f"{DIRTY_SKIP_MARKER} (name the checkout as a root to update it anyway)"
     sibling.started_dirty = True
     bundle.workspaces.append(sibling)
 
