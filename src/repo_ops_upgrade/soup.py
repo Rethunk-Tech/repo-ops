@@ -45,17 +45,6 @@ def _entries_to_versions(entries: set[str]) -> dict[str, set[str]]:
     return out
 
 
-def _highest(versions: set[str]) -> str:
-    best = ""
-    for ver in sorted(versions):
-        try:
-            if not best or semver_tuple(ver) > semver_tuple(best):
-                best = ver
-        except (TypeError, ValueError):
-            continue
-    return best
-
-
 def _lockfile_versions(directory: Path) -> dict[str, set[str]]:
     if not directory.is_dir():
         return {}
@@ -139,7 +128,9 @@ def sync_soup_versions(
     landed = {
         name: version
         for name, versions in resolved.items()
-        if _VERSION.match(_RANGE_PREFIX.sub("", version := _highest(versions)))
+        if _VERSION.match(
+            _RANGE_PREFIX.sub("", version := max(versions, key=semver_tuple, default=""))
+        )
     }
 
     def rewrite(line: str) -> str:
