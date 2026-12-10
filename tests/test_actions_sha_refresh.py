@@ -355,3 +355,24 @@ def test_refresh_never_repins_a_release_to_a_prerelease(tmp_path: Path) -> None:
     text = wf.read_text(encoding="utf-8")
     assert _OLD in text, bumps
     assert _NEW not in text and _V7 not in text
+
+
+def test_truncated_graphql_page_falls_back_to_rest_for_an_unlisted_sha(tmp_path: Path) -> None:
+    """A SHA pin with no # vN hint that is past the GraphQL page resolves over REST."""
+    from repo_ops_upgrade import actions as actions_mod
+
+    wf = _wf(tmp_path, f"jobs:\n  ci:\n    steps:\n      - uses: actions/checkout@{_OLD}\n")
+    page = actions_mod._tag_info_from_pairs([("v7.0.1", _V7)], truncated=True)
+    cache: dict = {"actions/checkout": page}
+    rest = _make_tags_proc(f"v7.0.1 {_V7}", f"v6.0.3 {_NEW}", f"v6.0.2 {_OLD}")
+
+    with (
+        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
+        patch("repo_ops_upgrade.actions.run", return_value=rest) as run,
+    ):
+        scan_actions(tmp_path, apply=False, tag_cache=cache)
+
+    assert run.called
+    assert cache["actions/checkout"]["truncated"] is False
+    assert _OLD in cache["actions/checkout"]["sha_to_tags"]
+    assert wf.read_text(encoding="utf-8").count(_OLD) == 1

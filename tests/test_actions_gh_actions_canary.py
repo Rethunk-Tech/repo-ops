@@ -11,7 +11,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from repo_ops_upgrade import actions as actions_mod
-from repo_ops_upgrade.actions import scan_actions
+from repo_ops_upgrade.actions import prefetch_tag_info, scan_actions
+
+# conftest stubs actions.prefetch_tag_info; this reference is the real one.
 
 _OLD = "de0fac2e4500dabe0009e67214ff5f5447ce83dd"
 _NEW = "11bd71901bbe5b1630ceea73d27597364c9af683"
@@ -344,3 +346,45 @@ def test_tag_nodes_to_info_peels_annotated_tags_and_flags_truncation() -> None:
     assert info["bare_majors"] == {2}
     assert info["max_major"] == 2
     assert info["truncated"] is True
+
+
+def test_ci_green_lists_a_run_page_past_a_push_burst(tmp_path: Path) -> None:
+    run = MagicMock(return_value=_gh_run_list([]))
+    with (
+        patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
+        patch("repo_ops_upgrade.actions.run", run),
+        patch("repo_ops_upgrade.actions._repo_slug", return_value="Rethunk-Tech/x"),
+        patch("repo_ops_upgrade.actions._default_branch", return_value="main"),
+    ):
+        actions_mod._ci_green_gh_actions_tags(tmp_path)
+    argv = run.call_args.args[0]
+    assert int(argv[argv.index("-L") + 1]) > 30
+
+
+def test_prefetch_tag_info_fills_store_from_batched_graphql(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def node(name: str, oid: str) -> dict:
+        return {"name": name, "target": {"oid": oid}}
+
+    payload = {
+        "data": {
+            "a0": {"refs": {"totalCount": 1, "nodes": [node("v4", "aaa")]}},
+            "a1": {"refs": {"totalCount": 500, "nodes": [node("v2.1.0", "bbb")]}},
+            "a2": None,
+        }
+    }
+    monkeypatch.setattr(actions_mod, "_GRAPHQL_BATCH", 3)
+    run = MagicMock(return_value=MagicMock(returncode=0, stdout=json.dumps(payload), stderr=""))
+    store: dict = {"seen/repo": None}
+    with (
+        patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
+        patch("repo_ops_upgrade.actions.run", run),
+    ):
+        prefetch_tag_info(["a/one", "b/two/sub", "c/gone", "seen/repo", "d/four"], store)
+    # Sorted, deduped to owner/repo, already-stored skipped: 4 repos in batches of 3.
+    assert run.call_count == 2
+    assert store["a/one"]["bare_majors"] == {4}
+    assert store["a/one"]["truncated"] is False
+    assert store["b/two"]["truncated"] is True
+    assert "c/gone" not in store

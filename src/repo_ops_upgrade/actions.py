@@ -239,6 +239,10 @@ def _commit_gh_actions_tags(repo: Path, sha: str) -> set[str]:
     return _gh_pinned_tags(proc.stdout.splitlines())
 
 
+# Default-branch runs listed to find a green commit; CodeQL and Scorecard runs
+# share the page, so it is sized well past a push burst.
+_CI_RUN_PAGE = "100"
+
 _SECURITY_WORKFLOWS = frozenset({"codeql", "scorecard", "scorecard supply-chain security"})
 
 
@@ -260,7 +264,7 @@ def _ci_green_gh_actions_tags(repo: Path) -> set[str]:
                 "-b",
                 _default_branch(repo),
                 "-L",
-                "30",
+                _CI_RUN_PAGE,
                 "--json",
                 "conclusion,headSha,workflowName",
             ],
@@ -617,9 +621,9 @@ def _filter_excluded(paths: list[Path], repo: Path, patterns: list[str] | None) 
 # safely anyway, so a page of recent tags is the whole job -- walking all 906
 # tags of an action to learn its latest major was the cost with nothing behind it.
 _GRAPHQL_TAG_PAGE = 100
-# Aliases per request. The whole fleet fits in one round trip at this size,
-# and a smaller batch only trades latency for more of them.
-_GRAPHQL_BATCH = 46
+# Aliases per request: above the 52 unique action repos measured across the
+# fleet, so the whole fleet fits in one round trip.
+_GRAPHQL_BATCH = 64
 
 
 def _tag_info_from_pairs(pairs: list[tuple[str, str]], *, truncated: bool = False) -> dict:
@@ -763,7 +767,7 @@ def action_tag_info(action: str, *, cache: dict[str, dict | None] | None = None)
                 r'.[] | "\(.name) \(.commit.sha)"',
             ],
             Path.cwd(),
-            timeout=30,
+            timeout=60,
         )
         if proc.returncode != 0 and "not found" not in proc.stderr.lower():
             _FAILED_LOOKUPS.add(repo)
@@ -1270,6 +1274,16 @@ def scan_actions(
                     if info is not None
                     else None
                 )
+                if major is None and info is not None and info.get("truncated"):
+                    # The SHA may sit past the GraphQL page: re-resolve over
+                    # full REST pagination (kept in the cache for later pins).
+                    _cache.pop("/".join(action.split("/")[:2]), None)
+                    info = action_tag_info(action, cache=_cache)
+                    major = (
+                        _resolve_sha_major(pin, comment_hint=uses.comment, info=info)
+                        if info is not None
+                        else None
+                    )
                 # Cross-major SHA refresh: advance to max_major if it has a
                 # real vN.M.P release.
                 # Falls back to the current major when the newest major has

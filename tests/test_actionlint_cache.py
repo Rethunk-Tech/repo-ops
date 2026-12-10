@@ -436,3 +436,25 @@ def test_actionlint_timeout_is_an_error_finding(tmp_path: Path) -> None:
         ),
     ):
         assert _run_actionlint(wf, tmp_path) == ("actionlint timed out", "error")
+
+
+def test_apply_scan_reports_actionlint_timeout_and_leaves_workflow_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    wf = _wf(tmp_path)
+    before = wf.read_bytes()
+    with (
+        patch("repo_ops_upgrade.actions.shutil.which", side_effect=lambda n: f"/usr/bin/{n}"),
+        patch(
+            "repo_ops_upgrade.actions.run",
+            side_effect=subprocess.TimeoutExpired("actionlint", 60),
+        ),
+        patch("repo_ops_upgrade.actions._get_actionlint_version", return_value="1.0"),
+        patch("repo_ops_upgrade.actions.action_tag_info", return_value=None),
+    ):
+        bumps, _ = scan_actions(tmp_path, apply=True)
+    assert [(b.action, b.status, b.detail) for b in bumps] == [
+        ("(actionlint)", "fail", "actionlint timed out")
+    ]
+    assert wf.read_bytes() == before
