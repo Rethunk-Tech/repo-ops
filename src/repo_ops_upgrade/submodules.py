@@ -12,6 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from repo_ops_core.constants import SKIP_DIRS
+from repo_ops_core.filesystem import norm_rel
 from repo_ops_core.git import git_repo_for, is_git_dirty, run_git
 from repo_ops_core.holds import HoldRule, resolve_package_hold, target_within_hold
 from repo_ops_core.version_utils import version_satisfies_ceiling
@@ -122,7 +123,7 @@ def discover_submodules_under_roots(roots: list[str]) -> list[SubmoduleLink]:
                 seen.add(key)
                 links.append(
                     SubmoduleLink(
-                        path=rel_path.replace("\\", "/"),
+                        path=norm_rel(rel_path),
                         git_repo=child_repo.resolve(),
                         parent=parent,
                         url=url,
@@ -196,7 +197,7 @@ def _dirty_submodule_paths(parent: Path, submodule_paths: list[str]) -> list[str
     if proc.returncode != 0:
         return []
     dirty: list[str] = []
-    path_set = {p.replace("\\", "/") for p in submodule_paths}
+    path_set = {norm_rel(p) for p in submodule_paths}
     for line in proc.stdout.splitlines():
         if len(line) < 4:
             continue
@@ -219,7 +220,7 @@ def _dirty_submodule_paths(parent: Path, submodule_paths: list[str]) -> list[str
             parts = rest.split()
             if len(parts) < 2:
                 continue
-            sub_path = parts[1].replace("\\", "/")
+            sub_path = norm_rel(parts[1])
             if sub_path in path_set and sub_path not in dirty:
                 dirty.append(sub_path)
     return sorted(set(dirty))

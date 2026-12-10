@@ -19,6 +19,7 @@ from repo_ops_core.filesystem import (
     begin_write_log,
     end_write_log,
     is_workspace_member,
+    norm_rel,
     should_exclude,
 )
 from repo_ops_core.git import head_detached, is_git_dirty, is_submodule_checkout, run_git
@@ -222,7 +223,7 @@ def _adopted_dirty_paths(ws: Workspace) -> dict[str, str] | None:
     )
     if proc.returncode != 0:
         return None
-    dirty = frozenset(p.replace("\\", "/") for p in _parse_porcelain(proc.stdout))
+    dirty = frozenset(norm_rel(p) for p in _parse_porcelain(proc.stdout))
     if not all(_is_managed_dirty_path(ws, repo, p) for p in dirty):
         return None
     recorded = inflight.load(repo)
@@ -250,7 +251,7 @@ def _foreign_dirty_paths(ws: Workspace, siblings: Sequence[Workspace] = ()) -> l
     )
     if proc.returncode != 0:
         return []
-    dirty = (p.replace("\\", "/") for p in _parse_porcelain(proc.stdout))
+    dirty = (norm_rel(p) for p in _parse_porcelain(proc.stdout))
     owners = [ws, *siblings]
     return sorted(
         p for p in dirty if not any(_is_managed_dirty_path(o, ws.git_repo, p) for o in owners)

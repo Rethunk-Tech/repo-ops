@@ -238,6 +238,16 @@ def state_dir() -> Path:
     return xdg_base("XDG_STATE_HOME", ".local/state") / "repo-ops"
 
 
+def runs_dir() -> Path:
+    """``$XDG_STATE_HOME/repo-ops/runs``: one directory per plan/apply run."""
+    return state_dir() / "runs"
+
+
+def norm_rel(path: str) -> str:
+    """Repo-relative path with forward slashes."""
+    return path.replace("\\", "/")
+
+
 def new_run_dir(command: str) -> Path:
     """Create ``$XDG_STATE_HOME/repo-ops/runs/<utc>-<command>/`` and prune old runs.
 
@@ -246,7 +256,7 @@ def new_run_dir(command: str) -> Path:
     and never a run younger than ``_RUNS_GRACE_S``: a concurrent run's report is
     still waiting to be read.
     """
-    runs = state_dir() / "runs"
+    runs = runs_dir()
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
     # pid: concurrent runs can share a microsecond stamp.
     run_dir = runs / f"{stamp}-{os.getpid()}-{command}"

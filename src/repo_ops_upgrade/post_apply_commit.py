@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Literal
 
 from repo_ops_core.config import load_repo_config
-from repo_ops_core.filesystem import is_workspace_member
+from repo_ops_core.filesystem import is_workspace_member, norm_rel
 from repo_ops_core.git import run_git
 from repo_ops_core.text import first_error_line
 from repo_ops_js.workspaces import yarn_workspace_members
@@ -89,7 +89,7 @@ class CommitOutcome:
 
 def is_forbidden_commit_path(path: str) -> bool:
     """True when path must never be staged for an automated deps commit."""
-    norm = path.replace("\\", "/").strip()
+    norm = norm_rel(path).strip()
     candidate = Path(norm)
     if not norm or candidate.is_absolute() or ".." in candidate.parts:
         return True
@@ -197,7 +197,7 @@ def upgrade_scoped_paths(
     adopted_paths = _bundle_adopted_paths(bundle)
 
     for wr in bundle.workspaces:
-        owned_paths.update(p.replace("\\", "/") for p in wr.owned_edits)
+        owned_paths.update(norm_rel(p) for p in wr.owned_edits)
         if not (wr.changes or wr.remediations or wr.owned_edits):
             continue
         if wr.verify_skipped and not wr.owned_edits:
@@ -237,7 +237,7 @@ def upgrade_scoped_paths(
                         cf_rel = candidate.relative_to(bundle.git_repo.resolve())
                     except ValueError:
                         continue
-                    container_paths.add(str(cf_rel).replace("\\", "/"))
+                    container_paths.add(norm_rel(str(cf_rel)))
         for entry in wr.remediations:
             if entry.get("status") != "applied":
                 continue
@@ -248,24 +248,24 @@ def upgrade_scoped_paths(
                     )
                 except ValueError:
                     continue
-                remediation_paths.add(str(rem_rel).replace("\\", "/"))
+                remediation_paths.add(norm_rel(str(rem_rel)))
 
     if any(wr.changes or wr.remediations for wr in bundle.workspaces):
         soup = load_repo_config(bundle.git_repo).get("soup")
         soup_rel = soup.get("path") if isinstance(soup, dict) else None
         if isinstance(soup_rel, str) and soup_rel.strip():
-            soup_paths.add(soup_rel.replace("\\", "/"))
+            soup_paths.add(norm_rel(soup_rel))
 
     for ab in bundle.actions:
         if ab.workflow and ab.status == "ok" and ab.pin != ab.latest:
             # Stage only workflow files whose pins were actually changed this run.
             # Report-only, policy-fail, or already-current bumps (pin == latest)
             # must not cause a pre-dirty workflow to be staged.
-            action_paths.add(ab.workflow.replace("\\", "/"))
+            action_paths.add(norm_rel(ab.workflow))
 
     scoped: list[str] = []
     for path in porcelain:
-        norm = path.replace("\\", "/")
+        norm = norm_rel(path)
         base = Path(norm).name
         if norm in owned_paths:
             scoped.append(path)
@@ -374,7 +374,7 @@ def _bundle_started_dirty(bundle: RepoBundle) -> bool:
 
 def _bundle_adopted_paths(bundle: RepoBundle) -> set[str]:
     """Dirty-at-run-start paths that are only this run's manifests/lockfiles."""
-    return {p.replace("\\", "/") for wr in bundle.workspaces for p in wr.adopted_dirty}
+    return {norm_rel(p) for wr in bundle.workspaces for p in wr.adopted_dirty}
 
 
 def _bundle_apply_ok(bundle: RepoBundle) -> tuple[bool, str | None]:
@@ -444,7 +444,7 @@ def classify_commit_subject(files: list[str]) -> str:
     """
     names = {Path(p).name.lower() for p in files}
     has_ci = any(n.endswith(".yml") or n.endswith(".yaml") for n in names) and any(
-        ".github" in p.replace("\\", "/") for p in files
+        ".github" in norm_rel(p) for p in files
     )
     has_go = any(n in ("go.mod", "go.sum") for n in names)
     has_rust = any(n == "cargo.lock" or (n.endswith(".toml") and "cargo" in n) for n in names)
@@ -604,13 +604,13 @@ def build_conventional_message(bundle: RepoBundle, files: list[str]) -> str:
 def _changed_since_apply(bundle: RepoBundle, scoped: list[str]) -> list[str]:
     """Scoped paths whose bytes are no longer what apply wrote (someone edited them since)."""
     applied = {
-        rel.replace("\\", "/"): edit.applied
+        norm_rel(rel): edit.applied
         for wr in bundle.workspaces
         for rel, edit in wr.owned_edits.items()
     }
     out: list[str] = []
     for path in scoped:
-        norm = path.replace("\\", "/")
+        norm = norm_rel(path)
         if norm not in applied:
             continue
         target = bundle.git_repo / norm
@@ -660,9 +660,7 @@ def plan_repo_commit(
         )
         return CommitPlan(repo, bundle.label, "", skipped_reason=skip_reason)
     yours = sorted(
-        p
-        for p in scoped
-        if p.replace("\\", "/") in bundle.pre_dirty - _bundle_adopted_paths(bundle)
+        p for p in scoped if norm_rel(p) in bundle.pre_dirty - _bundle_adopted_paths(bundle)
     )
     if yours:
         # Committing the rest would split a manifest from its lockfile, so the
@@ -864,7 +862,7 @@ def _dirty_gitlink_paths_for_children(
     path_to_child: dict[str, Path] = {}
     for link in submodule_links:
         if link.parent.resolve() == umbrella.resolve():
-            path_to_child[link.path.replace("\\", "/")] = link.git_repo.resolve()
+            path_to_child[norm_rel(link.path)] = link.git_repo.resolve()
 
     # Subset: only submodule paths whose children were committed this run.
     eligible: set[str] = {p for p, child in path_to_child.items() if child in committed_child_repos}
@@ -875,11 +873,7 @@ def _dirty_gitlink_paths_for_children(
     if proc.returncode != 0:
         return []
 
-    dirty = {
-        norm
-        for path in _parse_porcelain(proc.stdout)
-        if (norm := path.replace("\\", "/")) in eligible
-    }
+    dirty = {norm for path in _parse_porcelain(proc.stdout) if (norm := norm_rel(path)) in eligible}
     return sorted(dirty)
 
 
@@ -910,7 +904,7 @@ def commit_umbrella_submodule_pointers(
     umbrella_repos: dict[Path, list[str]] = {}
     for link in submodule_links:
         parent = link.parent.resolve()
-        umbrella_repos.setdefault(parent, []).append(link.path.replace("\\", "/"))
+        umbrella_repos.setdefault(parent, []).append(norm_rel(link.path))
 
     outcomes: list[CommitOutcome] = []
     exit_code = 0
