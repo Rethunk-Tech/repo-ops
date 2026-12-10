@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from _git import git
 
 from repo_ops._register import register_all
 from repo_ops_models import Change, OwnedEdit, RepoBundle, Workspace, WorkspaceResult
@@ -20,12 +21,6 @@ from repo_ops_upgrade.post_apply import FAILED_WITH_CHANGES
 from repo_ops_upgrade.verify import verify_node
 
 
-def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=repo, check=True, capture_output=True, text=True
-    ).stdout
-
-
 def _repo(tmp_path: Path, init_git_repo) -> Workspace:
     init_git_repo(tmp_path)
     for name, text in {
@@ -34,8 +29,8 @@ def _repo(tmp_path: Path, init_git_repo) -> Workspace:
         "README.md": "v1\n",
     }.items():
         (tmp_path / name).write_text(text)
-    _git(tmp_path, "add", ".")
-    _git(tmp_path, "commit", "-q", "-m", "init")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-q", "-m", "init")
     return Workspace(path=tmp_path, ecosystem="node", manager="npm", git_repo=tmp_path, label=".")
 
 
@@ -240,7 +235,7 @@ def test_named_checkout_never_commits_a_file_the_operator_had_edited(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, init_git_repo, upgrade_args, capsys
 ) -> None:
     ws = _repo(tmp_path, init_git_repo)
-    head = _git(tmp_path, "rev-parse", "HEAD")
+    head = git(tmp_path, "rev-parse", "HEAD")
     (tmp_path / "package.json").write_text('{"scripts":{"wip":"x"}}\n')
     bundles = {tmp_path: RepoBundle(git_repo=tmp_path, label=".", workspaces=[WorkspaceResult(ws)])}
     monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: [ws])
@@ -268,7 +263,7 @@ def test_named_checkout_never_commits_a_file_the_operator_had_edited(
         fleet=False,
     )
 
-    assert _git(tmp_path, "rev-parse", "HEAD") == head
+    assert git(tmp_path, "rev-parse", "HEAD") == head
     assert '"wip"' in (tmp_path / "package.json").read_text()
     assert '"a":"2"' in (tmp_path / "package.json").read_text()
     assert (tmp_path / "package-lock.json").read_text() == '{"a":"2"}\n'
@@ -286,7 +281,7 @@ def test_a_repo_another_apply_holds_is_left_to_it(
     monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
     processed: list[WorkspaceResult] = []
     monkeypatch.setattr(orch_mod, "process_workspace", lambda wr, **kw: processed.append(wr) or wr)
-    git_dir = Path(_git(tmp_path, "rev-parse", "--absolute-git-dir").strip())
+    git_dir = Path(git(tmp_path, "rev-parse", "--absolute-git-dir").strip())
 
     with (git_dir / "repo-ops.lock").open("a") as other_run:
         fcntl.flock(other_run, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -372,8 +367,8 @@ def test_a_manifest_written_by_the_package_manager_is_owned(
     init_git_repo(tmp_path)
     for name in (manifest, lockfile):
         (tmp_path / name).write_text("v1\n")
-    _git(tmp_path, "add", ".")
-    _git(tmp_path, "commit", "-q", "-m", "init")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-q", "-m", "init")
     ws = Workspace(
         path=tmp_path, ecosystem=ecosystem, manager=manager, git_repo=tmp_path, label="."
     )

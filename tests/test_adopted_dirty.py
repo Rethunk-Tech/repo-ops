@@ -3,21 +3,15 @@
 from __future__ import annotations
 
 import shutil
-import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from _git import git
 
 from repo_ops_models import DIRTY_SKIP_MARKER, RepoBundle, Workspace, WorkspaceResult
 from repo_ops_upgrade import inflight, orchestration
 from repo_ops_upgrade.post_apply_commit import plan_repo_commit
-
-
-def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=repo, check=True, capture_output=True, text=True
-    ).stdout
 
 
 @pytest.fixture
@@ -29,8 +23,8 @@ def repo(tmp_path: Path, init_git_repo, monkeypatch: pytest.MonkeyPatch) -> Path
     (work / "bun.lock").write_text("turbo 1.0.0\n")
     (work / "src").mkdir()
     (work / "src" / "index.js").write_text("export const x = 1;\n")
-    _git(work, "add", ".")
-    _git(work, "commit", "-q", "-m", "init")
+    git(work, "add", ".")
+    git(work, "commit", "-q", "-m", "init")
     return work
 
 
@@ -104,7 +98,7 @@ def test_verify_failure_on_adopted_repo_leaves_tree_at_head(repo: Path) -> None:
 
     assert out.status == "fail"
     assert out.error is not None and "reverted to HEAD" in out.error
-    assert _git(repo, "status", "--porcelain") == ""
+    assert git(repo, "status", "--porcelain") == ""
     assert (repo / "package.json").read_text() == '{"dependencies":{"turbo":"1.0.0"}}\n'
     assert (repo / "bun.lock").read_text() == "turbo 1.0.0\n"
 
@@ -191,7 +185,7 @@ def test_commit_is_refused_when_a_path_changed_after_apply(repo: Path) -> None:
 
 
 def _detach(repo: Path) -> None:
-    _git(repo, "checkout", "-q", "--detach")
+    git(repo, "checkout", "-q", "--detach")
 
 
 def test_detached_head_is_a_dirty_skip_in_a_sweep_and_a_refusal_when_named(repo: Path) -> None:
@@ -260,8 +254,8 @@ def test_go_work_rewritten_by_two_members_still_commits(
         (work / name).mkdir()
         (work / name / "go.mod").write_text(f"module example.com/{name}\n\ngo 1.23\n")
     (work / "go.work").write_text("go 1.22\n\nuse (\n\t./a\n\t./b\n)\n")
-    _git(work, "add", ".")
-    _git(work, "commit", "-q", "-m", "init")
+    git(work, "add", ".")
+    git(work, "commit", "-q", "-m", "init")
 
     from repo_ops_core.filesystem import guarded_write, note_write
 
@@ -337,8 +331,8 @@ def test_named_root_sibling_manifest_is_not_foreign_dirt(
         wss.append(
             Workspace(path=work / name, ecosystem="node", manager="npm", git_repo=work, label=name)
         )
-    _git(work, "add", ".")
-    _git(work, "commit", "-q", "-m", "init")
+    git(work, "add", ".")
+    git(work, "commit", "-q", "-m", "init")
     (work / "a" / "package.json").write_text('{"dependencies":{"turbo":"2.0.0"}}\n')
 
     with (

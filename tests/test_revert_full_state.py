@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from _git import git
 
 from repo_ops._register import register_all
 from repo_ops_core import process
@@ -22,20 +23,14 @@ from repo_ops_upgrade.post_apply import FAILED_CLEAN
 from repo_ops_upgrade.run import main_apply
 
 
-def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=repo, check=True, capture_output=True, text=True
-    ).stdout
-
-
 def _commit_tree(repo: Path, files: dict[str, str], init_git_repo) -> None:
     init_git_repo(repo)
     for rel, text in files.items():
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
         (repo / rel).write_text(text, encoding="utf-8")
     (repo / ".gitignore").write_text("node_modules/\n", encoding="utf-8")
-    _git(repo, "add", ".")
-    _git(repo, "commit", "-q", "-m", "init")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "init")
 
 
 def _process(ws: Workspace, *, allow_dirty: bool = False) -> WorkspaceResult:
@@ -99,7 +94,7 @@ def test_revert_restores_remediation_edits_and_reinstalls(tmp_path: Path, init_g
         out = _process(ws)
 
     assert out.status == "fail"
-    assert _git(tmp_path, "status", "--porcelain") == ""
+    assert git(tmp_path, "status", "--porcelain") == ""
     assert out.reverted_ok is True
     assert out.verify_fail_disposition == FAILED_CLEAN
     # The failed Biome bump is reverted, then retried held; that retry fails too.
@@ -128,7 +123,7 @@ def test_revert_runs_when_verify_raises(tmp_path: Path, init_git_repo) -> None:
 
     assert out.status == "fail"
     assert "timed out" in (out.verify_error or "")
-    assert _git(tmp_path, "status", "--porcelain") == ""
+    assert git(tmp_path, "status", "--porcelain") == ""
 
 
 def test_revert_keeps_preexisting_edit_to_a_file_apply_rewrote(
@@ -200,8 +195,8 @@ def test_vetoed_commit_rolls_back_passing_siblings(tmp_path: Path, init_git_repo
         rc = main_apply([])
 
     assert rc == 1
-    assert _git(repo, "status", "--porcelain") == ""
-    assert _git(repo, "rev-list", "--count", "HEAD").strip() == "1"
+    assert git(repo, "status", "--porcelain") == ""
+    assert git(repo, "rev-list", "--count", "HEAD").strip() == "1"
 
 
 @pytest.mark.parametrize(
