@@ -233,6 +233,8 @@ def _gh_list_dependabot_prs(
             "open",
             "--json",
             "number,title,headRefName,baseRefName",
+            "--limit",
+            "1000",
         ]
     )
     if proc is None:

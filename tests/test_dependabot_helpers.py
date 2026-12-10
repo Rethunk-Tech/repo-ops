@@ -249,3 +249,11 @@ def test_gh_helpers_report_failed_and_malformed_responses(
         assert dependabot._gh_list_dependabot_prs("o/r")[1].startswith(list_err)
         assert dependabot._gh_pr_body("o/r", 1)[1].startswith(body_err)
         assert dependabot._gh_close_pr("o/r", 1, "c").startswith(close_err)
+
+
+def test_gh_list_dependabot_prs_passes_explicit_limit() -> None:
+    proc = MagicMock(returncode=0, stdout="[]")
+    with patch.object(dependabot, "_gh", return_value=(proc, "")) as gh:
+        assert dependabot._gh_list_dependabot_prs("o/r") == ([], "")
+    args = gh.call_args.args[0]
+    assert args[args.index("--limit") + 1] == "1000"
