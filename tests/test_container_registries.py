@@ -30,6 +30,8 @@ from repo_ops_container.container import (
     _fetch_tags,
     _fetch_token_for_registry,
     _parse_www_authenticate,
+    _realm_host_trusted,
+    _resolve_manifest_digest,
     apply_container,
     check_container,
     find_container_files,
