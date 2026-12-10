@@ -234,7 +234,7 @@ def _gate_isolate_env() -> dict[str, str]:
     return fallback
 
 
-@functools.lru_cache(maxsize=32)
+@functools.cache
 def _pnpm_store(cwd: Path | None) -> Path | None:
     """The store `pnpm store path` names on the host for a pnpm repo at *cwd*, else None.
 
