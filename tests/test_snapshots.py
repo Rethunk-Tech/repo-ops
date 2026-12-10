@@ -232,3 +232,20 @@ def test_restore_deletes_a_lockfile_created_after_the_snapshot(tmp_path: Path) -
     restore_workspace_snapshot(tmp_path, before, "npm")
 
     assert not created.exists()
+
+
+def test_restore_skips_a_lockfile_replaced_by_a_link_leaving_the_repo(tmp_path: Path) -> None:
+    ws = tmp_path / "repo"
+    ws.mkdir()
+    (ws / ".git").mkdir()
+    lock = ws / "requirements.txt"
+    lock.write_text("foo==1.0\n", encoding="utf-8")
+    snap = snapshot_workspace_files(ws, "pip-tools")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("untouched\n", encoding="utf-8")
+    lock.unlink()
+    lock.symlink_to(outside)
+
+    restore_workspace_snapshot(ws, snap, "pip-tools")
+
+    assert outside.read_text(encoding="utf-8") == "untouched\n"
