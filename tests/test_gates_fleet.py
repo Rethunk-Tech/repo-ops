@@ -321,6 +321,8 @@ def test_an_unreadable_gate_record_is_stale(tmp_path: Path, monkeypatch, make_pr
 
     serve("not json")
     assert _matching_record(root) == (None, "stale")
+    serve("[]")
+    assert _matching_record(root) == (None, "stale")
     serve(json.dumps({"gates": [{"argv": ["record"]}]}))
     assert _matching_record(root) == (None, "stale")
     serve(json.dumps({"fresh": False, "reason": "bogus"}))

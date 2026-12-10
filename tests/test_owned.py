@@ -183,6 +183,21 @@ def test_owned_cli_json_reports_every_path(tmp_path: Path, monkeypatch, capsys) 
     }
 
 
+def test_owned_cli_prints_one_line_per_path(tmp_path: Path, monkeypatch, capsys) -> None:
+    (tmp_path / "repo-ops").mkdir()
+    (tmp_path / "repo-ops" / "config.toml").write_text('owned_orgs = ["Rethunk-Tech"]\n')
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    ours = _repo(tmp_path / "ours", "git@github.com:Rethunk-Tech/ours.git")
+    other = _repo(tmp_path / "other", "git@github.com:Other/o.git")
+
+    assert main_owned([str(ours), str(other)]) == 0
+
+    assert capsys.readouterr().out.splitlines() == [
+        f"owned\t{ours}",
+        f"skipped: not our org\t{other}",
+    ]
+
+
 def test_submodule_phase_skips_a_foreign_parent_before_any_git_call(tmp_path: Path) -> None:
     from unittest.mock import patch
 
