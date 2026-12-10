@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
-from repo_ops_core.filesystem import read_json_file, write_json_atomic
+from repo_ops_core.filesystem import guarded_write, read_json_file
 from repo_ops_core.version_utils import normalize_version
 from repo_ops_js.guards import _semver_lt_pre
 from repo_ops_lockfiles.snapshots import package_json_paths, resolved_version_from_node_modules
@@ -46,6 +47,19 @@ def _pins_from_package_json(pkg: dict[str, object], manager: str) -> dict[str, s
     return pins
 
 
+_INDENT_RE = re.compile(r'^([ \t]+)"', re.MULTILINE)
+
+
+def write_manifest_json(path: Path, data: dict[str, object], root: Path, appender: str) -> None:
+    """Rewrite a manifest in place, keeping its indent, final newline, non-ASCII and mode."""
+    original = path.read_text(encoding="utf-8")
+    m = _INDENT_RE.search(original)
+    text = json.dumps(data, indent=m.group(1) if m else 2, ensure_ascii=False)
+    if original.endswith("\n"):
+        text += "\n"
+    guarded_write(path, text.encode("utf-8"), root, appender=appender)
+
+
 def release_unheld_pin(mdir: Path, pkg_name: str) -> bool:
     """Delete a legacy ``resolutions``/``overrides``/``pnpm.overrides`` pin for
     ``pkg_name`` from every manifest under ``mdir``, so a targeted bump can
@@ -78,9 +92,18 @@ def release_unheld_pin(mdir: Path, pkg_name: str) -> bool:
             if not isinstance(block, dict):
                 continue
             for pin_key in list(block):
-                if _override_package_name(pin_key) == pkg_name:
-                    del block[pin_key]
-                    pkg_changed = True
+                if _override_package_name(pin_key) != pkg_name:
+                    continue
+                value = block[pin_key]
+                if isinstance(value, dict):
+                    # npm nested block: only its own "." pin is this package's.
+                    if "." in value:
+                        del value["."]
+                        pkg_changed = True
+                    if value:
+                        continue
+                del block[pin_key]
+                pkg_changed = True
             if not block:
                 del data[key]
         pnpm = data.get("pnpm")
@@ -93,7 +116,7 @@ def release_unheld_pin(mdir: Path, pkg_name: str) -> bool:
             if not po:
                 del pnpm["overrides"]
         if pkg_changed:
-            write_json_atomic(pkg_path, data)
+            write_manifest_json(pkg_path, data, mdir, "release-unheld-pin")
             changed = True
     return changed
 

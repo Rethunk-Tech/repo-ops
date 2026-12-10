@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 import subprocess
 import sys
@@ -11,12 +10,12 @@ from dataclasses import replace
 from pathlib import Path
 
 from repo_ops_core.constants import TIMEOUT_APPLY
-from repo_ops_core.filesystem import guard_tool_writes, guarded_write, read_json_file
+from repo_ops_core.filesystem import guard_tool_writes, read_json_file
 from repo_ops_core.holds import target_within_hold
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import semver_tuple
 from repo_ops_js.holds import resolve_package_hold
-from repo_ops_js.overrides import package_json_paths
+from repo_ops_js.overrides import package_json_paths, write_manifest_json
 from repo_ops_models import Change, Workspace
 
 KNOWN_PACKAGE_MANAGERS = frozenset({"npm", "pnpm", "yarn", "bun"})
@@ -281,12 +280,7 @@ def peer_lockstep(ws: Workspace, planned: list[Change], *, write: bool) -> list[
         if write and member_moved:
             for change in member_moved:
                 peers[change.name] = change.to
-            guarded_write(
-                pkg_path,
-                (json.dumps(pkg, indent=2, ensure_ascii=False) + "\n").encode("utf-8"),
-                ws.git_repo,
-                appender="peer-lockstep",
-            )
+            write_manifest_json(pkg_path, pkg, ws.git_repo, "peer-lockstep")
         moved.extend(member_moved)
     return moved
 

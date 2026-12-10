@@ -124,3 +124,19 @@ def test_release_unheld_pin_returns_false_when_absent(tmp_path: Path) -> None:
     assert release_unheld_pin(tmp_path, "left-pad") is False
 
     assert package_path.read_bytes() == before
+
+
+def test_release_unheld_pin_keeps_nested_block_siblings_and_manifest_format(
+    tmp_path: Path,
+) -> None:
+    package_path = tmp_path / "package.json"
+    data = {"overrides": {"foo": {".": "1.0.0", "bar": "2.3.4"}, "baz": "1.0.0"}, "n": "café"}
+    package_path.write_text(json.dumps(data, indent="\t", ensure_ascii=False) + "\n")
+    package_path.chmod(0o644)
+
+    assert release_unheld_pin(tmp_path, "foo") is True
+
+    assert _read_package(package_path)["overrides"] == {"foo": {"bar": "2.3.4"}, "baz": "1.0.0"}
+    text = package_path.read_text(encoding="utf-8")
+    assert '\n\t"n": "café"' in text and text.endswith("\n")
+    assert package_path.stat().st_mode & 0o777 == 0o644
