@@ -44,6 +44,8 @@ def test_yarn_up_cmd_latest_when_env_set(monkeypatch) -> None:
         (".yarnrc.yml", "nodeLinker: pnpm\n", False),
         # An inline YAML comment is not part of the value.
         (".yarnrc.yml", 'nodeLinker: "node-modules"  # keep\n', False),
+        # A commented-out nodeLinker is not a setting.
+        (".yarnrc.yml", "# nodeLinker: node-modules\n", True),
         # Yarn 4 default (no nodeLinker in .yarnrc.yml) is PnP — guard skipped.
         (".yarnrc.yml", "enableGlobalCache: true\n", True),
     ],
@@ -54,6 +56,7 @@ def test_yarn_up_cmd_latest_when_env_set(monkeypatch) -> None:
         "no-yarnrc",
         "pnpm-linker",
         "inline-comment",
+        "commented-linker",
         "missing-nodelinker-defaults-pnp",
     ],
 )

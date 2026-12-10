@@ -10,8 +10,11 @@ import subprocess
 import sys
 import tempfile
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
+
+from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 from repo_ops_core.constants import TIMEOUT_APPLY
 from repo_ops_core.filesystem import guard_tool_writes, read_json_file
@@ -162,13 +165,13 @@ def _is_pnp_workspace(ws_path: Path) -> bool:
             content = yarnrc.read_text(encoding="utf-8")
         except OSError:
             return True  # can't read config → assume PnP (safe skip)
-        for line in content.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("nodeLinker:"):
-                value = stripped[len("nodeLinker:") :].split(" #")[0].strip().strip('"').strip("'")
-                return value not in ("node-modules", "pnpm")
+        try:
+            data = YAML(typ="rt").load(content)
+        except YAMLError:
+            return True  # unparseable config → assume PnP (safe skip)
+        linker = data.get("nodeLinker") if isinstance(data, Mapping) else None
         # nodeLinker not set at all → Yarn 4 default is PnP
-        return True
+        return str(linker) not in ("node-modules", "pnpm")
     # No .yarnrc.yml — could be Yarn 1/Classic (always node-modules).
     # Guard is safe; don't skip.
     return False
