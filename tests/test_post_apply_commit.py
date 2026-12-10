@@ -1030,132 +1030,105 @@ def test_collect_changes_no_diff_reports_nothing(tmp_path: Path) -> None:
     assert changes == [], f"clean diff must yield no changes, got {changes}"
 
 
-def test_bun_root_lockb_only_in_commit_scope(tmp_path: Path, init_git_repo) -> None:
-    """A root Bun workspace with only bun.lockb dirty stages it as a Node lockfile."""
-    init_git_repo(tmp_path)
-    (tmp_path / "package.json").write_text('{"name":"demo"}\n', encoding="utf-8")
-    (tmp_path / "bun.lockb").write_bytes(b"lockb-v0")
-    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
-    subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True)
-    (tmp_path / "bun.lockb").write_bytes(b"lockb-v1")
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="node",
-        manager="bun",
-        git_repo=tmp_path,
-        label="demo",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("pkg", "1", "2")]
-    bundle = RepoBundle(git_repo=tmp_path, label="demo", workspaces=[wr])
-    plan = post_apply_commit.plan_repo_commit(bundle)
-    assert plan.skipped_reason is None
-    assert plan.files == ["bun.lockb"]
-    assert plan.message.startswith("chore(deps): update Node lockfiles and manifests")
-
-
-def test_pdm_root_lock_and_manifest_in_commit_scope(tmp_path: Path, init_git_repo) -> None:
-    """pdm.lock + pyproject.toml are staged for root pdm workspaces."""
-    init_git_repo(tmp_path)
-    (tmp_path / "pyproject.toml").write_text(
-        '[project]\nname = "demo"\nversion = "0.1.0"\n', encoding="utf-8"
-    )
-    (tmp_path / "pdm.lock").write_text("[[package]]\n", encoding="utf-8")
-    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
-    subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True)
-    (tmp_path / "pdm.lock").write_text("[[package]]\nname = 'x'\n", encoding="utf-8")
-    (tmp_path / "pyproject.toml").write_text(
-        '[project]\nname = "demo"\nversion = "0.1.1"\n', encoding="utf-8"
-    )
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="py",
-        manager="pdm",
-        git_repo=tmp_path,
-        label="demo",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("requests", "2.0", "2.1")]
-    bundle = RepoBundle(git_repo=tmp_path, label="demo", workspaces=[wr])
-    plan = post_apply_commit.plan_repo_commit(bundle)
-    assert plan.skipped_reason is None
-    assert set(plan.files) == {"pdm.lock", "pyproject.toml"}
-
-
-def test_pip_tools_root_lock_and_requirements_in_in_commit_scope(
-    tmp_path: Path, init_git_repo
+@pytest.mark.parametrize(
+    ("ecosystem", "manager", "before", "after", "change", "expected", "prefix"),
+    [
+        pytest.param(
+            "node",
+            "bun",
+            {"package.json": '{"name":"demo"}\n', "bun.lockb": b"lockb-v0"},
+            {"bun.lockb": b"lockb-v1"},
+            Change("pkg", "1", "2"),
+            {"bun.lockb"},
+            "chore(deps): update Node lockfiles and manifests",
+            id="bun-lockb-only",
+        ),
+        pytest.param(
+            "py",
+            "pdm",
+            {
+                "pyproject.toml": '[project]\nname = "demo"\nversion = "0.1.0"\n',
+                "pdm.lock": "[[package]]\n",
+            },
+            {
+                "pdm.lock": "[[package]]\nname = 'x'\n",
+                "pyproject.toml": '[project]\nname = "demo"\nversion = "0.1.1"\n',
+            },
+            Change("requests", "2.0", "2.1"),
+            {"pdm.lock", "pyproject.toml"},
+            "",
+            id="pdm",
+        ),
+        pytest.param(
+            "py",
+            "pip-tools",
+            {"requirements.in": "requests\n", "requirements.txt": "requests==2.0.0\n"},
+            {"requirements.in": "requests==2.1.0\n", "requirements.txt": "requests==2.1.0\n"},
+            Change("requests", "2.0.0", "2.1.0"),
+            {"requirements.in", "requirements.txt"},
+            "",
+            id="pip-tools",
+        ),
+        pytest.param(
+            "deno",
+            "deno",
+            {"deno.json": '{"imports":{"std/":"https://x/"}}\n', "deno.lock": "{}\n"},
+            {
+                "deno.lock": '{"version":"4"}\n',
+                "deno.json": '{"imports":{"std/":"https://x/","oak":"jsr:@oak/oak"}}\n',
+            },
+            Change("jsr:@oak/oak", "?", "1.0.0"),
+            {"deno.lock", "deno.json"},
+            "",
+            id="deno",
+        ),
+        pytest.param(
+            "py",
+            "pipenv",
+            {"Pipfile": '[packages]\nrequests = "*"\n', "Pipfile.lock": '{"default":{}}'},
+            {
+                "Pipfile.lock": '{"default":{"requests":{}}}',
+                "Pipfile": '[packages]\nrequests = "==2.1"\n',
+            },
+            Change("requests", "2.0", "2.1"),
+            {"Pipfile.lock", "Pipfile"},
+            "",
+            id="pipenv",
+        ),
+    ],
+)
+def test_root_lockfiles_and_manifests_in_commit_scope(
+    tmp_path: Path,
+    init_git_repo,
+    make_workspace,
+    ecosystem: str,
+    manager: str,
+    before: dict[str, str | bytes],
+    after: dict[str, str | bytes],
+    change: Change,
+    expected: set[str],
+    prefix: str,
 ) -> None:
-    """requirements.txt + requirements.in are staged for root pip-tools workspaces."""
+    """A root workspace's dirty lockfile and manifest files are staged in its commit."""
+
+    def _write(files: dict[str, str | bytes]) -> None:
+        for name, content in files.items():
+            data = content if isinstance(content, bytes) else content.encode()
+            (tmp_path / name).write_bytes(data)
+
     init_git_repo(tmp_path)
-    (tmp_path / "requirements.in").write_text("requests\n", encoding="utf-8")
-    (tmp_path / "requirements.txt").write_text("requests==2.0.0\n", encoding="utf-8")
+    _write(before)
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
     subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True)
-    (tmp_path / "requirements.in").write_text("requests==2.1.0\n", encoding="utf-8")
-    (tmp_path / "requirements.txt").write_text("requests==2.1.0\n", encoding="utf-8")
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="py",
-        manager="pip-tools",
-        git_repo=tmp_path,
-        label="demo",
-    )
+    _write(after)
+    ws = make_workspace(tmp_path, ecosystem=ecosystem, manager=manager, label="demo")
     wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("requests", "2.0.0", "2.1.0")]
+    wr.changes = [change]
     bundle = RepoBundle(git_repo=tmp_path, label="demo", workspaces=[wr])
     plan = post_apply_commit.plan_repo_commit(bundle)
     assert plan.skipped_reason is None
-    assert set(plan.files) == {"requirements.in", "requirements.txt"}
-
-
-def test_deno_root_lock_and_manifest_in_commit_scope(tmp_path: Path, init_git_repo) -> None:
-    """deno.lock + deno.json are staged for root Deno workspaces."""
-    init_git_repo(tmp_path)
-    (tmp_path / "deno.json").write_text('{"imports":{"std/":"https://x/"}}\n', encoding="utf-8")
-    (tmp_path / "deno.lock").write_text("{}\n", encoding="utf-8")
-    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
-    subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True)
-    (tmp_path / "deno.lock").write_text('{"version":"4"}\n', encoding="utf-8")
-    (tmp_path / "deno.json").write_text(
-        '{"imports":{"std/":"https://x/","oak":"jsr:@oak/oak"}}\n', encoding="utf-8"
-    )
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="deno",
-        manager="deno",
-        git_repo=tmp_path,
-        label="demo",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("jsr:@oak/oak", "?", "1.0.0")]
-    bundle = RepoBundle(git_repo=tmp_path, label="demo", workspaces=[wr])
-    plan = post_apply_commit.plan_repo_commit(bundle)
-    assert plan.skipped_reason is None
-    assert set(plan.files) == {"deno.lock", "deno.json"}
-
-
-def test_pipenv_root_lock_and_manifest_in_commit_scope(tmp_path: Path, init_git_repo) -> None:
-    """Pipfile.lock + Pipfile are staged for root pipenv workspaces."""
-    init_git_repo(tmp_path)
-    (tmp_path / "Pipfile").write_text('[packages]\nrequests = "*"\n', encoding="utf-8")
-    (tmp_path / "Pipfile.lock").write_text('{"default":{}}', encoding="utf-8")
-    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
-    subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True)
-    (tmp_path / "Pipfile.lock").write_text('{"default":{"requests":{}}}', encoding="utf-8")
-    (tmp_path / "Pipfile").write_text('[packages]\nrequests = "==2.1"\n', encoding="utf-8")
-    ws = Workspace(
-        path=tmp_path,
-        ecosystem="py",
-        manager="pipenv",
-        git_repo=tmp_path,
-        label="demo",
-    )
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    wr.changes = [Change("requests", "2.0", "2.1")]
-    bundle = RepoBundle(git_repo=tmp_path, label="demo", workspaces=[wr])
-    plan = post_apply_commit.plan_repo_commit(bundle)
-    assert plan.skipped_reason is None
-    assert set(plan.files) == {"Pipfile.lock", "Pipfile"}
+    assert set(plan.files) == expected
+    assert plan.message.startswith(prefix)
 
 
 # ---------------------------------------------------------------------------
