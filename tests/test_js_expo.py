@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
+from repo_ops_js.expo import _excluded
 from repo_ops_js_bun.bun import apply_bun, check_bun
 from repo_ops_models import RepoBundle, WorkspaceResult
 from repo_ops_upgrade.report import build_json_payload, print_human_report
@@ -152,6 +153,25 @@ def test_apply_writes_bundled_spec_and_never_installs_past_it(
     for past in ("react-native@0.87.0", "gesture-handler@3.3.0", "expo@58", "expo@<="):
         assert past not in joined
     assert any(cmd.startswith("bun add expo@~57.0.22") for cmd in mobile_cmds)
+
+
+@pytest.mark.parametrize(
+    "entry,excluded",
+    [
+        ("react-native-svg", True),
+        ("react-native-svg@15.15.4", True),
+        ("react-native-svg@^15.0.0", True),
+        ("react-native-svg@~15.15.0", True),
+        ("react-native-svg@~15.0.0", False),
+        ("react-native-svg@^16.0.0", False),
+        ("react-native-svg@>=15", False),
+    ],
+)
+def test_versioned_exclude_matches_when_bundled_spec_is_within_range(
+    entry: str, excluded: bool
+) -> None:
+    pkg = {"expo": {"install": {"exclude": [entry]}}}
+    assert _excluded(pkg, "react-native-svg", "15.15.4") is excluded
 
 
 def test_sdk_versioned_tooling_is_held_at_the_sdk_major(

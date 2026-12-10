@@ -52,11 +52,22 @@ def _excluded(pkg: dict[str, object], name: str, spec: str) -> bool:
     for entry in map(str, entries):
         at = entry.rfind("@")
         entry_name, entry_spec = (entry[:at], entry[at + 1 :]) if at > 0 else (entry, "")
-        # ponytail: a versioned entry counts only when it names the bundled spec verbatim;
-        # Expo also honours a range the bundled spec is a subset of. Add semver subset if one appears.
-        if entry_name == name and entry_spec in ("", spec):
+        if entry_name == name and (entry_spec in ("", spec) or _spec_within(spec, entry_spec)):
             return True
     return False
+
+
+def _spec_within(spec: str, entry_spec: str) -> bool:
+    """Whether every version the bundled *spec* allows also satisfies the exclude range.
+
+    Covers the ``~``/``^``/exact shapes :func:`_bounds` reads; any other range is not a match.
+    """
+    inner, outer = _bounds(spec), _bounds(entry_spec)
+    if inner is None or outer is None:
+        return False
+    if semver_tuple(outer[0]) > semver_tuple(inner[0]):
+        return False
+    return inner[1].split(".")[: len(outer[1].split("."))] == outer[1].split(".")
 
 
 def _expo_app(
