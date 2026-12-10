@@ -8,7 +8,6 @@ from repo_ops_lockfiles.constants import (
     RUST_LOCKFILES,
 )
 from repo_ops_lockfiles.parsers import (
-    parse_package_json_direct,
     versions_bun_lock,
     versions_deno_lock,
     versions_npm_lock,
@@ -32,7 +31,6 @@ __all__ = [
     "PY_LOCKFILES",
     "RUST_LOCKFILES",
     "diff_workspace_snapshots",
-    "parse_package_json_direct",
     "resolved_version_from_node_modules",
     "restore_workspace_snapshot",
     "snapshot_workspace_files",

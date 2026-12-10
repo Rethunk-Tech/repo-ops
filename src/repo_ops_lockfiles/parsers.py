@@ -28,21 +28,6 @@ def split_name_version(entry: str) -> tuple[str, str]:
     return entry[:at], entry[at + 1 :]
 
 
-def parse_package_json_direct(p: Path) -> int:
-    d = read_json_file(p)
-    if not d:
-        return 0
-    return sum(
-        len(d.get(k) or {})
-        for k in (
-            "dependencies",
-            "devDependencies",
-            "peerDependencies",
-            "optionalDependencies",
-        )
-    )
-
-
 def versions_npm_lock(p: Path) -> set[str]:
     """package-lock.json packages map → set of name@version (deduped)."""
     d = read_json_file(p)

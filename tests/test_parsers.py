@@ -6,7 +6,6 @@ from pathlib import Path
 
 from repo_ops_lockfiles.parsers import (
     bun_lock_missing_optionals,
-    parse_package_json_direct,
     versions_bun_lock,
     versions_deno_lock,
     versions_npm_lock,
@@ -14,25 +13,6 @@ from repo_ops_lockfiles.parsers import (
     versions_yarn_lock,
     yarn_lock_descriptor_versions,
 )
-
-
-def test_parse_package_json_direct_counts_all_sections():
-    with tempfile.TemporaryDirectory() as tmp:
-        p = Path(tmp) / "package.json"
-        p.write_text(
-            '{"dependencies":{"a":"1"},"devDependencies":{"b":"2"},'
-            '"peerDependencies":{"c":"3"},"optionalDependencies":{"d":"4"}}'
-        )
-        assert parse_package_json_direct(p) == 4
-
-
-def test_parse_package_json_direct_handles_missing_or_invalid():
-    with tempfile.TemporaryDirectory() as tmp:
-        p = Path(tmp) / "package.json"
-        p.write_text("not json")
-        assert parse_package_json_direct(p) == 0
-        (p.parent / "empty.json").write_text("{}")
-        assert parse_package_json_direct(p.parent / "empty.json") == 0
 
 
 def test_versions_npm_lock_v2_and_v1_fallback():
