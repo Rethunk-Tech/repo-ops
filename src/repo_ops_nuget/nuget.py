@@ -32,6 +32,7 @@ from repo_ops_core.filesystem import (
 from repo_ops_core.holds import HoldRule, resolve_package_hold, target_within_hold, workspace_rel
 from repo_ops_core.http import open_url
 from repo_ops_core.process import run
+from repo_ops_core.version_utils import semver_precedence
 from repo_ops_models import Change, Workspace
 
 NUGET_ORG = "https://api.nuget.org/v3/index.json"
@@ -434,13 +435,8 @@ def _feed_versions(feed: str, package: str) -> tuple[str, ...]:
 def nuget_version_key(
     version: str,
 ) -> tuple[tuple[int, ...], bool, tuple[tuple[int, int, str], ...]]:
-    """NuGet precedence: up to four numeric parts, then a release above its prereleases."""
-    core, _, pre = version.strip().split("+")[0].partition("-")
-    nums = tuple(int(p) for p in core.split(".") if p.isdigit())
-    ids = tuple(
-        (0, int(p), "") if p.isdigit() else (1, 0, p.lower()) for p in pre.split(".") if pre
-    )
-    return (*nums, 0, 0, 0, 0)[:4], not pre, ids
+    """NuGet precedence: SemVer order with case-insensitive prerelease identifiers."""
+    return semver_precedence(version, casefold_prerelease=True)
 
 
 def _latest(ws: Workspace, package: str, current: str) -> str | None:

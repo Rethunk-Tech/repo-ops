@@ -53,18 +53,21 @@ def is_go_pseudo_version(version: str) -> bool:
 
 
 def semver_precedence(
-    version: str,
+    version: str, *, casefold_prerelease: bool = False
 ) -> tuple[tuple[int, ...], bool, tuple[tuple[int, int, str], ...]]:
     """Sort key following SemVer 2.0 precedence, prerelease identifiers included.
 
     A Go pseudo-version is a prerelease whose identifiers end in a fixed-width
     timestamp, so SemVer precedence alone orders it by base version, then time.
+    *casefold_prerelease* compares prerelease identifiers case-insensitively (NuGet).
     """
     core, _, pre = version.strip().lstrip("vV").split("+")[0].partition("-")
     nums = list(semver_tuple(core))
     nums += [0] * (3 - len(nums))
     while len(nums) > 3 and nums[-1] == 0:
         nums.pop()
+    if casefold_prerelease:
+        pre = pre.lower()
     ids = tuple(
         (0, int(part), "") if part.isdigit() else (1, 0, part) for part in pre.split(".") if pre
     )
