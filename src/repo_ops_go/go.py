@@ -22,6 +22,7 @@ from repo_ops_core.version_utils import (
     hold_ceiling_spec,
     is_go_pseudo_version,
     semver_precedence,
+    semver_tuple,
     version_satisfies_ceiling,
 )
 from repo_ops_go.vulndb import safe_go_target
@@ -335,14 +336,6 @@ def _parse_go_directive(text: str) -> str | None:
     return m.group(1) if m else None
 
 
-def _go_directive_version_tuple(ver: str) -> tuple[int, ...]:
-    """Parse a dotted version string into an integer tuple for comparison."""
-    try:
-        return tuple(int(p) for p in ver.split("."))
-    except ValueError:
-        return (0,)
-
-
 def _go_work_use_members(go_work_dir: Path) -> list[Path]:
     """Return module directories listed in the ``use (...)`` block of go.work.
 
@@ -390,7 +383,7 @@ def _plan_go_work_directive_changes(go_work_dir: Path) -> list[Change]:
     work_ver = _parse_go_directive(work_text)
     if work_ver is None:
         return []
-    work_tuple = _go_directive_version_tuple(work_ver)
+    work_tuple = semver_tuple(work_ver)
 
     members = _go_work_use_members(go_work_dir)
     required_tuple = work_tuple
@@ -404,7 +397,7 @@ def _plan_go_work_directive_changes(go_work_dir: Path) -> list[Change]:
         member_ver = _parse_go_directive(mod_text)
         if member_ver is None:
             continue
-        member_tuple = _go_directive_version_tuple(member_ver)
+        member_tuple = semver_tuple(member_ver)
         if member_tuple > required_tuple:
             required_tuple = member_tuple
             required_ver = member_ver
