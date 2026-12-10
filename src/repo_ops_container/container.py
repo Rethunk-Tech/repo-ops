@@ -698,7 +698,7 @@ def _realm_host_trusted(realm_host: str, registry_host: str) -> bool:
     Same-host realms are accepted. Docker Hub's token service is the one
     hardcoded third-party host (not taken from a challenge).
     """
-    if realm_host.lower() == registry_host.lower():
+    if realm_host.lower() == registry_host.split(":")[0].lower():
         return True
     return registry_host == _DOCKER_REGISTRY_HOST and realm_host.lower() == "auth.docker.io"
 

@@ -950,3 +950,8 @@ def test_compose_build_and_image_no_double_check(tmp_path: Path) -> None:
     # Should deduplicate: nginx:1.25 from compose image: and from Dockerfile
     nginx_changes = [c for c in changes if "nginx" in c.name]
     assert len(nginx_changes) == 1
+
+
+def test_realm_host_trusted_ignores_registry_port() -> None:
+    assert _realm_host_trusted("reg.example.com", "reg.example.com:5000")
+    assert not _realm_host_trusted("evil.example", "reg.example.com:5000")
