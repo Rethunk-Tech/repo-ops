@@ -154,10 +154,21 @@ def test_feeds_read_nuget_config_up_the_repo_root(tmp_path: Path) -> None:
     proj.mkdir(parents=True)
     (proj / "App.csproj").write_text("<Project />")
     (tmp_path / "NuGet.Config").write_text(
-        '<add key="priv" value="https://priv.example/v3/index.json" />\n'
+        "<configuration><packageSources>"
+        '<add key="priv" value="https://priv.example/v3/index.json" />'
+        '<add key="off" value="https://off.example/v3/index.json" />'
+        "</packageSources><disabledPackageSources>"
+        '<add key="off" value="true" /></disabledPackageSources></configuration>'
     )
     ws = Workspace(path=proj, ecosystem="dotnet", manager="nuget", git_repo=tmp_path, label="")
     assert nuget._feeds(ws) == (nuget.NUGET_ORG, "https://priv.example/v3/index.json")
+
+    # A nearer <clear /> drops nuget.org and the feeds inherited from further up.
+    (proj / "nuget.config").write_text(
+        '<configuration><packageSources><clear /><add key="corp" value="https://corp.example/v3" />'
+        "</packageSources></configuration>"
+    )
+    assert nuget._feeds(ws) == ("https://corp.example/v3",)
 
 
 class _Resp:

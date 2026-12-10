@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import urllib.error
+import xml.etree.ElementTree as ET
 from functools import cache
 from pathlib import Path
 
@@ -45,7 +46,6 @@ _ATTR_RE = r"""\b{name}\s*=\s*(["'])(.*?)\1"""
 _SOURCES_RE = re.compile(
     r"<(RestoreAdditionalProjectSources|RestoreSources)\b[^>]*>(.*?)</\1>", re.S
 )
-_CONFIG_SOURCE_RE = re.compile(r"""<add\b[^>]*\bvalue\s*=\s*["'](https?://[^"']+)["']""", re.I)
 # A literal NuGet version; ranges, wildcards and $(Property) references are left to their owner.
 _LITERAL_VERSION_RE = re.compile(r"^\d+(?:\.\d+){1,3}(?:-[0-9A-Za-z.-]+)?$")
 
@@ -295,21 +295,57 @@ def _pins(mdir: Path) -> list[tuple[str, str]]:
     return sorted(pins, key=lambda p: (p[0].lower(), p[1]))
 
 
+def _config_sources(paths: list[Path]) -> dict[str, str]:
+    """Feeds the NuGet.config files (farthest first) leave enabled, keyed by source name.
+
+    ``<clear />`` drops everything inherited, nuget.org's default included, and
+    ``disabledPackageSources`` entries with value ``true`` are skipped.
+    """
+    sources = {"nuget.org": NUGET_ORG}
+    disabled: set[str] = set()
+    for path in paths:
+        try:
+            root = ET.fromstring(path.read_text(encoding="utf-8-sig", errors="replace"))  # noqa: S314 - stdlib expat expands no external entities
+        except ET.ParseError:
+            continue
+        for section in root:
+            if section.tag == "packageSources":
+                for node in section:
+                    if node.tag == "clear":
+                        sources.clear()
+                    elif node.tag == "add":
+                        sources[node.get("key", "")] = node.get("value", "")
+            elif section.tag == "disabledPackageSources":
+                for node in section:
+                    if node.tag == "clear":
+                        disabled.clear()
+                    elif node.tag == "add":
+                        key = node.get("key", "")
+                        if node.get("value", "").lower() == "true":
+                            disabled.add(key)
+                        else:
+                            disabled.discard(key)
+    return {k: v for k, v in sources.items() if k not in disabled and v.startswith("http")}
+
+
 def _feeds(ws: Workspace) -> tuple[str, ...]:
-    """nuget.org plus every http(s) feed the projects or a NuGet.config up to the repo root add."""
-    feeds = [NUGET_ORG]
-    for path in _project_files(ws.path):
-        for _, body in _SOURCES_RE.findall(path.read_text(encoding="utf-8", errors="replace")):
-            feeds.extend(s.strip() for s in body.split(";") if s.strip().startswith("http"))
+    """The enabled NuGet.config feeds up to the repo root, plus http(s) feeds the projects add."""
+    configs: list[Path] = []
     current = ws.path.resolve()
     ceiling = ws.git_repo.resolve()
     while True:
-        for entry in current.iterdir():
-            if entry.is_file() and entry.name.lower() == "nuget.config":
-                feeds.extend(_CONFIG_SOURCE_RE.findall(entry.read_text(errors="replace")))
+        configs.extend(
+            entry
+            for entry in current.iterdir()
+            if entry.is_file() and entry.name.lower() == "nuget.config"
+        )
         if current in (ceiling, current.parent):
             break
         current = current.parent
+    feeds = list(_config_sources(configs[::-1]).values())
+    for path in _project_files(ws.path):
+        for _, body in _SOURCES_RE.findall(path.read_text(encoding="utf-8", errors="replace")):
+            feeds.extend(s.strip() for s in body.split(";") if s.strip().startswith("http"))
     return tuple(dict.fromkeys(feeds))
 
 
