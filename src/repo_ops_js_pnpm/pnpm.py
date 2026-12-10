@@ -245,8 +245,6 @@ def _bucket_pnpm_pkg(
         return
     if cur != wanted and wanted not in ("?", ""):
         changes.append(Change(name, cur, wanted))
-    elif latest not in ("?", "") and cur != latest:
-        behind_latest.append(Change(name, cur, latest))
 
 
 def _pnpm_outdated(ws: Workspace) -> tuple[list[Change], list[Change]]:
