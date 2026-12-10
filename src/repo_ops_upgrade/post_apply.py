@@ -40,12 +40,8 @@ _REINSTALL: dict[str, tuple[list[str], str]] = {
     "npm": (["npm", "ci", "--ignore-scripts"], "node_modules"),
     "yarn": (["yarn", "install", "--immutable", "--mode", "skip-build"], "node_modules"),
     "uv": (["uv", "sync", "--locked"], ".venv"),
-    "pdm": (["pdm", "sync", "--clean"], ".venv"),
-    "poetry": (["poetry", "install", "--sync"], ".venv"),
-    "pipenv": (["pipenv", "sync"], ".venv"),
     "rust": (["cargo", "fetch", "--locked"], "target"),
     "go": (["go", "mod", "vendor"], "vendor"),
-    "deno": (["deno", "install", "--frozen"], "node_modules"),
 }
 
 

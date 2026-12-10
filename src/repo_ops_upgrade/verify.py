@@ -466,18 +466,10 @@ def verify_node(ws: Workspace) -> str | None:
 
 _PRECHECKS = {
     "uv": ["uv", "sync", "--locked"],
-    "poetry": ["poetry", "check"],
-    "pdm": ["pdm", "sync", "--clean"],
-    "pipenv": ["pipenv", "verify"],
 }
 
 
 def _precheck_argv(ws: Workspace) -> list[str] | None:
-    if ws.manager == "deno":
-        # Frozen install from deno.lock when present; otherwise type-check.
-        if (ws.path / "deno.lock").is_file():
-            return ["deno", "install", "--frozen"]
-        return ["deno", "check", "."]
     return _PRECHECKS.get(ws.manager)
 
 

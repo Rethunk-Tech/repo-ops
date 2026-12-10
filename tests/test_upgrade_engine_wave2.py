@@ -27,66 +27,19 @@ from repo_ops_upgrade.verify import verify_workspace
 
 
 class TestVerifyExtraManagers:
-    def test_pdm_runs_sync_clean(self, tmp_path: Path, make_workspace, fake_run: Any) -> None:
-
-        ws = make_workspace(tmp_path, manager="pdm", ecosystem=None, label="demo")
-        with (
-            patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/pdm"),
-            patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
-        ):
-            assert verify_workspace(ws) is None
-        assert fake_run.calls == [
-            ["pdm", "sync", "--clean"],
-            ["gate", "--json"],
-            ["gate", "--timeout", "0", "--force"],
-            ["gate", "--json", "record"],
-        ]
-
-    def test_pipenv_runs_verify(self, tmp_path: Path, make_workspace, fake_run: Any) -> None:
-
-        ws = make_workspace(tmp_path, manager="pipenv", ecosystem=None, label="demo")
-        with (
-            patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/pipenv"),
-            patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
-        ):
-            assert verify_workspace(ws) is None
-        assert fake_run.calls == [
-            ["pipenv", "verify"],
-            ["gate", "--json"],
-            ["gate", "--timeout", "0", "--force"],
-            ["gate", "--json", "record"],
-        ]
-
-    def test_deno_with_lock_runs_install_frozen(
-        self, tmp_path: Path, make_workspace, fake_run: Any
-    ) -> None:
-        (tmp_path / "deno.lock").write_text("{}", encoding="utf-8")
-
-        ws = make_workspace(tmp_path, manager="deno", ecosystem="deno", label="demo")
-        with (
-            patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/deno"),
-            patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
-        ):
-            assert verify_workspace(ws) is None
-        assert fake_run.calls[0] == ["deno", "install", "--frozen"]
-        assert fake_run.calls[-2] == ["gate", "--timeout", "0", "--force"]
-
-    @pytest.mark.parametrize("manager", ["uv", "poetry", "pdm", "pipenv", "deno"])
+    @pytest.mark.parametrize("manager", ["uv"])
     def test_missing_binary_fails(self, tmp_path: Path, make_workspace, manager: str) -> None:
         ws = make_workspace(tmp_path, manager=manager, ecosystem=None, label="demo")
         with patch("repo_ops_upgrade.verify.shutil.which", return_value=None):
             err = verify_workspace(ws)
         assert err == f"{manager} not on PATH"
 
-    @pytest.mark.parametrize("lock", [True, False])
     def test_failed_precheck_reports_stdout_when_stderr_is_empty(
-        self, tmp_path: Path, make_workspace, make_proc, lock: bool
+        self, tmp_path: Path, make_workspace, make_proc
     ) -> None:
-        if lock:
-            (tmp_path / "deno.lock").write_text("{}\n", encoding="utf-8")
-        ws = make_workspace(tmp_path, manager="deno", ecosystem=None, label="demo")
+        ws = make_workspace(tmp_path, manager="uv", ecosystem=None, label="demo")
         with (
-            patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/deno"),
+            patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/uv"),
             patch("repo_ops_upgrade.verify.run", return_value=make_proc(1, stdout="boom\n")),
         ):
             assert verify_workspace(ws) == "boom"

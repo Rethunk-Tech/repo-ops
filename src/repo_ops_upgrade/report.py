@@ -48,28 +48,12 @@ _TARGETED_TRIED_HINT: dict[str, str] = {
         "the targeted bump was attempted but could not move them "
         "(install failed or still constrained) — bump manually"
     ),
-    "deno": (
-        "the targeted bump was attempted but could not move them "
-        "(install failed or version did not advance) — bump manually"
-    ),
     "rust": (
         "the targeted bump was attempted but could not move them "
         "(cargo failed or the lockfile did not advance) — bump manually"
     ),
     "nuget": (
         "the bump was attempted but could not move them (dotnet restore failed) — bump manually"
-    ),
-    "poetry": (
-        "the targeted bump was attempted but could not move them "
-        "(poetry add failed or the lockfile did not land the target) — bump manually"
-    ),
-    "pdm": (
-        "the targeted bump was attempted but could not move them "
-        "(pdm add failed or the lockfile did not land the target) — bump manually"
-    ),
-    "pipenv": (
-        "the targeted bump was attempted but could not move them "
-        "(pipenv install failed or the lockfile did not land the target) — bump manually"
     ),
     "pip-tools": (
         "the targeted bump was attempted but could not move them "
