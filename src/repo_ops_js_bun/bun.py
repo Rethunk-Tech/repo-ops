@@ -245,9 +245,9 @@ def _update_advised(ws: Workspace, skip: set[str]) -> list[Change]:
 
 
 def _finalize_bun_apply(
-    ws: Workspace, changes: list[Change], behind: list[Change], *, mutated: bool, root: Path
+    ws: Workspace, changes: list[Change], behind: list[Change], *, root: Path
 ) -> list[Change]:
-    """Shared tail for every ``apply_bun`` exit path (bare/targeted).
+    """Shared tail of ``apply_bun``.
 
     Runs the still-behind targeted bump, then the end-of-apply hold safety
     net (``enforce_holds``): cheap insurance even though bun's own targeting
@@ -276,11 +276,9 @@ def _finalize_bun_apply(
     # bun records the *requested* spec in bun.lock's workspace mirror rather
     # than the range it wrote to package.json, so a bare ``bun update --latest``
     # leaves the mirror holding "latest" against a caret manifest. A plain
-    # install rewrites the mirror from package.json. Only worth doing when
-    # something actually mutated, and best-effort: a failure here leaves the
-    # cosmetic drift an apply would have left anyway.
-    if mutated or applied or held:
-        run(with_ignore_scripts(["bun", "install"]), ws.path, timeout=TIMEOUT_APPLY)
+    # install rewrites the mirror from package.json. Runs even when nothing was
+    # outdated, so a stale mirror is refreshed too.
+    run(with_ignore_scripts(["bun", "install"]), ws.path, timeout=TIMEOUT_APPLY)
     missing = bun_lock_missing_optionals(root / "bun.lock")
     if missing:
         raise RuntimeError(
@@ -344,4 +342,4 @@ def _apply_bun_dir(ws: Workspace, root: Path) -> list[Change]:
         # legacy pin) instead of hard-failing here; a still-blocked
         # package after that best-effort retry lands in behind_latest.
         behind = fold_blocked_into_behind(unresolved_targets(ws, guardable), behind)
-    return _finalize_bun_apply(ws, changes, behind, root=root, mutated=True)
+    return _finalize_bun_apply(ws, changes, behind, root=root)
