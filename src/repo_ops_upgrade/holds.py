@@ -54,7 +54,7 @@ def resolve_hold_sha_target(
     current_sha: str, refs: list[tuple[str, str]], rule: HoldRule, *, context: str
 ) -> tuple[str, str] | None:
     """Return ``(target_tag, target_sha)`` for the highest held tag, or None."""
-    matching_tags = matching_sha_tags(current_sha, refs, context=context)
+    matching_tags = matching_sha_tags(current_sha, refs)
     if not matching_tags:
         return None
     current_version, current_tag, _ = max(matching_tags, key=lambda item: _rank(item[1]))

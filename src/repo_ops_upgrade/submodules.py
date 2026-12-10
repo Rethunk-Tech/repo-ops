@@ -17,7 +17,7 @@ from repo_ops_core.git import git_repo_for, is_git_dirty, run_git
 from repo_ops_core.holds import HoldRule, clamp_failed, resolve_package_hold, target_within_hold
 from repo_ops_core.version_utils import version_satisfies_ceiling
 from repo_ops_upgrade import holds, tags
-from repo_ops_upgrade.tags import is_semver_tag
+from repo_ops_upgrade.tags import is_semver_tag, resolve_latest_tag, resolve_sha_refresh
 
 logger = logging.getLogger(__name__)
 
@@ -315,52 +315,29 @@ def _clear_submodule_tag_cache() -> None:
     _SUBMODULE_TAG_REF_CACHE.clear()
 
 
-def _current_submodule_tag(git_repo: Path) -> str | None:
-    """Return the exact tag that HEAD points to in *git_repo*, or ``None``.
-
-    Uses ``git describe --tags --exact-match`` which succeeds only when HEAD is
-    directly tagged.  Returns ``None`` for SHA-only pins and untagged HEADs.
-    """
+def _git_head_output(git_repo: Path, *args: str) -> str | None:
+    """Stripped stdout of ``git <args>`` in *git_repo*, or ``None`` on failure or empty output."""
     try:
-        proc = run_git(git_repo, "describe", "--tags", "--exact-match", "HEAD")
+        proc = run_git(git_repo, *args)
     except (FileNotFoundError, OSError):
         return None
     if proc.returncode != 0:
         return None
-    tag = proc.stdout.strip()
-    return tag or None
+    return proc.stdout.strip() or None
+
+
+def _current_submodule_tag(git_repo: Path) -> str | None:
+    """Return the exact tag that HEAD points to in *git_repo*, or ``None``.
+
+    ``git describe --tags --exact-match`` succeeds only when HEAD is directly
+    tagged, so SHA-only pins and untagged HEADs give ``None``.
+    """
+    return _git_head_output(git_repo, "describe", "--tags", "--exact-match", "HEAD")
 
 
 def _current_submodule_sha(git_repo: Path) -> str | None:
     """Return the full commit SHA currently checked out in *git_repo*."""
-    try:
-        proc = run_git(git_repo, "rev-parse", "HEAD")
-    except (FileNotFoundError, OSError):
-        return None
-    if proc.returncode != 0:
-        return None
-    sha = proc.stdout.strip()
-    return sha or None
-
-
-def _resolve_latest_submodule_tag(
-    current_tag: str,
-    available_tags: list[str],
-) -> str | None:
-    """Return the best candidate tag for *current_tag* from *available_tags*.
-
-    See :func:`repo_ops_upgrade.tags.resolve_latest_tag` for matching rules.
-    """
-    return tags.resolve_latest_tag(current_tag, available_tags)
-
-
-def _resolve_sha_refresh(current_sha: str, refs: list[tuple[str, str]]) -> tuple[str, str] | None:
-    """Return the newest tag within the major and style resolved from a SHA."""
-    resolved = tags.resolve_sha_refresh(current_sha, refs, context="submodule")
-    if resolved is None:
-        return None
-    _, current_tag, latest_tag = resolved
-    return current_tag, latest_tag
+    return _git_head_output(git_repo, "rev-parse", "HEAD")
 
 
 # ---------------------------------------------------------------------------
@@ -444,9 +421,9 @@ def check_submodule_tag_advances(
             refs = (
                 refs if refs is not None else (_fetch_remote_tag_refs(url) if current_sha else None)
             )
-            resolved = _resolve_sha_refresh(current_sha or "", refs or [])
+            resolved = resolve_sha_refresh(current_sha or "", refs or [], context="submodule")
             if resolved is not None:
-                _resolved_current_tag, latest_tag = resolved
+                _, _, latest_tag = resolved
                 if not _target_within_hold(link, latest_tag):
                     continue
                 bumps.append(
@@ -520,7 +497,7 @@ def check_submodule_tag_advances(
                 )
                 continue
 
-        latest = _resolve_latest_submodule_tag(current_tag, tags)
+        latest = resolve_latest_tag(current_tag, tags)
         if latest is None:
             continue  # already at latest or indeterminate
         if not _target_within_hold(link, latest):
@@ -657,7 +634,7 @@ def _enforce_version_ceilings(links: list[SubmoduleLink], *, allow_dirty: bool) 
                         "tag fetch failed while resolving SHA pin",
                     )
                 continue
-            matching_tags = holds.matching_sha_tags(current_sha or "", refs, context="submodule")
+            matching_tags = holds.matching_sha_tags(current_sha or "", refs)
             if not matching_tags:
                 continue
             _, current_tag, _ = max(matching_tags, key=lambda item: (item[0], item[1]))

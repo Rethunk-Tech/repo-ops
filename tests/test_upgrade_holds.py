@@ -59,7 +59,6 @@ def test_matching_sha_tags_skips_nonsemver_on_same_sha() -> None:
             (_HELD, "v9.9.9"),
             (_CURRENT, "v1.2.4"),
         ],
-        context="submodule",
     )
     assert got == [
         ((1, 2, 3), "v1.2.3", _CURRENT),

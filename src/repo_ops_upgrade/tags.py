@@ -58,13 +58,9 @@ def sha_tags_for(pin: str, sha_to_tags: dict[str, list[str]]) -> tuple[str, list
 
 
 def matching_sha_tags(
-    current_sha: str, refs: list[tuple[str, str]], *, context: str
+    current_sha: str, refs: list[tuple[str, str]]
 ) -> list[tuple[tuple[int, ...], str, str]]:
-    """Return semver tags attached to *current_sha*, as ``(version, tag, sha)``.
-
-    *context* is kept for callers' signatures; semver parsing cannot fail.
-    """
-    del context
+    """Return semver tags attached to *current_sha*, as ``(version, tag, sha)``."""
     return [
         (padded_semver(tag), tag, tag_sha)
         for tag_sha, tag in refs
@@ -165,7 +161,7 @@ def resolve_sha_refresh(
     matches *current_sha* or no candidate advances past it. *context* names
     the caller in log text (e.g. ``"submodule"``).
     """
-    matching = matching_sha_tags(current_sha, refs, context=context)
+    matching = matching_sha_tags(current_sha, refs)
     if not matching:
         return None
     _, current_tag, _ = max(matching, key=lambda item: _rank(item[1]))

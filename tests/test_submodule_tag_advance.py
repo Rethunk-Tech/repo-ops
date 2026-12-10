@@ -1,7 +1,7 @@
 """Tests for submodule tag-advance detection and application.
 
 Covers:
-- _is_semver_tag / _resolve_latest_submodule_tag (pure logic)
+- _is_semver_tag / resolve_latest_tag (pure logic)
 - _fetch_remote_tags (mocked subprocess)
 - check_submodule_tag_advances (mocked tag fetch + describe)
 - apply_submodule_tag_advances (mocked run_git, git ops verified)
@@ -22,7 +22,6 @@ from repo_ops_upgrade.submodules import (
     SubmoduleLink,
     SubmoduleTagBump,
     _fetch_remote_tags,
-    _resolve_latest_submodule_tag,
     apply_submodule_tag_advances,
     check_submodule_tag_advances,
     discover_submodules_under_roots,
@@ -92,40 +91,40 @@ def test_has_v_prefix(tag: str, expected: bool) -> None:
 
 
 # ---------------------------------------------------------------------------
-# _resolve_latest_submodule_tag
+# resolve_latest_tag
 # ---------------------------------------------------------------------------
 
 
 def test_resolve_latest_picks_newest() -> None:
     tags = ["v1.0.0", "v1.2.3", "v1.3.0"]
-    assert _resolve_latest_submodule_tag("v1.2.3", tags) == "v1.3.0"
+    assert resolve_latest_tag("v1.2.3", tags) == "v1.3.0"
 
 
 def test_resolve_latest_crosses_majors() -> None:
     tags = ["v1.2.3", "v2.0.0", "v3.1.0"]
-    result = _resolve_latest_submodule_tag("v1.2.3", tags)
+    result = resolve_latest_tag("v1.2.3", tags)
     assert result == "v3.1.0"
 
 
 def test_resolve_latest_already_at_latest() -> None:
     tags = ["v1.2.2", "v1.2.3"]
-    assert _resolve_latest_submodule_tag("v1.2.3", tags) is None
+    assert resolve_latest_tag("v1.2.3", tags) is None
 
 
 def test_resolve_latest_non_semver_current_returns_none() -> None:
     tags = ["v1.2.3", "v1.2.4"]
-    assert _resolve_latest_submodule_tag("main", tags) is None
+    assert resolve_latest_tag("main", tags) is None
 
 
 def test_resolve_latest_bare_numeric_prefix_style_respected() -> None:
     # v-prefixed tags should not be selected when the current tag is bare.
     tags = ["1.0.0", "1.1.0", "v1.2.0"]
-    result = _resolve_latest_submodule_tag("1.0.0", tags)
+    result = resolve_latest_tag("1.0.0", tags)
     assert result == "1.1.0"
 
 
 def test_resolve_latest_empty_tags_returns_none() -> None:
-    assert _resolve_latest_submodule_tag("v1.0.0", []) is None
+    assert resolve_latest_tag("v1.0.0", []) is None
 
 
 # ---------------------------------------------------------------------------
