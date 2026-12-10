@@ -28,6 +28,8 @@ from repo_ops_core.filesystem import (
 )
 from repo_ops_core.holds import (
     HoldRule,
+    clamp_failed,
+    clamp_unmet,
     has_active_holds,
     promote_unheld,
     resolve_package_hold,
@@ -210,8 +212,6 @@ def _enforce_version_ceilings(ws: Workspace) -> None:
             if candidates
             else _cargo_precise_version(crate_name, rule.max_version)
         )
-        ceiling_label = f"hold ceiling {rule.max_version}"
-        expected_landed = f"<= {rule.max_version}"
         if not violating:
             continue
         for resolved_version in violating:
@@ -228,18 +228,19 @@ def _enforce_version_ceilings(ws: Workspace) -> None:
                 timeout=TIMEOUT_APPLY,
             )
             if proc.returncode != 0:
-                raise RuntimeError(
-                    f"hold: failed to clamp {crate_name}@{resolved_version} "
-                    f"back to {ceiling_label} (cargo): {proc.stderr.strip()}"
+                raise clamp_failed(
+                    f"{crate_name}@{resolved_version}",
+                    rule.max_version,
+                    "cargo",
+                    proc.stderr.strip(),
                 )
         landed = (_cargo_resolved_versions(ws, timeout=timeout) or {}).get(crate_name, ())
         still_invalid = not landed or any(
             not version_satisfies_ceiling(version, rule.max_version) for version in landed
         )
         if still_invalid:
-            raise RuntimeError(
-                f"hold: {crate_name} still at {', '.join(landed) or violating[-1]} "
-                f"after clamp attempt, expected {expected_landed} (cargo)"
+            raise clamp_unmet(
+                crate_name, ", ".join(landed) or violating[-1], rule.max_version, "cargo"
             )
 
 

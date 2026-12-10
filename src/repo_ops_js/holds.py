@@ -21,7 +21,13 @@ from typing import Protocol
 from repo_ops_core import holds as core_holds
 from repo_ops_core.constants import TIMEOUT_CHECK
 from repo_ops_core.filesystem import read_json_file
-from repo_ops_core.holds import HoldRule, target_within_hold, workspace_rel
+from repo_ops_core.holds import (
+    HoldRule,
+    clamp_failed,
+    clamp_unmet,
+    target_within_hold,
+    workspace_rel,
+)
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import semver_precedence, version_satisfies_ceiling
 from repo_ops_js.expo import expo_hold
@@ -294,16 +300,10 @@ def enforce_holds(
             continue
         proc = run_install(name, hold_install_spec(ws, name, rule))
         if proc.returncode != 0:
-            raise RuntimeError(
-                f"hold: failed to clamp {name} back to <={rule.max_version} "
-                f"({manager}): {(proc.stderr or '').strip()}"
-            )
+            raise clamp_failed(name, rule.max_version, manager, (proc.stderr or "").strip())
         landed = resolved(ws, name)
         if landed is None or not version_satisfies_ceiling(landed, rule.max_version):
-            raise RuntimeError(
-                f"hold: {name} still at {landed or over_ceiling} after clamp "
-                f"attempt, expected <= {rule.max_version} ({manager})"
-            )
+            raise clamp_unmet(name, landed or over_ceiling, rule.max_version, manager)
         corrected.append(Change(name, landed, over_ceiling))
     return corrected
 

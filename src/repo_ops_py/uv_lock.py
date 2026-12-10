@@ -12,7 +12,13 @@ from repo_ops_core.filesystem import (
     restore_file,
     snapshot_file,
 )
-from repo_ops_core.holds import promote_unheld, resolve_package_hold, target_within_hold
+from repo_ops_core.holds import (
+    clamp_failed,
+    clamp_unmet,
+    promote_unheld,
+    resolve_package_hold,
+    target_within_hold,
+)
 from repo_ops_core.process import failure_text, run
 from repo_ops_core.version_utils import (
     hold_ceiling_spec,
@@ -74,16 +80,10 @@ def _enforce_version_ceilings(ws: Workspace) -> None:
             if original is not None:
                 guarded_write(manifest, original, ws.git_repo, appender="uv")
         if proc.returncode != 0:
-            raise RuntimeError(
-                f"hold: failed to clamp {name} back to <={rule.max_version} "
-                f"(uv): {proc.stderr.strip()}"
-            )
+            raise clamp_failed(name, rule.max_version, "uv", proc.stderr.strip())
         landed = _uv_lock_versions(ws).get(name)
         if landed is None or not version_satisfies_ceiling(landed, rule.max_version):
-            raise RuntimeError(
-                f"hold: {name} still at {landed or resolved} after clamp "
-                f"attempt, expected <= {rule.max_version} (uv)"
-            )
+            raise clamp_unmet(name, landed or resolved, rule.max_version, "uv")
 
 
 def _uv_latest_direct_changes(ws: Workspace) -> list[Change]:

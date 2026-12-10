@@ -16,7 +16,14 @@ from repo_ops_core.constants import (
     TIMEOUT_LIST_UPDATES,
 )
 from repo_ops_core.filesystem import guard_tool_writes, note_write
-from repo_ops_core.holds import HoldRule, has_active_holds, resolve_package_hold, target_within_hold
+from repo_ops_core.holds import (
+    HoldRule,
+    clamp_failed,
+    clamp_unmet,
+    has_active_holds,
+    resolve_package_hold,
+    target_within_hold,
+)
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import (
     hold_ceiling_spec,
@@ -309,16 +316,10 @@ def _enforce_version_ceilings(ws: Workspace) -> None:
             timeout=TIMEOUT_APPLY,
         )
         if proc.returncode != 0:
-            raise RuntimeError(
-                f"hold: failed to clamp {module_path} back to <={rule.max_version} "
-                f"(go): {proc.stderr.strip()}"
-            )
+            raise clamp_failed(module_path, rule.max_version, "go", proc.stderr.strip())
         landed = _resolved_go_module_version(ws, module_path)
         if landed is None or not version_satisfies_ceiling(landed, rule.max_version):
-            raise RuntimeError(
-                f"hold: {module_path} still at {landed or resolved} after clamp "
-                f"attempt, expected <= {rule.max_version} (go)"
-            )
+            raise clamp_unmet(module_path, landed or resolved, rule.max_version, "go")
         corrected_any = True
     if corrected_any:
         proc = _go(["mod", "tidy"], ws.path, timeout=TIMEOUT_APPLY)

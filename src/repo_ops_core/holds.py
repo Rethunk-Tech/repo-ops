@@ -316,6 +316,18 @@ def target_within_hold(target: str, rule: HoldRule | None) -> bool:
     return rule is None or version_satisfies_ceiling(target.lstrip("v"), rule.max_version)
 
 
+def clamp_failed(name: str, max_version: str, eco: str, reason: str) -> RuntimeError:
+    """The error for a held package whose clamp-down could not be run."""
+    return RuntimeError(f"hold: failed to clamp {name} back to <={max_version} ({eco}): {reason}")
+
+
+def clamp_unmet(name: str, now: str, max_version: str, eco: str) -> RuntimeError:
+    """The error for a held package still above its ceiling after the clamp ran."""
+    return RuntimeError(
+        f"hold: {name} still at {now} after clamp attempt, expected <= {max_version} ({eco})"
+    )
+
+
 def promote_unheld(ws: Any, changes: list[Any], behind: list[Any]) -> tuple[list[Any], list[Any]]:
     """Move range-blocked candidates the targeted bump can apply from *behind* into *changes*.
 

@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from repo_ops_core.constants import SKIP_DIRS
 from repo_ops_core.filesystem import norm_rel
 from repo_ops_core.git import git_repo_for, is_git_dirty, run_git
-from repo_ops_core.holds import HoldRule, resolve_package_hold, target_within_hold
+from repo_ops_core.holds import HoldRule, clamp_failed, resolve_package_hold, target_within_hold
 from repo_ops_core.version_utils import version_satisfies_ceiling
 from repo_ops_upgrade import holds, tags
 from repo_ops_upgrade.tags import is_semver_tag
@@ -650,10 +650,11 @@ def _enforce_version_ceilings(links: list[SubmoduleLink], *, allow_dirty: bool) 
             refs = _fetch_remote_tag_refs(link.url) if current_sha else None
             if refs is None:
                 if current_sha is not None:
-                    raise RuntimeError(
-                        f"hold: failed to clamp {link.path} back to <="
-                        f"{rule.max_version} (submodule): tag fetch failed "
-                        "while resolving SHA pin"
+                    raise clamp_failed(
+                        link.path,
+                        rule.max_version,
+                        "submodule",
+                        "tag fetch failed while resolving SHA pin",
                     )
                 continue
             matching_tags = holds.matching_sha_tags(current_sha or "", refs, context="submodule")
@@ -664,27 +665,24 @@ def _enforce_version_ceilings(links: list[SubmoduleLink], *, allow_dirty: bool) 
                 continue
             target_tag = _resolve_hold_sha_target(current_sha or "", refs, rule)
             if target_tag is None:
-                raise RuntimeError(
-                    f"hold: failed to clamp {link.path} back to <="
-                    f"{rule.max_version} (submodule): no available tag "
-                    "satisfies ceiling"
+                raise clamp_failed(
+                    link.path, rule.max_version, "submodule", "no available tag satisfies ceiling"
                 )
         elif is_semver_tag(current_tag):
             if version_satisfies_ceiling(current_tag.lstrip("vV"), rule.max_version):
                 continue
             tags = _fetch_remote_tags(link.url)
             if tags is None:
-                raise RuntimeError(
-                    f"hold: failed to clamp {link.path} back to <="
-                    f"{rule.max_version} (submodule): tag fetch failed "
-                    "while resolving tag pin"
+                raise clamp_failed(
+                    link.path,
+                    rule.max_version,
+                    "submodule",
+                    "tag fetch failed while resolving tag pin",
                 )
             target_tag = holds.resolve_hold_tag_target(current_tag, tags, rule, context="submodule")
             if target_tag is None:
-                raise RuntimeError(
-                    f"hold: failed to clamp {link.path} back to <="
-                    f"{rule.max_version} (submodule): no available tag "
-                    "satisfies ceiling"
+                raise clamp_failed(
+                    link.path, rule.max_version, "submodule", "no available tag satisfies ceiling"
                 )
         else:
             continue

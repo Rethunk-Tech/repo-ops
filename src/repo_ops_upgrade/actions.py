@@ -28,7 +28,7 @@ from repo_ops_core.filesystem import (
     write_json_atomic,
 )
 from repo_ops_core.git import github_owner_repo, github_remote
-from repo_ops_core.holds import HoldRule, resolve_package_hold, target_within_hold
+from repo_ops_core.holds import HoldRule, clamp_failed, resolve_package_hold, target_within_hold
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import semver_tuple, version_satisfies_ceiling
 from repo_ops_core.walk import git_ignored_dirs, iter_scanned_dirs
@@ -1012,9 +1012,8 @@ def _enforce_version_ceilings(
         info = action_tag_info(action, cache=tag_cache)
         if _SHA_RE.fullmatch(pin):
             if info is None:
-                raise RuntimeError(
-                    f"hold: failed to clamp {action} back to <={rule.max_version} "
-                    "(actions): tag fetch failed while resolving SHA pin"
+                raise clamp_failed(
+                    action, rule.max_version, "actions", "tag fetch failed while resolving SHA pin"
                 )
             resolved = _resolve_hold_action_sha_target(pin, info, rule)
             if resolved is None:
@@ -1022,9 +1021,11 @@ def _enforce_version_ceilings(
                 if matching_tags:
                     _, current_tag, _ = max(matching_tags, key=lambda item: (item[0], item[1]))
                     if not version_satisfies_ceiling(current_tag.lstrip("v"), rule.max_version):
-                        raise RuntimeError(
-                            f"hold: failed to clamp {action} back to <={rule.max_version} "
-                            "(actions): no available tag satisfies ceiling"
+                        raise clamp_failed(
+                            action,
+                            rule.max_version,
+                            "actions",
+                            "no available tag satisfies ceiling",
                         )
                 continue
             target_sha, _, target_tag = resolved
@@ -1043,15 +1044,13 @@ def _enforce_version_ceilings(
         if current_version is None or version_satisfies_ceiling(pin.lstrip("v"), rule.max_version):
             continue
         if info is None:
-            raise RuntimeError(
-                f"hold: failed to clamp {action} back to <={rule.max_version} "
-                "(actions): tag fetch failed while resolving tag pin"
+            raise clamp_failed(
+                action, rule.max_version, "actions", "tag fetch failed while resolving tag pin"
             )
         target = _resolve_hold_action_tag_target(pin, info.get("all_tags", set()), rule)
         if target is None:
-            raise RuntimeError(
-                f"hold: failed to clamp {action} back to <={rule.max_version} "
-                "(actions): no available tag satisfies ceiling"
+            raise clamp_failed(
+                action, rule.max_version, "actions", "no available tag satisfies ceiling"
             )
         replacements.append(
             PinReplacement(

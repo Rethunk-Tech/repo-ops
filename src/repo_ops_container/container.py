@@ -57,7 +57,7 @@ from typing import Any
 
 from repo_ops_core.filesystem import guarded_write, is_under_root
 from repo_ops_core.git import git_repo_for
-from repo_ops_core.holds import HoldRule, resolve_package_hold
+from repo_ops_core.holds import HoldRule, clamp_failed, resolve_package_hold
 from repo_ops_core.http import open_url
 from repo_ops_core.version_utils import semver_tuple, version_satisfies_ceiling
 from repo_ops_models import Change, OwnedEdit, Workspace
@@ -1378,24 +1378,21 @@ def _enforce_version_ceilings(
 
         tags = _fetch_tags(image)
         if tags is None:
-            raise RuntimeError(
-                f"hold: failed to clamp {image} back to <={rule.max_version} "
-                "(container): tag fetch failed while resolving image pin"
+            raise clamp_failed(
+                image, rule.max_version, "container", "tag fetch failed while resolving image pin"
             )
         target_tag = _resolve_hold_tag_target(current_tag, tags, rule)
         if target_tag is None:
-            raise RuntimeError(
-                f"hold: failed to clamp {image} back to <={rule.max_version} "
-                "(container): no available tag satisfies ceiling"
+            raise clamp_failed(
+                image, rule.max_version, "container", "no available tag satisfies ceiling"
             )
 
         target_sha: str | None = None
         if current_sha is not None:
             target_sha = _fetch_manifest_digest(image, target_tag)
             if target_sha is None:
-                raise RuntimeError(
-                    f"hold: failed to clamp {image} back to <={rule.max_version} "
-                    "(container): digest query failed for held tag"
+                raise clamp_failed(
+                    image, rule.max_version, "container", "digest query failed for held tag"
                 )
         line_bumps[line_no] = (
             image,
