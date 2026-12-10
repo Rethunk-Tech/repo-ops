@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from repo_ops_core.holds import HoldRule
 from repo_ops_rust.rust import (
     _cargo_bumped_requirement,
@@ -189,7 +191,7 @@ def test_held_crate_stays_behind_latest_and_manifest_unchanged(
         patch("repo_ops_core.holds._repo_holds_cached", return_value=()),
         patch(
             "repo_ops_rust.rust.run",
-            return_value=make_proc(),
+            side_effect=lambda cmd, *_a, **_k: make_proc(stdout='{"packages": []}'),
         ),
         patch(
             "repo_ops_rust.rust._cargo_registry_versions",
@@ -523,3 +525,26 @@ def test_cargo_bumped_requirement_keeps_tilde_and_caret() -> None:
     assert _cargo_bumped_requirement("~1.2", "1.3.0") == "~1.3.0"
     assert _cargo_bumped_requirement("^1.2", "1.3.0") == "^1.3.0"
     assert _cargo_bumped_requirement("1.2", "1.3.0") == "1.3.0"
+
+
+def test_check_rust_raises_when_the_dry_run_fails(
+    tmp_path: Path, make_workspace, make_proc
+) -> None:
+    ws = make_workspace(tmp_path, ecosystem="rust", manager="rust", label="crate")
+    with (
+        patch("repo_ops_rust.rust.run", return_value=make_proc(returncode=1, stderr="no index")),
+        pytest.raises(RuntimeError, match="no index"),
+    ):
+        check_rust(ws)
+
+
+def test_apply_rust_raises_when_the_bulk_update_fails(
+    tmp_path: Path, make_workspace, make_proc
+) -> None:
+    ws = make_workspace(tmp_path, ecosystem="rust", manager="rust", label="crate")
+    with (
+        patch("repo_ops_rust.rust.run", return_value=make_proc(returncode=1, stderr="lock busy")),
+        patch("repo_ops_rust.rust._cargo_latest_direct_changes", return_value=[]),
+        pytest.raises(RuntimeError, match="lock busy"),
+    ):
+        apply_rust(ws)
