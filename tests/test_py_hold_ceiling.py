@@ -56,18 +56,14 @@ def test_bumped_requirement_keeps_the_compatible_release_width() -> None:
     assert bumped_requirement("~=1.4", "2") == "~=2.0"
 
 
-def test_direct_dependencies_reads_project_list_and_pdm_table(
-    tmp_path: Path, make_workspace
-) -> None:
+def test_direct_dependencies_reads_project_list(tmp_path: Path, make_workspace) -> None:
     (tmp_path / "pyproject.toml").write_text(
         '[project]\ndependencies = ["httpx[http2]>=0.27 ; python_version >= \'3.9\'", "bare", 3]\n'
-        '[tool.pdm.dependencies]\nrich = " ^13 "\nbad = 1\n'
     )
     deps = direct_dependencies(_ws(tmp_path, make_workspace))
     assert deps == {
         "httpx": "[http2]>=0.27 ; python_version >= '3.9'",
         "bare": "",
-        "rich": "^13",
     }
 
 

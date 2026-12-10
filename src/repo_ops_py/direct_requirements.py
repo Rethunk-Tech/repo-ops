@@ -1,4 +1,4 @@
-"""Direct-dependency requirement helpers shared by the pdm, uv and hatch managers."""
+"""Direct-dependency requirement helpers used by the uv manager."""
 
 from __future__ import annotations
 
@@ -28,13 +28,6 @@ def direct_dependencies(ws: Workspace) -> dict[str, str]:
                 )
                 if match:
                     dependencies[match.group(1)] = match.group(2).strip()
-    tool = document.get("tool")
-    pdm = tool.get("pdm") if isinstance(tool, dict) else None
-    pdm_dependencies = pdm.get("dependencies") if isinstance(pdm, dict) else None
-    if isinstance(pdm_dependencies, dict):
-        for name, requirement in pdm_dependencies.items():
-            if isinstance(name, str) and isinstance(requirement, str):
-                dependencies[name] = requirement.strip()
     return dependencies
 
 
