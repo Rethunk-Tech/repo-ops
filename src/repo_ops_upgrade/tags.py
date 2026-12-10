@@ -28,9 +28,48 @@ def has_v_prefix(tag: str) -> bool:
     return tag.startswith("v")
 
 
-def _padded_semver(tag: str) -> tuple[int, ...]:
+def padded_semver(tag: str) -> tuple[int, ...]:
     parts = semver_tuple(tag.lstrip("v"))
     return parts + (0,) * (3 - len(parts))
+
+
+def norm_sha(pin: str) -> str:
+    """Lowercase *pin* without a leading ``sha`` marker."""
+    return pin.lower().removeprefix("sha")
+
+
+def sha_matches(pin: str, full_sha: str) -> bool:
+    """True when *pin* is *full_sha* or, when short, a prefix of it."""
+    normalized = norm_sha(pin)
+    candidate = full_sha.lower()
+    return candidate == normalized or (len(normalized) < 40 and candidate.startswith(normalized))
+
+
+def sha_tags_for(pin: str, sha_to_tags: dict[str, list[str]]) -> tuple[str, list[str]] | None:
+    """The ``(sha, tags)`` entry for *pin*: exact key, else a unique short-prefix match."""
+    normalized = norm_sha(pin)
+    if normalized in sha_to_tags:
+        return normalized, sha_to_tags[normalized]
+    if len(normalized) < 40:
+        matches = [k for k in sha_to_tags if k.startswith(normalized)]
+        if len(matches) == 1:
+            return matches[0], sha_to_tags[matches[0]]
+    return None
+
+
+def matching_sha_tags(
+    current_sha: str, refs: list[tuple[str, str]], *, context: str
+) -> list[tuple[tuple[int, ...], str, str]]:
+    """Return semver tags attached to *current_sha*, as ``(version, tag, sha)``.
+
+    *context* is kept for callers' signatures; semver parsing cannot fail.
+    """
+    del context
+    return [
+        (padded_semver(tag), tag, tag_sha)
+        for tag_sha, tag in refs
+        if sha_matches(current_sha, tag_sha) and is_semver_tag(tag)
+    ]
 
 
 def _is_release(tag: str) -> bool:
@@ -39,7 +78,7 @@ def _is_release(tag: str) -> bool:
 
 def _rank(tag: str) -> tuple:
     """Order by every numeric part, then SemVer precedence: a prerelease sorts below its release."""
-    return (_padded_semver(tag), *semver_precedence(tag)[1:])
+    return (padded_semver(tag), *semver_precedence(tag)[1:])
 
 
 def _candidate(tag: str, current: str) -> bool:
@@ -126,45 +165,21 @@ def resolve_sha_refresh(
     matches *current_sha* or no candidate advances past it. *context* names
     the caller in log text (e.g. ``"submodule"``).
     """
-    normalized = current_sha.lower()
-    matching: list[tuple[tuple[int, ...], str, str]] = []
-    for tag_sha, tag in refs:
-        candidate_sha = tag_sha.lower()
-        if not (
-            candidate_sha == normalized
-            or (len(normalized) < 40 and candidate_sha.startswith(normalized))
-        ):
-            continue
-        if not is_semver_tag(tag):
-            continue
-        try:
-            tag_version = _padded_semver(tag)
-        except Exception:
-            logger.warning("ignoring invalid semver tag %r during %s SHA refresh", tag, context)
-            continue
-        matching.append((tag_version, tag, tag_sha))
-
+    matching = matching_sha_tags(current_sha, refs, context=context)
     if not matching:
         return None
     _, current_tag, _ = max(matching, key=lambda item: _rank(item[1]))
-    current_version = _padded_semver(current_tag)
+    current_version = padded_semver(current_tag)
     candidates: list[tuple[tuple[int, ...], str, str]] = []
     for tag_sha, tag in refs:
         if not _candidate(tag, current_tag):
             continue
-        try:
-            tag_version = _padded_semver(tag)
-        except Exception:
-            logger.warning("ignoring invalid semver tag %r during %s SHA refresh", tag, context)
-            continue
+        tag_version = padded_semver(tag)
         if tag_version[0] == current_version[0]:
             candidates.append((tag_version, tag, tag_sha))
     if not candidates:
         return None
     _, latest_tag, latest_sha = max(candidates, key=lambda item: _rank(item[1]))
-    latest_sha_lower = latest_sha.lower()
-    if latest_sha_lower == normalized or (
-        len(normalized) < 40 and latest_sha_lower.startswith(normalized)
-    ):
+    if sha_matches(current_sha, latest_sha):
         return None
     return latest_sha, current_tag, latest_tag

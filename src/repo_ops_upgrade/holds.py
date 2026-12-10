@@ -13,19 +13,10 @@ import logging
 
 from repo_ops_core.holds import HoldRule
 from repo_ops_core.version_utils import semver_tuple, version_satisfies_ceiling
-from repo_ops_upgrade.tags import _candidate, _rank
+from repo_ops_upgrade.tags import _candidate, _rank, matching_sha_tags
 from repo_ops_upgrade.tags import is_semver_tag as _is_semver_tag
 
 logger = logging.getLogger(__name__)
-
-
-def _semver_or_none(tag: str, context: str, kind: str = "tag") -> tuple[int, ...] | None:
-    """*tag* as a semver tuple, or None (logged) when it does not parse."""
-    try:
-        return semver_tuple(tag.lstrip("v"))
-    except Exception:
-        logger.warning("ignoring invalid semver %s %r while enforcing %s hold", kind, tag, context)
-        return None
 
 
 def resolve_hold_tag_target(
@@ -39,9 +30,7 @@ def resolve_hold_tag_target(
     """
     if not _is_semver_tag(current_rev):
         return None
-    current_version = _semver_or_none(current_rev, context, "rev")
-    if current_version is None:
-        return None
+    current_version = semver_tuple(current_rev.lstrip("v"))
     if version_satisfies_ceiling(current_rev.lstrip("v"), rule.max_version):
         return None
 
@@ -49,9 +38,7 @@ def resolve_hold_tag_target(
     for tag in tags:
         if not _candidate(tag, current_rev):
             continue
-        tag_version = _semver_or_none(tag, context)
-        if tag_version is None:
-            continue
+        tag_version = semver_tuple(tag.lstrip("v"))
         if version_satisfies_ceiling(tag.lstrip("v"), rule.max_version):
             candidates.append((tag_version, tag))
 
@@ -61,28 +48,6 @@ def resolve_hold_tag_target(
     if target_version >= current_version:
         return None
     return target_tag
-
-
-def matching_sha_tags(
-    current_sha: str, refs: list[tuple[str, str]], *, context: str
-) -> list[tuple[tuple[int, ...], str, str]]:
-    """Return semver tags attached to *current_sha*, as ``(version, tag, sha)``."""
-    normalized = current_sha.lower()
-    matching: list[tuple[tuple[int, ...], str, str]] = []
-    for tag_sha, tag in refs:
-        candidate_sha = tag_sha.lower()
-        if not (
-            candidate_sha == normalized
-            or (len(normalized) < 40 and candidate_sha.startswith(normalized))
-        ):
-            continue
-        if not _is_semver_tag(tag):
-            continue
-        tag_version = _semver_or_none(tag, context)
-        if tag_version is None:
-            continue
-        matching.append((tag_version, tag, tag_sha))
-    return matching
 
 
 def resolve_hold_sha_target(
@@ -100,9 +65,7 @@ def resolve_hold_sha_target(
     for tag_sha, tag in refs:
         if not _candidate(tag, current_tag):
             continue
-        tag_version = _semver_or_none(tag, context)
-        if tag_version is None:
-            continue
+        tag_version = semver_tuple(tag.lstrip("v"))
         if version_satisfies_ceiling(tag.lstrip("v"), rule.max_version):
             candidates.append((tag_version, tag, tag_sha))
 
