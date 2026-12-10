@@ -9,7 +9,6 @@ from _helpers import completed_proc
 
 from repo_ops_go import vulndb
 from repo_ops_go.go import _changes_from_go_list_json, _explicit_go_get_targets
-from repo_ops_models import Workspace
 
 GRPC = "google.golang.org/grpc"
 GRPC_RELEASES = ["v1.82.0", "v1.82.2", "v1.83.0", "v1.83.1", "v1.83.2", "v1.84.0"]
@@ -144,29 +143,36 @@ def _fake_go(current: str) -> object:
     return fake_run
 
 
-def _ws(tmp_path: Path) -> Workspace:
-    return Workspace(path=tmp_path, ecosystem="go", manager="go", git_repo=tmp_path, label="m")
-
-
 @pytest.mark.usefixtures("grpc_advisory")
-def test_apply_targets_the_newest_clean_release(tmp_path: Path) -> None:
+def test_apply_targets_the_newest_clean_release(tmp_path: Path, make_workspace) -> None:
     fake = _fake_go("v1.83.0")
     calls: list[list[str]] = []
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="m")
 
     def counting(cmd: list[str], *a: object, **kw: object) -> object:
         calls.append(cmd)
         return fake(cmd, *a, **kw)
 
     with patch("repo_ops_go.go.run", side_effect=counting):
-        assert _explicit_go_get_targets(_ws(tmp_path)) == [f"{GRPC}@v1.83.2"]
-        changes = _changes_from_go_list_json(_ws(tmp_path))
+        assert _explicit_go_get_targets(ws) == [f"{GRPC}@v1.83.2"]
+        changes = _changes_from_go_list_json(ws)
     assert [(c.name, c.to) for c in changes] == [(GRPC, "v1.83.2")]
     # Both passes screen the same module: its release list is fetched once.
     assert sum("-versions" in cmd for cmd in calls) == 1
 
 
 @pytest.mark.usefixtures("grpc_advisory")
-def test_apply_leaves_a_clean_module_off_an_affected_latest(tmp_path: Path) -> None:
+def test_apply_leaves_a_clean_module_off_an_affected_latest(tmp_path: Path, make_workspace) -> None:
     with patch("repo_ops_go.go.run", side_effect=_fake_go("v1.83.2")):
-        assert _explicit_go_get_targets(_ws(tmp_path)) == []
-        assert _changes_from_go_list_json(_ws(tmp_path)) == []
+        assert (
+            _explicit_go_get_targets(
+                make_workspace(tmp_path, ecosystem="go", manager="go", label="m")
+            )
+            == []
+        )
+        assert (
+            _changes_from_go_list_json(
+                make_workspace(tmp_path, ecosystem="go", manager="go", label="m")
+            )
+            == []
+        )

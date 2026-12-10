@@ -15,17 +15,13 @@ from repo_ops_upgrade_remediations_js import remediations
 from repo_ops_upgrade_remediations_js.remediations import _pm_registry_latest
 
 
-def _ws(path: Path) -> Workspace:
-    return Workspace(path=path, ecosystem="node", manager="bun", git_repo=path, label="test")
-
-
 def _manifest(path: Path, version: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"packageManager": f"bun@{version}"}, indent=2) + "\n")
 
 
 def test_nested_manifests_outside_the_declared_workspaces_still_move(
-    tmp_path: Path, make_proc
+    tmp_path: Path, make_proc, make_workspace
 ) -> None:
     """A fixture or app dir is nobody's workspace, so nothing else reaches its pin."""
     _manifest(tmp_path / "package.json", "1.4.2")
@@ -38,8 +34,15 @@ def test_nested_manifests_outside_the_declared_workspaces_still_move(
         patch.object(remediations, "_pm_registry_latest", return_value="1.4.4"),
         patch.object(remediations, "run", return_value=make_proc()),
     ):
-        assert remediations.detect_pm_pin(_ws(tmp_path), {}) is True
-        ok, detail = remediations.apply_pm_pin(_ws(tmp_path), {})
+        assert (
+            remediations.detect_pm_pin(
+                make_workspace(tmp_path, ecosystem="node", manager="bun", label="test"), {}
+            )
+            is True
+        )
+        ok, detail = remediations.apply_pm_pin(
+            make_workspace(tmp_path, ecosystem="node", manager="bun", label="test"), {}
+        )
 
     assert ok is True
     assert "3 manifest(s)" in detail
@@ -47,7 +50,7 @@ def test_nested_manifests_outside_the_declared_workspaces_still_move(
         assert json.loads(path.read_text())["packageManager"] == "bun@1.4.4"
 
 
-def test_node_modules_manifests_are_not_pins(tmp_path: Path) -> None:
+def test_node_modules_manifests_are_not_pins(tmp_path: Path, make_workspace) -> None:
     _manifest(tmp_path / "package.json", "1.4.4")
     _manifest(tmp_path / "node_modules" / "dep" / "package.json", "0.1.0")
 
@@ -55,10 +58,15 @@ def test_node_modules_manifests_are_not_pins(tmp_path: Path) -> None:
         patch.object(remediations, "_pm_runtime_version", return_value="1.4.4"),
         patch.object(remediations, "_pm_registry_latest", return_value="1.4.4"),
     ):
-        assert remediations.detect_pm_pin(_ws(tmp_path), {}) is False
+        assert (
+            remediations.detect_pm_pin(
+                make_workspace(tmp_path, ecosystem="node", manager="bun", label="test"), {}
+            )
+            is False
+        )
 
 
-def test_engines_bun_floor_is_a_minimum_not_a_pin(tmp_path: Path) -> None:
+def test_engines_bun_floor_is_a_minimum_not_a_pin(tmp_path: Path, make_workspace) -> None:
     (tmp_path / "package.json").write_text(
         json.dumps({"packageManager": "bun@1.4.4", "engines": {"bun": ">=1.0.0"}}) + "\n"
     )
@@ -67,12 +75,17 @@ def test_engines_bun_floor_is_a_minimum_not_a_pin(tmp_path: Path) -> None:
         patch.object(remediations, "_pm_runtime_version", return_value="1.4.4"),
         patch.object(remediations, "_pm_registry_latest", return_value="1.4.4"),
     ):
-        assert remediations.detect_pm_pin(_ws(tmp_path), {}) is False
+        assert (
+            remediations.detect_pm_pin(
+                make_workspace(tmp_path, ecosystem="node", manager="bun", label="test"), {}
+            )
+            is False
+        )
     assert ">=1.0.0" in (tmp_path / "package.json").read_text()
 
 
 def test_bun_upgrade_runs_once_per_sweep_and_logs_both_versions(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], make_proc
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], make_proc, make_workspace
 ) -> None:
     _manifest(tmp_path / "package.json", "1.4.2")
     remediations._BUN_UPGRADE_DONE = False
@@ -93,11 +106,15 @@ def test_bun_upgrade_runs_once_per_sweep_and_logs_both_versions(
             patch.object(remediations, "run", side_effect=fake_run),
             patch.object(remediations, "_pm_registry_latest", return_value="1.4.4"),
         ):
-            remediations.apply_pm_pin(_ws(tmp_path), {})
+            remediations.apply_pm_pin(
+                make_workspace(tmp_path, ecosystem="node", manager="bun", label="test"), {}
+            )
             # A second workspace in the same sweep must not upgrade again.
             other = tmp_path / "other"
             _manifest(other / "package.json", "1.4.2")
-            remediations.apply_pm_pin(_ws(other), {})
+            remediations.apply_pm_pin(
+                make_workspace(other, ecosystem="node", manager="bun", label="test"), {}
+            )
     finally:
         remediations._BUN_UPGRADE_DONE = False
 
@@ -106,7 +123,7 @@ def test_bun_upgrade_runs_once_per_sweep_and_logs_both_versions(
 
 
 def test_bun_upgrade_is_skipped_when_the_local_runtime_is_current(
-    tmp_path: Path, make_proc
+    tmp_path: Path, make_proc, make_workspace
 ) -> None:
     _manifest(tmp_path / "package.json", "1.4.3")
     remediations._BUN_UPGRADE_DONE = False
@@ -123,14 +140,18 @@ def test_bun_upgrade_is_skipped_when_the_local_runtime_is_current(
             patch.object(remediations, "run", side_effect=fake_run),
             patch.object(remediations, "_pm_registry_latest", return_value="1.4.4"),
         ):
-            remediations.apply_pm_pin(_ws(tmp_path), {})
+            remediations.apply_pm_pin(
+                make_workspace(tmp_path, ecosystem="node", manager="bun", label="test"), {}
+            )
     finally:
         remediations._BUN_UPGRADE_DONE = False
 
     assert ["bun", "upgrade"] not in calls
 
 
-def test_workflow_literal_bun_version_is_bumped_and_expressions_are_not(tmp_path: Path) -> None:
+def test_workflow_literal_bun_version_is_bumped_and_expressions_are_not(
+    tmp_path: Path, make_workspace
+) -> None:
     wf_dir = tmp_path / ".github" / "workflows"
     wf_dir.mkdir(parents=True)
     literal = wf_dir / "ci.yml"
@@ -151,7 +172,7 @@ def test_workflow_literal_bun_version_is_bumped_and_expressions_are_not(tmp_path
         "        with:\n"
         "          bun-version: latest\n"
     )
-    ws = _ws(tmp_path)
+    ws = make_workspace(tmp_path, ecosystem="node", manager="bun", label="test")
 
     with (
         patch.object(remediations, "_pm_runtime_version", return_value="1.4.4"),
@@ -168,7 +189,9 @@ def test_workflow_literal_bun_version_is_bumped_and_expressions_are_not(tmp_path
     assert "bun-version: latest" in expression.read_text()
 
 
-def test_pin_rewrite_keeps_layout_and_non_ascii_text(tmp_path: Path, make_proc) -> None:
+def test_pin_rewrite_keeps_layout_and_non_ascii_text(
+    tmp_path: Path, make_proc, make_workspace
+) -> None:
     manifest = tmp_path / "package.json"
     manifest.write_text(
         '{\n\t"description": "A — B",\n\t"packageManager": "bun@1.4.2"\n}\n', encoding="utf-8"
@@ -179,7 +202,9 @@ def test_pin_rewrite_keeps_layout_and_non_ascii_text(tmp_path: Path, make_proc) 
         patch.object(remediations, "_pm_registry_latest", return_value="1.4.4"),
         patch.object(remediations, "run", return_value=make_proc()),
     ):
-        remediations.apply_pm_pin(_ws(tmp_path), {})
+        remediations.apply_pm_pin(
+            make_workspace(tmp_path, ecosystem="node", manager="bun", label="test"), {}
+        )
 
     assert manifest.read_text(encoding="utf-8") == (
         '{\n\t"description": "A — B",\n\t"packageManager": "bun@1.4.4"\n}\n'
@@ -223,7 +248,7 @@ def test_yarn_registry_latest_reads_the_berry_package() -> None:
 
 
 def test_bun_upgrade_does_not_repeat_when_the_host_is_still_behind(
-    tmp_path: Path, make_proc
+    tmp_path: Path, make_proc, make_workspace
 ) -> None:
     remediations._BUN_UPGRADE_DONE = False
     calls: list[list[str]] = []
@@ -236,15 +261,21 @@ def test_bun_upgrade_does_not_repeat_when_the_host_is_still_behind(
 
     try:
         with patch.object(remediations, "run", side_effect=fake_run):
-            remediations._bun_upgrade(_ws(tmp_path), "1.4.4")
-            remediations._bun_upgrade(_ws(tmp_path), "1.4.4")
+            remediations._bun_upgrade(
+                make_workspace(tmp_path, ecosystem="node", manager="bun", label="test"), "1.4.4"
+            )
+            remediations._bun_upgrade(
+                make_workspace(tmp_path, ecosystem="node", manager="bun", label="test"), "1.4.4"
+            )
     finally:
         remediations._BUN_UPGRADE_DONE = False
 
     assert calls.count(["bun", "upgrade"]) == 1
 
 
-def test_workflow_bun_version_ahead_of_the_target_is_not_downgraded(tmp_path: Path) -> None:
+def test_workflow_bun_version_ahead_of_the_target_is_not_downgraded(
+    tmp_path: Path, make_workspace
+) -> None:
     wf_dir = tmp_path / ".github" / "workflows"
     wf_dir.mkdir(parents=True)
     wf = wf_dir / "ci.yml"
@@ -256,12 +287,19 @@ def test_workflow_bun_version_ahead_of_the_target_is_not_downgraded(tmp_path: Pa
         patch.object(remediations, "_pm_runtime_version", return_value="1.4.4"),
         patch.object(remediations, "_pm_registry_latest", return_value="1.4.4"),
     ):
-        remediations.apply_bun_workflow(_ws(tmp_path), {})
+        remediations.apply_bun_workflow(
+            make_workspace(tmp_path, ecosystem="node", manager="bun", label="test"), {}
+        )
 
     assert wf.read_text() == (
         "steps:\n  - with:\n      bun-version: 1.4.4\n  - with:\n      bun-version: 1.5.0\n"
     )
 
 
-def test_pm_pin_files_omit_a_missing_workspace_manifest(tmp_path: Path) -> None:
-    assert remediations._pm_pin_files(_ws(tmp_path)) == []
+def test_pm_pin_files_omit_a_missing_workspace_manifest(tmp_path: Path, make_workspace) -> None:
+    assert (
+        remediations._pm_pin_files(
+            make_workspace(tmp_path, ecosystem="node", manager="bun", label="test")
+        )
+        == []
+    )

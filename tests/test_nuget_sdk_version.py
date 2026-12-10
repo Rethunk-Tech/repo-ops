@@ -9,7 +9,6 @@ from unittest.mock import patch
 import pytest
 
 from repo_ops_core.holds import clear_hold_caches
-from repo_ops_models import Workspace
 from repo_ops_nuget import nuget
 
 INDEX = {
@@ -51,10 +50,6 @@ def _index(monkeypatch: pytest.MonkeyPatch) -> None:
     clear_hold_caches()
 
 
-def _ws(path: Path) -> Workspace:
-    return Workspace(path=path, ecosystem="dotnet", manager="nuget", git_repo=path, label="x")
-
-
 def _project(path: Path) -> None:
     (path / "App.csproj").write_text(
         "<Project><ItemGroup>"
@@ -62,7 +57,7 @@ def _project(path: Path) -> None:
     )
 
 
-def test_sdk_version_moves_to_the_newest_patch_in_its_band(tmp_path: Path) -> None:
+def test_sdk_version_moves_to_the_newest_patch_in_its_band(tmp_path: Path, make_workspace) -> None:
     global_json = tmp_path / "global.json"
     global_json.write_text(json.dumps({"sdk": {"version": "10.0.100"}}, indent=2) + "\n")
     _project(tmp_path)
@@ -71,8 +66,10 @@ def test_sdk_version_moves_to_the_newest_patch_in_its_band(tmp_path: Path) -> No
         patch.object(nuget, "_feed_versions", return_value=("1.0.4",)),
         patch.object(nuget, "_restore", return_value=None),
     ):
-        changes, held = nuget.check_nuget(_ws(tmp_path))
-        nuget.apply_nuget(_ws(tmp_path))
+        changes, held = nuget.check_nuget(
+            make_workspace(tmp_path, ecosystem="dotnet", manager="nuget", label="x")
+        )
+        nuget.apply_nuget(make_workspace(tmp_path, ecosystem="dotnet", manager="nuget", label="x"))
 
     assert [(c.name, c.from_ver, c.to) for c in changes] == [
         (nuget.SDK_NAME, "10.0.100", "10.0.104")
@@ -82,7 +79,9 @@ def test_sdk_version_moves_to_the_newest_patch_in_its_band(tmp_path: Path) -> No
     assert json.loads(global_json.read_text())["sdk"]["version"] == "10.0.104"
 
 
-def test_roll_forward_disable_leaves_the_pin_at_its_own_policy(tmp_path: Path) -> None:
+def test_roll_forward_disable_leaves_the_pin_at_its_own_policy(
+    tmp_path: Path, make_workspace
+) -> None:
     global_json = tmp_path / "global.json"
     global_json.write_text(
         json.dumps({"sdk": {"version": "10.0.100", "rollForward": "disable"}}, indent=2) + "\n"
@@ -90,13 +89,15 @@ def test_roll_forward_disable_leaves_the_pin_at_its_own_policy(tmp_path: Path) -
     _project(tmp_path)
 
     with patch.object(nuget, "_feed_versions", return_value=("1.0.4",)):
-        changes, _held = nuget.check_nuget(_ws(tmp_path))
+        changes, _held = nuget.check_nuget(
+            make_workspace(tmp_path, ecosystem="dotnet", manager="nuget", label="x")
+        )
 
     assert changes == []
     assert '"10.0.100"' in global_json.read_text()
 
 
-def test_a_hold_named_dotnet_caps_the_sdk(tmp_path: Path) -> None:
+def test_a_hold_named_dotnet_caps_the_sdk(tmp_path: Path, make_workspace) -> None:
     (tmp_path / ".repo-ops.toml").write_text(
         '[[hold]]\npackage = "dotnet"\nmax_version = "10.0.100"\n'
     )
@@ -108,20 +109,26 @@ def test_a_hold_named_dotnet_caps_the_sdk(tmp_path: Path) -> None:
         patch.object(nuget, "_feed_versions", return_value=("1.0.4",)),
         patch.object(nuget, "_restore", return_value=None),
     ):
-        changes, held = nuget.check_nuget(_ws(tmp_path))
-        nuget.apply_nuget(_ws(tmp_path))
+        changes, held = nuget.check_nuget(
+            make_workspace(tmp_path, ecosystem="dotnet", manager="nuget", label="x")
+        )
+        nuget.apply_nuget(make_workspace(tmp_path, ecosystem="dotnet", manager="nuget", label="x"))
 
     assert changes == []
     assert [(h.name, h.to) for h in held] == [(nuget.SDK_NAME, "10.0.104")]
     assert '"10.0.100"' in global_json.read_text()
 
 
-def test_sdk_version_sees_older_band_patches_listed_only_in_sdks(tmp_path: Path) -> None:
+def test_sdk_version_sees_older_band_patches_listed_only_in_sdks(
+    tmp_path: Path, make_workspace
+) -> None:
     (tmp_path / "global.json").write_text(json.dumps({"sdk": {"version": "9.0.102"}}) + "\n")
     _project(tmp_path)
 
     with patch.object(nuget, "_feed_versions", return_value=("1.0.4",)):
-        changes, _ = nuget.check_nuget(_ws(tmp_path))
+        changes, _ = nuget.check_nuget(
+            make_workspace(tmp_path, ecosystem="dotnet", manager="nuget", label="x")
+        )
 
     assert [(c.name, c.to) for c in changes] == [(nuget.SDK_NAME, "9.0.124")]
 
@@ -141,6 +148,7 @@ def test_sdk_bump_stops_at_the_newest_installed_patch(
     installed: tuple[str, ...],
     to: str | None,
     held_to: str | None,
+    make_workspace,
 ) -> None:
     monkeypatch.setattr(nuget, "installed_sdks", lambda: installed)
     global_json = tmp_path / "global.json"
@@ -151,14 +159,24 @@ def test_sdk_bump_stops_at_the_newest_installed_patch(
         patch.object(nuget, "_feed_versions", return_value=("1.0.4",)),
         patch.object(nuget, "_restore", return_value=None),
     ):
-        changes, held = nuget.check_nuget(_ws(tmp_path))
-        nuget.apply_nuget(_ws(tmp_path))
+        changes, held = nuget.check_nuget(
+            make_workspace(tmp_path, ecosystem="dotnet", manager="nuget", label="x")
+        )
+        nuget.apply_nuget(make_workspace(tmp_path, ecosystem="dotnet", manager="nuget", label="x"))
 
     assert [c.to for c in changes] == ([to] if to else [])
     assert [h.to for h in held] == ([held_to] if held_to else [])
     assert json.loads(global_json.read_text())["sdk"]["version"] == (to or "10.0.100")
     # A held bump carries a derived hold, so the report marks it held instead of asking for a move.
-    hold = next((nuget.installed_sdk_hold(_ws(tmp_path), h) for h in held), None)
+    hold = next(
+        (
+            nuget.installed_sdk_hold(
+                make_workspace(tmp_path, ecosystem="dotnet", manager="nuget", label="x"), h
+            )
+            for h in held
+        ),
+        None,
+    )
     assert (hold.max_version if hold else None) == ("10.0.100" if held_to else None)
 
 
