@@ -1053,3 +1053,36 @@ def test_nuget_restores_without_solution_skips_vendored_dirs(tmp_path: Path) -> 
     (tmp_path / "node_modules" / "pkg" / "b.csproj").write_text("")
 
     assert _nuget_restores(tmp_path) == [["dotnet", "restore", str(tmp_path / "src" / "a.csproj")]]
+
+
+@pytest.mark.parametrize(
+    ("manager", "ecosystem", "want"),
+    [
+        # no precheck install: gate installs on the first pass only
+        ("rust", "rust", [False, True]),
+        # the locked uv sync is the install: gate installs on no pass
+        ("uv", "python", [True, True]),
+    ],
+)
+def test_the_frozen_install_runs_once_across_gate_passes(
+    tmp_path: Path, make_workspace, manager: str, ecosystem: str, want: list[bool]
+) -> None:
+    ws = make_workspace(tmp_path, manager=manager, ecosystem=ecosystem, label="demo")
+    skipped: list[bool] = []
+    syncs: list[list[str]] = []
+
+    def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
+        if cmd[:2] == ["uv", "sync"]:
+            syncs.append(cmd)
+        if "run" in cmd:
+            skipped.append((kw.get("env") or {}).get("GATE_NO_INSTALL") == "1")
+        return _ok(stdout=_FRESH if cmd == _GATE_RECORD else _gate_json("lint", "vuln"))
+
+    with (
+        patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/x"),
+        patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
+    ):
+        assert verify_workspace(ws) is None
+
+    assert skipped == want
+    assert len(syncs) == (manager == "uv")

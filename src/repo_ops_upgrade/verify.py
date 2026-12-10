@@ -211,7 +211,9 @@ def _prefetch_commands(ws: Workspace) -> list[list[str]]:
     return [fetch] if fetch else []
 
 
-def _gate_verify(ws: Workspace, *, timeout: int, source: str = "default") -> str | None:
+def _gate_verify(
+    ws: Workspace, *, timeout: int, source: str = "default", installed: bool = False
+) -> str | None:
     """Verify *ws* by running the gates the project itself declares.
 
     ``gate --json`` executes nothing and exits 0 even when it detects nothing,
@@ -219,6 +221,9 @@ def _gate_verify(ws: Workspace, *, timeout: int, source: str = "default") -> str
     runs, tests included: a partial gate reporting green is the failure mode
     verify exists to catch. A missing ``gate`` CLI, or a project it detects
     nothing in, is a verify failure, not a cue to guess a command.
+
+    gate's frozen install runs once per verify: on the first pass, or never when
+    the caller already ran it (*installed*); later passes set ``GATE_NO_INSTALL``.
     """
     if not shutil.which("gate"):
         return f"gate not on PATH; verify of {ws.path} needs the gate CLI"
@@ -276,7 +281,10 @@ def _gate_verify(ws: Workspace, *, timeout: int, source: str = "default") -> str
         scan = _needing(names, needs, online_set)
         offline = [n for n in names if n not in scan]
         passes = [(n, online) for n, online in ((offline, False), (scan, True)) if n]
-    for pass_names, online in passes:
+    for index, (pass_names, online) in enumerate(passes):
+        pass_env = _NUGET_OFFLINE_ENV if ws.manager == "nuget" and not online else {}
+        if installed or index > 0:
+            pass_env = {**pass_env, "GATE_NO_INSTALL": "1"}
         proc = _timed_run(
             [
                 "gate",
@@ -289,7 +297,7 @@ def _gate_verify(ws: Workspace, *, timeout: int, source: str = "default") -> str
             ws.path,
             timeout=timeout,
             source=source,
-            env=_NUGET_OFFLINE_ENV if ws.manager == "nuget" and not online else None,
+            env=pass_env or None,
             network=online,
             scrub_auth=True,
         )
@@ -489,7 +497,8 @@ def verify_workspace(
         proc = _timed_run(precheck, ws.path, timeout=timeout, source=source)
         if proc.returncode != 0:
             return (proc.stderr or proc.stdout).strip() or f"{' '.join(precheck)} failed"
-        return _gate_verify(ws, timeout=timeout, source=source)
+        # The locked sync above is the install; gate need not repeat it.
+        return _gate_verify(ws, timeout=timeout, source=source, installed=True)
     if mgr == "pip-tools":
         return _verify_pip_tools(ws, timeout=timeout, source=source)
     if mgr == "container":
