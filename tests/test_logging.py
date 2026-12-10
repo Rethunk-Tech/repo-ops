@@ -31,3 +31,9 @@ def test_configure_logging_noop_on_none():
     before = logging.getLogger().level
     proc_mod.configure_logging(None)
     assert logging.getLogger().level == before
+
+
+def test_configure_logging_ignores_unknown_level():
+    before = logging.getLogger().level
+    proc_mod.configure_logging("fatal")
+    assert logging.getLogger().level == before
