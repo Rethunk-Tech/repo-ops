@@ -228,3 +228,41 @@ def test_pip_tools_constraints_file_contains_only_held_direct_deps(
             assert "typescript-stub<=6.999999.999999" in content
             assert "other-pkg" not in content
         assert not constraints_path.exists()
+
+
+@pytest.mark.parametrize("returncode", [0, 1])
+def test_apply_uv_lock_restores_manifest_the_clamp_rewrote(
+    tmp_path: Path, make_proc, returncode: int
+) -> None:
+    from repo_ops_py import uv_lock
+
+    lock_path = tmp_path / "uv.lock"
+    manifest = tmp_path / "pyproject.toml"
+    original = b'[project]\nname = "demo"\n'
+    manifest.write_bytes(original)
+    lock_path.write_text(
+        '[[package]]\nname = "typescript-stub"\nversion = "7.2.0"\n', encoding="utf-8"
+    )
+
+    def fake_run(cmd, cwd, timeout=None, env=None):
+        if cmd[:3] == ["uv", "lock", "--upgrade-package"]:
+            manifest.write_bytes(b"rewritten by the tool\n")
+            lock_path.write_text(
+                '[[package]]\nname = "typescript-stub"\nversion = "6.9.0"\n', encoding="utf-8"
+            )
+            return make_proc(returncode=returncode)
+        return make_proc()
+
+    with (
+        patch.object(
+            core_holds, "_global_holds_cached", return_value=(_held_rule("typescript-stub"),)
+        ),
+        patch.object(core_holds, "_repo_holds_cached", return_value=()),
+        patch.object(uv_lock, "run", side_effect=fake_run),
+    ):
+        if returncode:
+            with pytest.raises(RuntimeError, match="hold"):
+                uv_lock.apply_uv_lock(_uv_ws(tmp_path))
+        else:
+            uv_lock.apply_uv_lock(_uv_ws(tmp_path))
+    assert manifest.read_bytes() == original

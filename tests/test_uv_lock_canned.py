@@ -114,3 +114,9 @@ def test_check_uv_lock_parses_real_uv_output(tmp_path: Path, make_workspace) -> 
             make_workspace(tmp_path, ecosystem="py", manager="uv", label="demo")
         )
     assert [(c.name, c.from_ver, c.to) for c in changes] == [("packaging", "21.3", "26.3")]
+
+
+def test_raise_on_downgrade_names_the_lowered_package() -> None:
+    with pytest.raises(RuntimeError, match=r"uv lock --upgrade downgraded foo 1\.1 -> 1\.0"):
+        uv_lock._raise_on_downgrade({"foo": "1.1", "bar": "1"}, {"foo": "1.0", "bar": "2"})
+    uv_lock._raise_on_downgrade({"foo": "1.0"}, {"foo": "1.1"})
