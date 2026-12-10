@@ -117,3 +117,24 @@ def test_pip_tools_verify_no_req_in_skips_silently(tmp_path: Path, make_workspac
         make_workspace(tmp_path, ecosystem="python", manager="pip-tools", label="demo"),
     )
     assert result is None
+
+
+def test_pip_tools_verify_pip_compile_fallback(tmp_path: Path, make_workspace, make_proc) -> None:
+    """Without uv, pip-compile failure is reported and a missing requirements.txt fails."""
+    (tmp_path / "requirements.in").write_text("requests\n", encoding="utf-8")
+    ws = make_workspace(tmp_path, ecosystem="python", manager="pip-tools", label="demo")
+
+    def which(name: str) -> str | None:
+        return "/usr/bin/pip-compile" if name == "pip-compile" else None
+
+    with (
+        patch("repo_ops_upgrade.verify.shutil.which", side_effect=which),
+        patch("repo_ops_upgrade.verify.run", return_value=make_proc(1, "", "boom")),
+    ):
+        assert verify_workspace(ws) == "boom"
+
+    with (
+        patch("repo_ops_upgrade.verify.shutil.which", side_effect=which),
+        patch("repo_ops_upgrade.verify.run", return_value=make_proc(0, "requests==2.31.0\n")),
+    ):
+        assert verify_workspace(ws) == "requirements.txt missing after apply"
