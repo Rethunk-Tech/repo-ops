@@ -97,6 +97,21 @@ def test_cargo_registry_versions_follows_seek_pagination() -> None:
     assert len(requests) == 2
 
 
+def test_cargo_registry_versions_failure_is_not_cached() -> None:
+    requests: list[tuple[str, str, dict[str, str]]] = []
+    with (
+        patch(
+            _REGISTRY_CONNECTION, side_effect=_fake_connection([{}], status=500, requests=requests)
+        ),
+        pytest.raises(RuntimeError, match="HTTP 500"),
+    ):
+        _cargo_registry_versions(_CRATE)
+    ok = [{"versions": [{"num": "1.0.0"}], "meta": {"next_page": None}}]
+    with patch(_REGISTRY_CONNECTION, side_effect=_fake_connection(ok, requests=requests)):
+        assert _cargo_registry_versions(_CRATE) == ("1.0.0",)
+    assert len(requests) == 2
+
+
 @pytest.mark.parametrize(
     ("status", "document", "message"),
     [
