@@ -5,10 +5,13 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
+import pytest
+
 from repo_ops_lockfiles.constants import DENO_LOCKFILES, PY_LOCKFILES
 from repo_ops_lockfiles.snapshots import (
     _diff_lock_text,
     diff_workspace_snapshots,
+    package_json_paths,
     resolved_version_from_node_modules,
     restore_workspace_snapshot,
     snapshot_workspace_files,
@@ -187,11 +190,33 @@ def test_diff_lock_text_deduped_block_is_a_move_not_a_removal() -> None:
     ]
 
 
-def test_diff_lock_text_cap_keeps_the_first_fifty_names_sorted() -> None:
+def test_diff_lock_text_reports_a_vanished_package_as_removed() -> None:
+    before = 'foo@^1.0.0:\n  version "1.0.0"\n\nbar@^1.0.0:\n  version "2.0.0"\n'
+    after = 'bar@^1.0.0:\n  version "2.0.0"\n'
+    assert [(c.name, c.from_ver, c.to) for c in _diff_lock_text(before, after)] == [
+        ("foo", "1.0.0", "removed")
+    ]
+
+
+def test_diff_lock_text_reports_every_moved_package_sorted() -> None:
     names = [f"pkg{i:03d}" for i in range(60)]
     before = "".join(f'{n}@^1.0.0:\n  version "1.0.0"\n\n' for n in reversed(names))
     after = "".join(f'{n}@^1.0.0:\n  version "1.0.1"\n\n' for n in reversed(names))
-    assert [c.name for c in _diff_lock_text(before, after)] == names[:50]
+    assert [c.name for c in _diff_lock_text(before, after)] == names
+
+
+@pytest.mark.parametrize(
+    "manifest",
+    [b"[]", b'{"name": "\xe9"}', b'{"workspaces": ["", "/etc/*", "packages/*"]}'],
+)
+def test_package_json_paths_survives_hostile_manifests(tmp_path: Path, manifest: bytes) -> None:
+    (tmp_path / "package.json").write_bytes(manifest)
+    member = tmp_path / "packages" / "ui"
+    member.mkdir(parents=True)
+    (member / "package.json").write_text("{}")
+    paths = package_json_paths(tmp_path)
+    assert paths[0] == tmp_path / "package.json"
+    assert (member / "package.json" in paths) == manifest.startswith(b'{"workspaces"')
 
 
 def test_restore_deletes_a_lockfile_created_after_the_snapshot(tmp_path: Path) -> None:

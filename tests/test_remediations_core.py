@@ -100,7 +100,8 @@ def test_run_hooks_no_detect_no_entry(tmp_path: Path, make_workspace) -> None:
     assert result.remediations == []
 
 
-def test_run_hooks_exception_caught_per_hook(tmp_path: Path, make_workspace) -> None:
+@pytest.mark.parametrize("apply", [False, True])
+def test_run_hooks_exception_caught_per_hook(tmp_path: Path, make_workspace, apply: bool) -> None:
     """An exception in detect is caught; subsequent hooks still run."""
     result = _result(tmp_path, make_workspace=make_workspace)
     bad = core.RemediationHook(
@@ -115,7 +116,8 @@ def test_run_hooks_exception_caught_per_hook(tmp_path: Path, make_workspace) -> 
         lambda ws, ctx: ["would do good"],
         lambda ws, ctx: (True, ""),
     )
-    core.run_hooks([bad, good], result, apply=False)
+    core.run_hooks([bad, good], result, apply=apply)
+    assert (result.status == "fail") == apply
     ids = [e["id"] for e in result.remediations]
     assert "bad" in ids
     assert result.remediations[0]["status"] == "fail"

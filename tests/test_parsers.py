@@ -82,6 +82,24 @@ def test_versions_deno_lock_v3_packages_jsr():
         assert versions_deno_lock(p) == {"jsr:@scope/pkg@1.0.0"}
 
 
+def test_versions_deno_lock_v3_specifiers_and_npm(tmp_path: Path) -> None:
+    p = tmp_path / "deno.lock"
+    p.write_text(
+        '{"version": "3", "packages": {"specifiers": {"npm:chalk@5": "npm:chalk@5.3.0"},'
+        ' "npm": {"chalk@5.3.0": {}}}}'
+    )
+    assert versions_deno_lock(p) == {"npm:chalk@5.3.0"}
+
+
+def test_versions_pnpm_lock_malformed_yaml_falls_back_to_line_scan(tmp_path: Path) -> None:
+    p = tmp_path / "pnpm-lock.yaml"
+    p.write_text(
+        "packages:\n  foo@1.2.3:\n    resolution: {broken\n  '@scope/bar@2.3.4':\n"
+        "snapshots:\n  later@9.9.9:\n"
+    )
+    assert versions_pnpm_lock(p) == {"foo@1.2.3", "@scope/bar@2.3.4"}
+
+
 def test_versions_pnpm_lock_parses():
     content = """lockfileVersion: '6.0'
 
@@ -217,6 +235,12 @@ def test_versions_bun_lock_json_and_fallback():
         p = Path(tmp) / "bun.lock"
         p.write_text(content)
         assert versions_bun_lock(p) == {"foo@1.2.3"}
+
+
+def test_versions_bun_lock_truncated_json_falls_back_to_regex(tmp_path: Path) -> None:
+    p = tmp_path / "bun.lock"
+    p.write_text('{"packages": {"foo@1.2.3": ["foo@1.2.3"], "bar": ["bar@2.0.0"')
+    assert versions_bun_lock(p) == {"foo@1.2.3", "bar@2.0.0"}
 
 
 def test_bun_lock_missing_optionals_flags_unpublished_platform_binary(tmp_path: Path) -> None:
