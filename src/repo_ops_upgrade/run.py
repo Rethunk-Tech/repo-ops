@@ -863,8 +863,9 @@ def _run_upgrade_body(
                 _gh_actions_repos.append(_bundle.git_repo)
         if _all_uses:
             actions.prefetch_tag_info(_all_uses, run_tag_cache)
-        actions._designate_canary(_gh_actions_repos, fleet=not args.roots)
-        actions._prove_latest_gh_actions_tag(_gh_actions_repos)
+        _pinned_unproven = actions._pinned_unproven_tags(_gh_actions_repos)
+        actions._designate_canary(_gh_actions_repos, fleet=not args.roots, pinned=_pinned_unproven)
+        actions._prove_latest_gh_actions_tag(_gh_actions_repos, _pinned_unproven)
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as _actions_pool:
             list(_actions_pool.map(_scan_one_bundle_actions, list(bundles.values())))

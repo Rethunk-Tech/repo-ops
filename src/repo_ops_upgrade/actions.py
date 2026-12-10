@@ -354,14 +354,18 @@ def _pinned_unproven_tags(repos: list[Path]) -> dict[Path, str]:
     return pinned
 
 
-def _designate_canary(repos: list[Path], *, fleet: bool) -> None:
+def _designate_canary(
+    repos: list[Path], *, fleet: bool, pinned: dict[Path, str] | None = None
+) -> None:
     """The canary pins the highest unproven tag; else the first repo of a fleet sweep.
 
     A single-clone run that is neither holds: it must not canary an unproven tag.
+    *pinned* is :func:`_pinned_unproven_tags` of *repos* when the caller already has it.
     """
     if not repos:
         return
-    pinned = _pinned_unproven_tags(repos)
+    if pinned is None:
+        pinned = _pinned_unproven_tags(repos)
     if pinned:
         pick = max(pinned, key=lambda r: _tag_version(pinned[r]))
     elif fleet and repos:
@@ -372,9 +376,10 @@ def _designate_canary(repos: list[Path], *, fleet: bool) -> None:
         _CANARY_SWEEP["canary_slug"] = _repo_slug(pick) if pick else _NO_CANARY
 
 
-def _prove_latest_gh_actions_tag(repos: list[Path]) -> None:
+def _prove_latest_gh_actions_tag(repos: list[Path], pinned: dict[Path, str] | None = None) -> None:
     """Prove tags from the repos pinning the highest unproven gh-actions tags."""
-    pinned = _pinned_unproven_tags(repos)
+    if pinned is None:
+        pinned = _pinned_unproven_tags(repos)
     for repo in sorted(pinned, key=lambda r: _tag_version(pinned[r]), reverse=True):
         _maybe_prove_gh_actions_tag(repo, pinned[repo])
 
