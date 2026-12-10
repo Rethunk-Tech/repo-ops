@@ -454,6 +454,36 @@ def test_apply_continues_on_fetch_failure(tmp_path: Path, make_proc, capsys) -> 
     assert "WARN submodule sub-a" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("failing", ["fetch", "checkout"])
+def test_apply_oserror_in_git_is_a_report_only_failure(
+    tmp_path: Path, make_proc, failing: str
+) -> None:
+    """An OSError from git fails that one bump (not actionable) and the others proceed."""
+    link_a = _make_link(tmp_path, path="sub-a", url="https://example.com/a.git")
+    link_b = _make_link(tmp_path, path="sub-b", url="https://example.com/b.git")
+    seen: dict[str, int] = {}
+
+    def _git(repo: Path, *args: str, **kw: object):
+        if args[0] == failing and repo == link_a.git_repo:
+            raise OSError("boom")
+        seen[args[0]] = seen.get(args[0], 0) + 1
+        return make_proc()
+
+    with (
+        patch("repo_ops_upgrade.submodules._current_submodule_tag", return_value="v1.0.0"),
+        patch("repo_ops_upgrade.submodules._fetch_remote_tags", return_value=["v1.0.0", "v1.1.0"]),
+        patch("repo_ops_upgrade.submodules.run_git", side_effect=_git),
+        patch("repo_ops_upgrade.submodules.is_git_dirty", return_value=False),
+    ):
+        bumps = apply_submodule_tag_advances([link_a, link_b])
+
+    failed = next(b for b in bumps if b.path == "sub-a")
+    assert not failed.is_actionable
+    assert f"{failing} failed: boom" in failed.latest_tag
+    assert next(b for b in bumps if b.path == "sub-b").is_actionable
+    assert seen["add"] == 1  # only sub-b's gitlink is staged
+
+
 # ---------------------------------------------------------------------------
 # Integration: SubmoduleLink.url populated by discovery
 # ---------------------------------------------------------------------------
