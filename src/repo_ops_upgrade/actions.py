@@ -38,6 +38,7 @@ from repo_ops_upgrade.tags import sha_matches, sha_tags_for
 from repo_ops_upgrade.workflow_uses import (
     PinReplacement,
     WorkflowParseError,
+    is_sha_pin,
     parse_workflow_uses,
     update_workflow_pins,
 )
@@ -427,9 +428,6 @@ _MAJOR_TAG_RE = re.compile(r"^v(\d+)(?:\.|$)")
 # A release tag names at least major.minor (Rethunk-Tech/gh-actions ships v1.10, not v1.10.0).
 # A bare vN floats between releases, so it never counts as one.
 _EXACT_TAG_RE = re.compile(r"v(\d+)\.\d+(?:[.+-].*)?")
-
-# Full 40-hex SHA or short sha<hex> prefix
-_SHA_RE = re.compile(r"^(?:sha[0-9a-f]+|[0-9a-f]{7,40})$", re.IGNORECASE)
 
 # ---------------------------------------------------------------------------
 # actionlint severity classification
@@ -1005,7 +1003,7 @@ def _enforce_version_ceilings(
             continue
 
         info = action_tag_info(action, cache=tag_cache)
-        if _SHA_RE.fullmatch(pin):
+        if is_sha_pin(pin):
             if info is None:
                 raise clamp_failed(
                     action, rule.max_version, "actions", "tag fetch failed while resolving SHA pin"
@@ -1259,7 +1257,7 @@ def scan_actions(
         for uses in pins:
             action, pin = uses.action, uses.pin
             # SHA-pinned: refresh the digest, staying SHA-pinned.
-            if _SHA_RE.fullmatch(pin):
+            if is_sha_pin(pin):
                 # Digest refresh: stay SHA-pinned but advance the digest
                 # to the newest in-major release, preserving the # vN comment.
                 info = action_tag_info(action, cache=_cache)

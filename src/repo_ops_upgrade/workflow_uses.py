@@ -22,6 +22,20 @@ from repo_ops_core.git import git_repo_for
 _COMMENT_HINT_RE = re.compile(r"#\s*(v\d[\d.]*)")
 
 
+# Full 40-hex SHA or short sha<hex> prefix: the one reading of "this ref is a digest".
+_SHA_RE = re.compile(r"^(?:sha[0-9a-f]+|[0-9a-f]{7,40})$", re.IGNORECASE)
+
+
+def is_sha_pin(ref: str) -> bool:
+    """Whether *ref* is a commit digest (full or abbreviated) rather than a tag."""
+    return _SHA_RE.fullmatch(ref) is not None
+
+
+def pin_version_hint(ref: str, comment: str | None) -> str | None:
+    """The version a ``uses`` pin names: the trailing comment for a digest, else the ref itself."""
+    return comment if is_sha_pin(ref) else ref
+
+
 class WorkflowParseError(Exception):
     """Workflow YAML could not be loaded or walked."""
 

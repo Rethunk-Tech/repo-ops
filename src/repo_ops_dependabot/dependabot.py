@@ -89,6 +89,7 @@ from repo_ops_lockfiles.parsers import (
     versions_yarn_lock,
 )
 from repo_ops_py.requirements import normalize_requirement_name
+from repo_ops_upgrade.workflow_uses import pin_version_hint
 
 # ---------------------------------------------------------------------------
 # Data model
@@ -129,7 +130,6 @@ _USES_PIN_RE = re.compile(
     r"^\s*-?\s*uses\s*:\s*['\"]?([A-Za-z0-9_.-]+/[^@\s'\"]+)@([^\s'\"#]+)['\"]?(?:\s*#\s*(\S+))?",
     re.MULTILINE,
 )
-_SHA_PIN_RE = re.compile(r"[0-9a-f]{40}")
 
 
 def _strip_v(ver: str) -> str:
@@ -420,7 +420,7 @@ def _read_actions_pins(directory: Path, filenames: set[str], result: dict[str, s
         text = (directory / name).read_text(encoding="utf-8", errors="replace")
         for m in _USES_PIN_RE.finditer(text):
             action, ref, comment = m.groups()
-            tag = comment if _SHA_PIN_RE.fullmatch(ref) else ref
+            tag = pin_version_hint(ref, comment)
             if not tag or not _VER_RE.match(tag):
                 continue
             ver = _strip_v(tag)

@@ -495,6 +495,7 @@ def test_manifest_versions_reads_actions_pins(tmp_path: Path) -> None:
         f"      - uses: Rethunk-Tech/gh-actions/setup-go@{sha} # v1.13\n"
         "      - uses: actions/checkout@v4\n"
         f"      - uses: actions/cache@{sha}\n"
+        "      - uses: actions/setup-node@123abcd\n"
     )
     (wf / "old.yml").write_text(f"      - uses: Rethunk-Tech/gh-actions/setup-go@{sha} # v1.12\n")
 
@@ -504,6 +505,8 @@ def test_manifest_versions_reads_actions_pins(tmp_path: Path) -> None:
     assert versions["actions/checkout"] == "4"
     # An uncommented SHA carries no comparable version.
     assert "actions/cache" not in versions
+    # A short SHA is a digest, never version 123.
+    assert "actions/setup-node" not in versions
 
     title = (
         "chore(deps): bump Rethunk-Tech/gh-actions/setup-go from 1.12 to 1.13 in the actions group"
