@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from repo_ops_js_yarn.yarn import (
+    _latest_published_many,
     apply_yarn,
     behind_after_up,
     targeted_bump_behind,
@@ -204,6 +205,25 @@ def test_behind_after_up_asks_the_registry_once_per_workspace(tmp_path: Path) ->
 
     assert [c[:3] for c in calls] == [["yarn", "npm", "info"]]
     assert calls[0][3:5] == ["@sentry/nextjs", "next"]
+
+
+def test_registry_batches_split_at_the_chunk_boundary(tmp_path: Path) -> None:
+    names = [f"pkg{i}" for i in range(26)]
+    calls: list[list[str]] = []
+
+    def _run(cmd: list[str], cwd: object, timeout: object = None) -> MagicMock:
+        calls.append(list(cmd))
+        lines = [
+            json.dumps({"name": n, "dist-tags": {"latest": "2.0.0"}})
+            for n in cmd[3 : cmd.index("--json")]
+        ]
+        return MagicMock(returncode=0, stdout="\n".join(lines), stderr="")
+
+    with patch("repo_ops_js_yarn.yarn.run", side_effect=_run):
+        out = _latest_published_many(tmp_path, names)
+
+    assert len(calls) == 2
+    assert out == dict.fromkeys(names, "2.0.0")
 
 
 def test_behind_after_up_falls_back_per_package_when_the_batch_fails(tmp_path: Path) -> None:
