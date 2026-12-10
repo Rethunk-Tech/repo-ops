@@ -123,7 +123,7 @@ def find_container_files(directory: Path) -> list[Path]:
     # For each compose file found, also collect referenced build Dockerfiles.
     root = git_repo_for(directory) or directory
     for cf in list(found):
-        if _is_compose_name(cf.name) or "compose" in cf.name.lower():
+        if _is_compose_name(cf.name):
             for extra in _compose_build_dockerfiles(cf):
                 if not is_under_root(root, extra):
                     continue
