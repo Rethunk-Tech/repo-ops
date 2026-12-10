@@ -110,10 +110,6 @@ def _catalog_spec_is_behind(spec: str, target: str) -> bool:
     return _catalog_version_key(spec) < _catalog_version_key(target)
 
 
-def _catalog_spec_from_version(spec: str) -> str:
-    return normalize_version(spec)
-
-
 def _lock_versions_by_name(ws: Workspace) -> dict[str, list[str]]:
     """Every resolved version in the workspace lockfile, keyed by package name.
 
@@ -134,7 +130,7 @@ def _lock_versions_by_name(ws: Workspace) -> dict[str, list[str]]:
 def _catalog_lock_from_ver(name: str, spec: str, by_name: dict[str, list[str]]) -> str:
     matches = by_name.get(name) or []
     if not matches:
-        return _catalog_spec_from_version(spec)
+        return normalize_version(spec)
     return min(matches, key=_catalog_version_key)
 
 

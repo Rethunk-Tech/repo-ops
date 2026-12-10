@@ -9,7 +9,6 @@ from unittest.mock import patch
 
 from repo_ops_js_pnpm import pnpm
 from repo_ops_js_pnpm.pnpm import (
-    _catalog_spec_from_version,
     _catalog_specs,
     _pnpm_outdated,
     apply_pnpm,
@@ -54,10 +53,6 @@ def test_catalog_specs_reads_default_and_named_tables_skipping_protocols(
     ) == {
         "react": ["^18.2.0", "^18.2.0"],
     }
-
-
-def test_catalog_spec_from_version_strips_v_prefix() -> None:
-    assert _catalog_spec_from_version("^v18.2.0") == "18.2.0"
 
 
 def test_epoch_catalog_pin_is_not_treated_as_protocol(tmp_path: Path, make_workspace) -> None:
