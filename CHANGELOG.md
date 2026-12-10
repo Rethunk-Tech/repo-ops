@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 - Verify installs once: the locked `uv sync` stands in for gate's frozen install, and later gate passes set `GATE_NO_INSTALL=1`.
 - `--skip-fresh` skips a repo only when gate's own reuse verdict (fingerprint and gate set included) says its stored pass is reusable, not on tree freshness alone.
 - pip-tools verify runs the project's declared gates once `requirements.txt` is in sync, instead of passing on the drift check alone.
@@ -45,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - bun workspaces: a root apply that bumps member `package.json` files now commits those manifests with the lockfile instead of leaving them dirty.
 - Concurrent runs no longer delete each other's reports: run-dir pruning keeps every run younger than a 30-minute grace period regardless of the kept count, and a directory a sibling already removed is skipped.
 - A gate install pinned by `releases/download/vX/` URL moves its `sha256sum -c` digest with the version, read from the new release asset (`gh release view --json assets`); without a digest the pin is left alone and the run reports a failure instead of writing a checksum that fails CI.
@@ -72,6 +75,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - `apply` no longer treats a hand-edited manifest as a killed run's leftovers. It records the hash of every file it writes in `<git-dir>/repo-ops-inflight.json` and adopts only dirty files that still match, so an operator's edit is skipped as dirty, never reverted, and an untracked `go.sum` is never deleted. A run that wrote nothing no longer commits, and a path edited after apply is left uncommitted.
 - Verify fails when `gate` reports notes or leaves a partial record, instead of passing on a gate set it did not fully run.
 - Verify removes its private runtime dir when each command ends; they piled up by the thousand under `~/.cache/repo-ops/runtime`.
@@ -86,6 +91,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.26.1] - 2026-11-21
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - The release workflow starts again: it failed at startup since 0.26.0's workflow change because the verify job was granted no permissions. Releases attach the built wheel and sdist again, with build provenance.
 
@@ -114,6 +121,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - A failed `gh` lookup of action tags (rate limit, auth, network) is no longer cached as "no tags" for six hours. Failed lookups are counted in the summary and the run exits 1 instead of printing "0 bumps".
 - A lockfile never commits without its manifest: `pyproject.toml`, `Pipfile`, `deno.json` and `go.work` written by a package manager now count as apply's own edits.
 - Apply commits only the paths it wrote and lists concurrent edits by someone else as foreign. A named checkout never commits a file the operator edited, and a retry refuses a file that changed since apply.
@@ -139,6 +148,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - `sweep` skips clones of archived repositories.
 - `soup` syncs a row whose version the lockfile no longer holds.
 - Automated commit bodies name the repository, not its path; a NuGet-only apply names NuGet in the subject.
@@ -153,6 +164,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.25.5] - 2026-10-18
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - `apply` skips package lifecycle scripts and refuses Corepack URL locators.
 - Container digest checks follow a token realm only over https on the registry's own host (Docker Hub's auth host excepted).
@@ -196,6 +209,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - `apply` commits only owned edits, vetoes on action fail, restores a 600s
   timeout, keeps Actions and submodule work on their filters, includes the
   SOUP table in the deps commit, and stages Deno, pip-tools, precommit, and
@@ -230,6 +245,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - Actions scanning only ever read `.github/workflows/*.yml`, so a `uses:` pin
   inside a composite action's `action.yml`/`action.yaml` never got bumped or
   policy-checked. Both files are now discovered and scanned the same way,
@@ -258,6 +275,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.25.1] - 2026-09-21
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - Digest-pinned container images never left their original tag. `check_container`
   refreshed only the pinned tag's digest and returned before the tag resolver
@@ -310,6 +329,8 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **Auto-commits could sweep up whatever was already staged.** The commit now names its paths, so an operator's staged work stays out of repo-ops' commit.
 - **Child commits in umbrella repos failed on `index.lock: File exists`.** A parallel `git status` in the umbrella took the submodules' index locks (27 of 300 adds failed in a local repro). `GIT_OPTIONAL_LOCKS=0` is set for repo-ops and every subprocess (0 of 300).
 - **A failed verify now returns the repo to its exact pre-apply state.** Revert restored only lockfiles and manifests, so a `biome migrate` `$schema` bump and the upgraded `node_modules` survived (citadel and six Biome repos). Every file changed since apply is restored, edits that predate apply are kept, the tree is reinstalled from the restored lockfile, and a verify that raises reverts too.
@@ -351,6 +372,8 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **`inventory` missed most of the repositories it was pointed at.** Project rows came from a fixed `root/org/project` directory walk that never looked for `.git`, so what counted as a project depended entirely on how deep a checkout happened to sit. On a host-nested tree (`<root>/<host>/<org>/<repo>`) an entire GitHub org collapsed into a single row that absorbed every manifest beneath it; checkouts nested deeper — submodules, in-tree packages — had no row at all; dot-named repositories such as `.github` were skipped as hidden directories; and plain directories that were not repositories became rows, including `node_modules`, because `SKIP_DIRS` was never applied at that level. Against the reference fleet the report went from 19 rows to 119. Rows are now git checkouts found by the same discovery `pushed` and `audit` already used, and each row's manifest walk prunes the nested checkouts that have rows of their own, so a superproject is no longer credited with its submodules' dependencies. `--flat` is unaffected.
 
 - **Every ghcr.io digest refresh failed closed.** The registry token scope was taken from the `WWW-Authenticate` challenge on the `/v2/` probe, but that endpoint is not repo-specific, so a registry can only answer with a placeholder — ghcr.io returns a literal `repository:user/image:pull`. The token minted for that grants no access to the repo actually being queried, so the manifest HEAD 401'd and the pin was reported `[report-only] digest query failed` rather than refreshed. Scope is now always built from the repo being queried; only realm and service come from the challenge. docker.io was unaffected (it skips the probe entirely).
@@ -367,6 +390,8 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 ## [0.23.0] - 2026-08-15
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`audit --fix` could not pin an exact advisory-safe version for uv projects.** `apply_remediations` had dedicated branches for node, rust, deno and go, but `py-uv` fell through to the generic path — `uv lock --upgrade` followed by `uv sync`, a broad resolver-driven bump that may leave the vulnerable transitive dependency under-fixed while dragging every other dependency along with it. The targeted applier existed but was never wired to a call site; it now issues `uv add <package>==<version>` like the other ecosystems.
 - **A broken per-manager registration silently disabled `audit --fix` for that manager.** The `ImportError` was swallowed into a `skip` outcome, so a remediation simply did not happen and nothing said so. The swallow remains (a legitimately absent optional dependency must not crash the run) but now logs a warning naming the manager.
@@ -397,6 +422,8 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **`discover_repos` could never find a git submodule:** the underlying `find -type d -name .git` predicate structurally cannot match a submodule's `.git`, which is always a regular *file* (a gitlink pointing at `.git/modules/<name>`), never a directory. Every submodule in a monorepo was silently invisible to every scan/apply — `--submodules` only annotates parent-pointer-commit metadata and was never wired into repo discovery itself. `find` now matches `.git` as either a directory or a file. Verified against `Rethunk-Tech/Bastion`: repo count for the `actions` filter went from 3 (the top-level repo plus two submodules that happened to be reachable some other way) to the real 19.
 
 ## [0.22.2] - 2026-08-15
@@ -415,6 +442,8 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 - **Hold-declined bumps are reported:** a package a hold keeps in `behind_latest` is now named on its report row (`(latest; held <= 6, until 2026-11-01)`), counted in the behind-latest header (`, 1 held`), and rolled up as `packages_held` in the run summary and JSON report. Output is byte-identical when no holds are configured.
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Hold `ecosystem` filter silently matched nothing for JS workspaces:** `[[hold]]` rules documented `ecosystem = "js"`, but discovery labels every npm/yarn/pnpm/bun workspace `node`, so the filter matched no workspace, `resolve_hold` returned `None`, and the package was bumped past its `max_version` with no output at all. `resolve_hold` now normalizes `js`/`javascript` to `node` and `python` to `py`; an `ecosystem` value matching no known ecosystem or manager warns once on stderr rather than failing closed in silence.
 - **pnpm catalog lock `from_ver` prefix-matched package names:** catalog lock lookup now splits `name@version` (including scoped names) and keeps a token only when the package name equals the requested name, so `react` does not pick `react-dom`.
@@ -451,6 +480,8 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **Every bun `apply` logged a bogus `WARN corepack prepare bun@x.y.z --activate failed:` line:** `corepack_prepare` ran for all Node managers, but Corepack ships shims only for npm, pnpm, and yarn — a bun `packageManager` pin is an outright `Unsupported package manager specification` Usage Error. Corepack is now skipped entirely for managers it does not support (bun today), including the `corepack enable` call; npm/pnpm/yarn still prepare exactly as before. Purely log noise: the upgrade itself always used the real `bun` on PATH. A genuine prepare/enable failure now also falls back to stdout when stderr is empty, so the warn carries Corepack's actual message instead of trailing off blank (Corepack prints Usage Errors on stdout).
 
 ## [0.22.0] - 2026-07-25
@@ -460,6 +491,8 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 - **Targeted bump releases legacy (unheld) `resolutions`/`overrides`/`pnpm.overrides` pins:** every `--*-targeted-bump` retry loop (yarn/npm/pnpm/bun) now releases a manifest-level pin for the package being bumped when no active `[[hold]]` rule covers it, before running the install command — a naked pin predates the hold feature (0.21.0) or was a one-off fix never promoted to a tracked hold, and treating it as a permanent silent hard stop just accumulates dependency debt. An active hold is left completely untouched (still respected via its ceiling). Safe by construction: the existing snapshot/revert-on-no-advance path in every `targeted_bump_behind` reverts the pin edit too if the retry doesn't actually land. See `repo_ops_js.overrides.release_unheld_pin`.
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`--yarn-targeted-bump` / `--bun-targeted-bump` never got a chance to run against a resolutions/overrides-blocked package (#121 follow-up):** yarn's and bun's ghost-bump guard fired immediately after the first bulk update pass and raised, failing the whole workspace before the per-package targeted-bump retry loop ever executed — so enabling targeted-bump did not actually help the exact case it exists for. The initial guard now defers a blocked target to the targeted-bump retry (which can also release an unheld pin, see above) instead of hard-failing; a target still unresolved after that best-effort retry is reported via the normal `behind_latest` path, same as any other targeted-bump miss. `guards.assert_targets_resolved` is unchanged for callers with no fallback (targeted-bump disabled) — a ghost bump there still raises loudly, as it should.
 
@@ -471,6 +504,8 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **`workflow_roundtrip_text` reformatted block-sequence indentation on a no-op load+dump:** the ruamel.yaml round-trip loader used for workflow-YAML drift checks wasn't configured with GitHub Actions' conventional sequence indent style (dash offset two spaces past the parent key), so a no-op load+dump reindented every `- item` line in a file using that style — caught by this repo's own `ci.yml` after an unrelated Action-pin bump. The actual `--actions-*` pin-rewrite path was never affected (it already used byte-preserving targeted line edits, not a full re-dump).
 
 ### Changed
@@ -480,6 +515,8 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 ## [0.20.4] - 2026-07-21
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`verify` fast-path silently skipped the type-check gate for `pyrefly`-only repos (#155):** `verify.py`'s dev-deps heuristic only recognized `mypy`; repos already standardized on `pyrefly` (bakeoff, repo-ops itself, Albinogeek/Personal/tools, sagaforge, paper-trail) got no type-check gate at all instead of a failure. Added a matching `pyrefly` branch (`uv run pyrefly check .`), checked after `mypy` so a repo carrying both keeps the `mypy` gate.
 
@@ -492,6 +529,8 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **`apply --commit` remediation-written files dropped from root-workspace commits (#154):** a root-scanned workspace's applied remediation (e.g. `biome_schema` rewriting `biome.json`'s `$schema` URL after a `@biomejs/biome` bump) is now staged alongside the lockfile — previously it was silently dropped, since the basename-only root match only ever considered the package manager's own manifest/lockfile. `upgrade_scoped_paths()` now unions in each applied remediation hook's own declared `files`, so this also covers future remediations that write a root-level file outside the manager's manifest/lockfile.
 
 ## [0.20.2] - 2026-07-21
@@ -499,6 +538,8 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 Note: `v0.20.1` was tagged but its release build failed the `ruff format --check` gate before publishing any artifacts; superseded immediately by this version. Do not use `v0.20.1`.
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`apply` sibling-workspace dirty-skip false positive (#152):** the dirty-worktree check is now snapshotted once per repo bundle before any of its workspaces are processed, instead of re-checked live before each workspace — an earlier workspace's own already-applied (not yet committed) changes in the same repo/run no longer make every later sibling workspace look dirty and get skipped outright.
 - **`apply --commit` nested yarn-workspace manifest dropped (#153):** when the scanned workspace is a monorepo root (`rel == "."`), a nested workspace member's `package.json` touched as a side effect of resolving a peer/group-constrained bump elsewhere in the tree is now staged and committed alongside the root lockfile, scoped to the root's own declared `workspaces` globs — previously it was silently dropped, leaving the lockfile and manifest out of sync on `main`.
@@ -514,6 +555,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 - **`dependabot` uv.lock high-confidence parser (#150):** `uv.lock` `[[package]]` entries feed the supersession check like npm/yarn/pnpm/bun and go.mod/Cargo.lock, so already-resolved Python-ecosystem PRs are detected (and auto-closable) instead of falling through to the never-auto-closed text-search fallback; PR-title package names are PEP 503-normalized before lookup.
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`container-refresh-sha` multi-stage digest drift (#151):** every `FROM ...@sha256:...` occurrence is now checked and refreshed independently instead of deduping by image:tag — a stage that already carries the current digest no longer shadows a sibling stage with a stale one, and apply patches every line with an outdated ref (registry digest lookups remain deduped per image:tag).
 - **Bundled skill AGENTS.md** re-synced with the root `AGENTS.md` `--latest` coverage-rule trim.
@@ -539,6 +582,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **Hatch plan/apply alignment:** without `uv.lock` and without `--migrate-to-uv-lock`, check no longer reports actionable drift (apply was already a no-op).
 - **`go_generate` remediations:** default-off on the production `dispatch` path unless `REPO_OPS_REMEDIATE_GO_GENERATE=1` (closes env-gate bypass).
 - **Timeouts:** `find_timeout` / SETTINGS defaults unified at **60s**; docs reconciled.
@@ -556,6 +601,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 ## [0.18.1] - 2026-07-14
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`apply`/`plan` `--json`/`--json-out` no longer drops co-located non-container workspaces:** result reconciliation keyed only by path, so a Dockerfile next to `package.json` (or any other manifest) overwrote the earlier ecosystem's result with the container one. Keys are now `(path, manager)`. (#146)
 
@@ -580,6 +627,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **npm/pnpm behind-latest hints are targeted-bump-aware**, matching yarn (#131 parity): once the targeted-bump flag was passed, the hint reports the fallback was attempted instead of re-suggesting a flag or claiming "no latest mode" applies; bun joins the same map.
 - **Targeted-bump ghost-version guard (bun/npm):** when `assert_targets_resolved` detects a ghost bump after an apparently successful install, the workspace snapshot is now restored and the package returns to the still-behind list instead of the exception leaving a corrupted lockfile.
 - **Stale `container` module docstring** claimed credential helpers and ECR auth were report-only; both shipped in 0.17.2 — the docstring now describes the credential-helper/ECR flow.
@@ -597,6 +646,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 - **Submodule `.gitmodules` URL command injection:** an untrusted `url` field from a scanned repo's `.gitmodules` reached `git ls-remote`/`git fetch` with no `--` separator and no transport restriction, letting a malicious `ext::` URL execute arbitrary commands or a leading-dash URL inject options. Both call sites now insert a `--` separator before the URL and set `GIT_ALLOW_PROTOCOL=https:ssh`.
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`audit --fix` now actually patches bun workspaces:** bun had no advisory-safe-version override mechanism (unlike npm/pnpm/yarn) and no per-package remediation extraction from `bun audit --json`, so `--fix` silently no-opped for bun-managed repos while reporting success.
 - **CVSS scoring corrected to the full CVSS v3.1 base-score formula:** the previous approximation averaged only the Confidentiality/Integrity/Availability impact letters, under-scoring exploitable-but-narrow-impact vulnerabilities (e.g. a real 7.5 scored ~3.3) — enough to let a High-severity finding pass `--fail-on high` undetected.
@@ -648,6 +699,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **actionlint shellcheck warnings no longer fail the run:** actionlint findings were treated as a single binary pass/fail on the process exit code, so a cosmetic shellcheck warning (e.g. `SC2034:warning` "unused variable") was promoted to a fatal entry under `Failures:` and forced exit code 1. Findings are now classified per-severity — only error-class findings (native actionlint errors, shellcheck `:error:`) under `lint_level=block` are fatal; warning/info/style shellcheck findings (and all of `lint_level=warn`) become non-fatal `warn` rows and pin bumps proceed. Unrecognized output stays fatal (conservative default).
 - **Generated Wails `wailsjs/` bindings dirs are skipped:** `wailsjs` is now in `SKIP_DIRS`, so generated Wails JS-binding stubs (a `package.json` with no lockfile / no `packageManager`, not a workspace member) no longer surface as node discovery skips — matching the existing pruning of Wails' `build`/`dist`/`out`.
 - **Not-actionable discovery skips de-emphasized:** manifests with nothing to upgrade (no lockfile / no package manager / outside a git repo — e.g. Capacitor mobile subprojects) are reframed from a `Discovery skips` block beneath `Failures:` into an explicitly informational `Skipped (not actionable — informational, no action needed)` section, so a clean run no longer reads as if it had warnings. They were never counted in `failure_count`.
@@ -664,6 +717,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 ## [0.17.1] - 2026-06-19
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Yarn extraction concurrency cap (`--yarn-jobs` / `REPO_OPS_YARN_MAX_CONCURRENCY`, default 2):** the workspace `--jobs` pool could launch one Yarn Berry isolated-copy extraction per worker, each unpacking its cache into `/tmp` — on large monorepos this exhausted the disk (`ENOSPC`) and failed otherwise-valid yarn checks. Concurrent yarn extractions are now bounded by a process-wide semaphore, independently of `--jobs`, so non-yarn ecosystems keep full parallelism.
 
@@ -683,6 +738,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 - **`pushed` reflog lookup is O(refs), not O(pushes×refs) (#135):** `_reflog_pre_sha` reuses a single per-ref reflog fetch; output is byte-identical.
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Codebase audit batch** (correctness fixes across all ecosystems): config TOML loads on Python 3.10 (`tomli` fallback); the no-`tomllib` warning fires once; first-run state cache is thread-safe under the worker pool; common-dir dedup keeps the first-seen path; `install-skill --dry-run` exits 0 on an existing target; `verify.skip=true` no longer marks a workspace failed; per-repo `verify.timeout` is honored for hatch/pip-tools/poetry/`go mod verify`; remediations are skipped when an apply already failed; commit scoping never sweeps a pre-dirty workflow; the commit-skip reason carries the real verify error.
 - **JS:** `npm outdated --json` parse is guarded against non-JSON output; targeted bump no longer moves a `peerDependencies` entry into `dependencies`; override audit respects pre-release suffixes; env flags accept `on` consistently; corepack failures are surfaced; the `nodeLinker: pnpm` ghost-bump guard stays active; dead code removed.
@@ -718,6 +775,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **yarn ghost bumps now detected:** `apply_yarn` resolves intended targets (resolutions-stripped probe) and runs the shared ghost-bump guard after apply — a `resolutions` pin blocking an upgrade now fails the workspace instead of silently reaching commit. Plug'n'Play workspaces honestly skip the guard with a note. (#121)
 - **Env-overridable timeouts apply everywhere (#118):** all plugin checkers/appliers (go, rust, uv, hatch, pip-tools, poetry, yarn, bun, npm, pnpm, remediations) migrated from bare `TIMEOUT_CHECK`/`TIMEOUT_APPLY` constants to the `REPO_OPS_TIMEOUT_*` resolvers.
 
@@ -744,6 +803,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **Actions-only commits no longer sweep pre-existing dirty files:** the post-apply commit stages only paths this run actually modified (workspace lockfiles/manifests from results plus explicitly bumped workflow paths) — a pre-dirty `yarn.lock` stays dirty instead of riding along in a `chore(ci)` commit. Also fixed sibling-directory prefix matching (`packages/foo` vs `packages/foobar`). (#116)
 - **Pin bumps are byte-preserving:** workflow pin updates now edit only the `uses:` line in the original text instead of round-tripping the whole YAML document — no more 51-line reindent diffs for a one-line bump. (#117)
 - **Mixed-ecosystem commit subjects:** the conventional-commit classifier enumerates all matched ecosystems instead of first-match-wins, so a Go+Node+CI commit is no longer titled `chore(ci)`.
@@ -763,6 +824,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 - **Actions: exact tag pins advance within their major when upstream has no floating `vN` tag:** pins like `astral-sh/setup-uv@v8.1.0` (only `vN.M.P` tags published) could never move — normalize had no bare major to collapse to and the pin was hidden from the report (`pin == latest`). Such pins now bump to the highest exact tag within their current major, the tag-pin analog of #109's SHA digest refresh. (#115)
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **yarn conservative mode actually upgrades now:** default (non-latest) mode ran bare `yarn up`, a Yarn 4 no-op that resolves and installs but upgrades nothing — every run reported `0 upgrade(s)` on yarn workspaces while plain in-range bumps sat unapplied and Dependabot kept filing PRs repo-ops should have superseded. Conservative mode now runs `yarn up -R '*'` (re-resolve within existing ranges, ranges untouched); latest mode keeps behind-latest reporting and targeted bumps on top. (#114)
 - **Go ghost upgrades eliminated:** `go list -m -u all` enumerates the full module graph including modules no build package needs; bumping those was immediately undone by `go mod tidy`, yet they were counted as upgrades — a run claimed "50 package(s) upgraded" with every worktree byte-identical afterward. Check/plan and explicit-mode `go get` targets are now filtered to modules recorded in the workspace `go.mod`. The post-apply fallback that re-ran the checker on the clean tree and reported still-available updates as applied changes is also removed. (#113)
@@ -788,6 +851,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 - **AGENTS.md quick reference:** invocations, DEFAULT_ROOTS, `--latest` umbrella, workflow, flags cheat sheet, and explicit do-not-explore guidance for routine maintenance runs.
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Actions-only repos now commit under `--commit`:** `_bundle_apply_ok` bailed with "no workspaces" before considering action bumps, so a repo with workflows but no package manifest applied action bumps to the worktree but never committed them. (#107)
 - **A dirty sibling no longer blocks committing a clean workspace's bump:** the post-apply dirty guard was repo-wide (`any(started_dirty)`, itself repo-wide via `is_git_dirty`), so under `--jobs` one dirty/skipped workspace dropped every other workspace's commit. A dirty-start repo now scopes the commit to the upgrade's own paths instead of skipping wholesale; a root-workspace manifest (e.g. `package.json`) is no longer dropped from that scoped commit. (#108)
@@ -838,6 +903,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **`set_version.py` show mode** now exits 1 when any manifest version is unparseable, completing the exit-code contract #98 added to the set/bump paths (the show path silently exited 0). (#100)
 
 ### Documentation
@@ -856,6 +923,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 - **Expanded lint coverage:** ruff now enforces flake8-bandit (`S`), flake8-simplify (`SIM`), flake8-comprehensions (`C4`), and ruff-native (`RUF`) rules on top of `E/F/I/UP/B`. `S603`/`S607` are ignored project-wide (invoking package managers by name off `PATH` is repo-ops's purpose, not a vulnerability) and tests ignore `S101`/`S108`; the remaining best-effort exception swallows are annotated. The `scripts/` directory is now linted and formatted alongside the packages.
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Actions pin update (read-only / vanished workflow file):** `update_workflow_pins` now wraps its YAML load *and* write in `OSError` handling, raising `WorkflowParseError` like `parse_workflow_uses` already did, so a read-only or mid-scan-deleted `.github/workflows/*.yml` is recorded as a failed bump instead of an uncaught `PermissionError`/`OSError` aborting the entire actions run. (#77)
 - **Override audit (range/caret pins):** `overrides_audit` no longer fires a false `OVERRIDE stale` for range pins (`^1.2.3`, `~`, `>=`). The string-equality stale check is now gated to exact semver pins, so an in-range higher resolved version (e.g. `1.2.5` satisfying `^1.2.3`) passes silently while the floor comparison still flags genuine downgrades. (#78)
@@ -884,6 +953,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 ## [0.7.1] - 2026-06-04
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Workspace-member matching (sibling bleed):** uv/yarn/npm and Cargo workspace-member matching is now separator-bound, so a member pattern targeting `packages/foo` no longer also claims the sibling `packages/foobar`, and a bare `apps` pattern no longer claims `apps-legacy`. Previously a `startswith` prefix test with no path-boundary check silently folded sibling workspaces into a member and dropped them from the outdated scan. Fixed in place in all three checkers (`path_is_uv_workspace_child`, `path_is_yarn_workspace_child`, the upgrade `discovery` matcher). (#59)
 - **Version normalization (operator whitespace + build metadata):** `normalize_version` now strips whitespace left behind by a range operator (`>= 1.2.3` → `1.2.3`, previously yielding a `(0, 2, 3)` tuple) and drops `+build` metadata (`1.2.3+build.1` → `1.2.3`, previously `(1, 2, 3, 1)`). Leading `v`/`V` and `-prerelease` stripping are unchanged. (#60)
@@ -915,6 +986,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 - **GitHub Actions SHA-pin policy (behavior change vs #21):** `scan_actions` now defaults to keeping SHA pins (`keep_sha=True`). Converting a hardened `actions/checkout@<sha>` to a floating major tag now requires explicit opt-in via `--actions-unpin-sha`; the inline version-hint comment (`# v4`) is preserved on SHA-pinned lines. The previous flag `--actions-keep-sha` is retained as a deprecated no-op. This reverses the default established by #21. (#25)
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Discovery:** Bare default-root `plan`/`apply` now discovers package-manifest workspaces (npm/yarn/pnpm/bun, Go, Python, Rust) at any depth below a root, not just at a fixed `<root>/<org>/<proj>` layout. The non-flat walker previously hardcoded a two-level descent, so checkouts laid out as `/usr/local/src/com.github/<org>/<repo>` (or flat roots like `~/Projects`) silently yielded **zero** workspaces while Actions drift still surfaced — a false sense of completeness. Package discovery now reuses the same depth-agnostic git-repo walk that drives Actions discovery, so both ecosystems cover the same repos. Also surfaces repos nested one level deeper (e.g. `<org>/Bastion/<repo>`) whose dependency drift was previously invisible at every root depth. (#23)
 - **Discovery (multiple workspaces per repo):** Each repo is now scanned recursively, so *every* manifest in its tree is enumerated rather than just one per repo. A repo with a Go module at its root and a node app in `web/` now yields both workspaces; repos whose only manifest sits in a subdirectory (`web/`, `www/`, …) are discovered again. uv workspace members (`[tool.uv.workspace].members`, governed by the root `uv.lock`) and npm/yarn `workspaces` members are suppressed so monorepos surface once at the root rather than exploding into per-member entries. (#24)
@@ -956,6 +1029,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **CLI:** Bare subcommands (e.g. `repo-ops plan` with no path args) no longer fail with `root does not exist: <cwd>/plan`. The dispatcher forwarded `None` instead of the empty remainder list, so the handler's argparse fell back to `sys.argv[1:]` and re-consumed the subcommand token as a positional root. Bare subcommands now correctly scan `DEFAULT_ROOTS`.
 - **Types:** Resolved all mypy errors across `inventory`, `upgrade`, and `core` (including a real `_has_actionable_repo_changes` return-type bug that returned a list where `bool` was declared). The CI mypy gate is now green.
 
@@ -981,6 +1056,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 - **Docs:** Ecosystem upgrade modes, discovery flags, and tier docs no longer pin release versions in agent/human tiers.
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Security / plan isolation:** Allowlist `packageManager` values; skip Corepack during plan check; Hatch plan checks use a temporary venv; `install-skill` rejects unsafe `--dest` paths; discovery validates cwd and scan roots; default `find` omits `-L` follow symlinks.
 - **Parallel apply:** Fail-fast batch exit no longer raises `KeyError` when a sibling repo stops early.
@@ -1014,6 +1091,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **Bun plan:** Prefer JSON `outdated` output and filter table junk from stdout parsing ([#12](https://github.com/Rethunk-Tech/repo-ops/issues/12)).
 - **JS remediations apply:** Report apply outcome text instead of repeating plan copy ([#11](https://github.com/Rethunk-Tech/repo-ops/issues/11)).
 
@@ -1025,6 +1104,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **Go mvs apply:** use `go get -u -t all` instead of `go get -u ./...` / `go get -t -u ./...` so transitives and indirects update in one step.
 
 ### Changed
@@ -1035,17 +1116,23 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **Bun apply:** run `bun update <pkg>@<version>` from `check_bun` results instead of `bun update --latest`, which rewrote lockfile roots to the literal `"latest"` specifier (#8).
 
 ## [0.3.3] - 2026-05-31
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - **Go plan/apply:** parse `go list -m -u -json` stdout with a streaming JSON decoder so pretty-printed multi-line module objects work (previously treated output as JSONL and failed every Go root).
 
 ## [0.3.2] - 2026-05-30
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **GitHub Actions apply:** replace workflow pins only on matched `uses:` lines so shorter tags are not applied as substrings of longer pins (#5).
 - **Yarn plan:** isolated snapshots copy `.yarn/releases/` (Berry) and `file:../` sibling checkouts; failed `yarn up` / `install` errors include a stderr tail in plan JSON (#6).
@@ -1062,6 +1149,8 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 - Bundled agent skill (`repo_ops/skills/repo-ops/SKILL.md`) and `repo-ops install-skill` to copy it into `~/.cursor/skills/repo-ops/` and `~/.claude/skills/repo-ops/` (`--target`, `--force`, `--dry-run`, `--home`, `--dest`).
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - `repo-ops plan` / `apply` with `--json`: discovery SKIP/WARN lines no longer print during the scan; they appear in JSON `skipped` / `warnings` arrays so stdout stays a single JSON document.
 
@@ -1091,12 +1180,16 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- Node verify installs once: its immutable install stands in for gate's frozen install.
+
 - CLI tables: shared column padding so headers align with data (`repos-inventory`, `repos-pushed`).
 - Inventory `--flat .`: use resolved directory name when `Path('.').name` is empty (Python 3.12+).
 
 ## [0.2.4] - 2026-05-29
 
 ### Fixed
+
+- Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - Discovery: find `.git` directories without pruning them away (fixes `repos-pushed` and shared repo discovery).
 - Inventory: count Python dependency edges from `uv.lock` and `pyproject.toml` lockfiles.

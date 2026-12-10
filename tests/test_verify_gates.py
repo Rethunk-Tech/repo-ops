@@ -1012,6 +1012,7 @@ def test_nuget_restores_without_solution_skips_vendored_dirs(tmp_path: Path) -> 
         ("rust", "rust", [False, True]),
         # the locked uv sync is the install: gate installs on no pass
         ("uv", "python", [True, True]),
+        ("npm", "node", [True, True]),
     ],
 )
 def test_the_frozen_install_runs_once_across_gate_passes(
@@ -1022,7 +1023,7 @@ def test_the_frozen_install_runs_once_across_gate_passes(
     syncs: list[list[str]] = []
 
     def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
-        if cmd[:2] == ["uv", "sync"]:
+        if cmd[:2] in (["uv", "sync"], ["npm", "ci"]):
             syncs.append(cmd)
         if "run" in cmd:
             skipped.append((kw.get("env") or {}).get("GATE_NO_INSTALL") == "1")
@@ -1035,4 +1036,4 @@ def test_the_frozen_install_runs_once_across_gate_passes(
         assert verify_workspace(ws) is None
 
     assert skipped == want
-    assert len(syncs) == (manager == "uv")
+    assert len(syncs) == (manager in ("uv", "npm"))

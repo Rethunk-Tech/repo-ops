@@ -410,7 +410,8 @@ def verify_node(ws: Workspace) -> str | None:
 
     cfg_script = profile.get("script")
     if cfg_script is None:
-        return _gate_verify(ws, timeout=timeout, source=source)
+        # The immutable install above is the install; gate need not repeat it.
+        return _gate_verify(ws, timeout=timeout, source=source, installed=bool(lock))
     script_name = str(cfg_script).strip()
     # Explicit empty string in config → skip script step.
     if not script_name:
