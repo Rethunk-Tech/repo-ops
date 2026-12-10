@@ -256,7 +256,7 @@ def _print_report(results: list[GateResult], *, elapsed: float) -> None:
                 log = r.logs[index] if index < len(r.logs) else ""
                 print(f"       {name}  {log}" if log else f"       {name}")
             if not r.failed and r.detail:
-                print(f"       {r.detail.splitlines()[0][:160]}")
+                print(f"       {first_error_line(r.detail)[:160]}")
     slowest = sorted(ran, key=lambda r: -r.elapsed_s)[:5]
     print()
     print("Summary")
