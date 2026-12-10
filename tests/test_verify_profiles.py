@@ -101,10 +101,31 @@ class TestVerifyScriptFromConfig:
         assert any("build:prod" in c for c in fake_run.calls), (
             f"expected build:prod in {fake_run.calls}"
         )
-        # gate must NOT have been called when config names the script
-        assert not any(c[0] == "gate" for c in fake_run.calls), (
-            f"gate must not run when config overrides: {fake_run.calls}"
+        # The script is the only thing gate runs: no listing, no whole-project run.
+        gate_calls = [c for c in fake_run.calls if c[0] == "gate"]
+        assert gate_calls == [
+            ["gate", "--ndjson", "--timeout", "0", "--", "npm", "run", "build:prod"]
+        ]
+
+    def test_config_script_failure_keeps_its_exit_status_and_gate_summary(
+        self, tmp_path: Path, make_workspace
+    ) -> None:
+        _write_pkg(tmp_path, {"probe": "false"})
+        (tmp_path / ".repo-ops.toml").write_text('[verify]\nscript = "probe"\n', encoding="utf-8")
+        ws = make_workspace(tmp_path, manager="npm", ecosystem="node", label="demo")
+        line = json.dumps(
+            {"name": "probe", "status": "fail", "log": "/var/tmp/gate/p.log", "summary": "boom"}
         )
+
+        def run(cmd: list[str], *a: Any, **k: Any) -> Any:
+            code = 3 if cmd[0] == "gate" else 0
+            return CompletedProcess(cmd, code, stdout=line + "\n", stderr="")
+
+        with patch("repo_ops_upgrade.verify.run", side_effect=run):
+            result = verify_node(ws)
+
+        assert result is not None
+        assert "exited 3" in result and "boom" in result and "/var/tmp/gate/p.log" in result
 
     def test_config_script_runs_scrubbed_and_offline(
         self, tmp_path: Path, make_workspace, fake_run: Any

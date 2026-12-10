@@ -38,7 +38,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
 import shutil
 import subprocess
 import tempfile
@@ -56,6 +55,7 @@ from repo_ops_core.constants import GO_MODULE_MODE_ENV, TIMEOUT_VERIFY
 from repo_ops_core.filesystem import cache_dir
 from repo_ops_core.process import run
 from repo_ops_core.walk import iter_scanned_dirs
+from repo_ops_gates.record import ndjson_failures
 from repo_ops_js.workspaces import pm_ignore_scripts_env, pm_run_prefix, with_ignore_scripts
 from repo_ops_models import OwnedEdit, Workspace
 from repo_ops_py.requirements import parse_requirements_lines
@@ -65,63 +65,26 @@ from repo_ops_upgrade.constants import YARN_PEER_WARN
 logger = logging.getLogger(__name__)
 
 
-_ANSI = re.compile(r"\x1b\[[0-9;]*m")
-_ERROR_LINE = re.compile(r"\b(error|failed|fail|cannot|unexpected)\b", re.IGNORECASE)
-_ERROR_LINES_MAX = 20
+def _gate_failure_detail(proc: Any, failed: list[dict[str, Any]]) -> str:
+    """Failure text for a failed ``gate --ndjson`` run.
 
-
-def _failed_gate_logs(record_json: str) -> list[str]:
-    """Log paths of the gates gate's result record shows as not passed."""
-    try:
-        gates = json.loads(record_json).get("gates") or []
-        return [
-            g["log"] for g in gates if g.get("log") and g.get("status") not in ("ok", "skipped")
-        ]
-    except (ValueError, AttributeError, TypeError):
-        return []
-
-
-def _log_error_lines(logs: list[str]) -> str:
-    """Lines of the failed steps' full logs that name the failure.
-
-    gate's tail is the last N lines, and parallel tasks (turbo) interleave their
-    output, so the real error can sit above it. Empty when no log is readable.
+    *failed* are this run's own failed NDJSON entries, so an older record or an
+    allowed gate is never blamed. Each carries gate's bounded ``summary`` and its
+    full ``log`` path. stdout is the NDJSON stream, so the text is stderr from the
+    first ``gate: FAIL`` line (before it are progress lines naming steps that
+    passed); a failure before any gate ran has only stderr.
     """
-    hits: dict[str, None] = {}
-    for log in logs:
-        try:
-            text = Path(log).read_text(errors="replace")
-        except OSError:
-            continue
-        hits.update(
-            dict.fromkeys(
-                ln.strip() for ln in _ANSI.sub("", text).splitlines() if _ERROR_LINE.search(ln)
-            )
-        )
-    return "\n".join(list(hits)[:_ERROR_LINES_MAX])
-
-
-_SCRIPT_TAIL_LINES = 20
-
-
-def _gate_failure_detail(proc: Any, names: list[str], logs: list[str]) -> str:
-    """Failure text starting at the first ``gate: FAIL`` line.
-
-    gate writes progress lines (``gate: install: ...``) to stderr before any
-    step runs; leading with stderr names a step that passed. The FAIL line and
-    the failed gates' ``logs`` (from gate's result record) name where it went.
-    """
-    lines = (proc.stdout + "\n" + proc.stderr).splitlines()
+    lines = proc.stderr.splitlines()
     start = next((i for i, ln in enumerate(lines) if ln.startswith("gate: FAIL")), None)
-    if start is not None:
-        tail = [ln for ln in lines[start:] if not ln.startswith("gate: install:")]
-        detail = "\n".join(tail).strip()
-        detail += "".join(f"\ngate: full log  {log}" for log in logs)
-        errors = _log_error_lines(logs)
-        if errors:
-            detail = f"{detail}\n--- error lines from the full log ---\n{errors}"
-        return detail
-    return (proc.stderr or proc.stdout).strip() or f"gate run {' '.join(names)} failed"
+    detail = "\n".join(ln for ln in lines[start or 0 :] if not ln.startswith("gate: install:"))
+    detail = detail.strip()
+    for entry in failed:
+        name = entry.get("name") or entry.get("display") or "gate"
+        if isinstance(entry.get("log"), str) and entry["log"]:
+            detail += f"\ngate: full log  {entry['log']}"
+        if isinstance(entry.get("summary"), str) and entry["summary"].strip():
+            detail += f"\n--- {name}: failure summary ---\n{entry['summary'].strip()}"
+    return detail.strip() or "gate run failed"
 
 
 def _timeout_failure(timeout: int, source: str) -> str:
@@ -314,7 +277,14 @@ def _gate_verify(ws: Workspace, *, timeout: int, source: str = "default") -> str
         passes = [(n, online) for n, online in ((offline, False), (scan, True)) if n]
     for pass_names, online in passes:
         proc = _timed_run(
-            ["gate", "--timeout", "0", "--force", *(["run", *pass_names] if pass_names else [])],
+            [
+                "gate",
+                "--ndjson",
+                "--timeout",
+                "0",
+                "--force",
+                *(["run", *pass_names] if pass_names else []),
+            ],
             ws.path,
             timeout=timeout,
             source=source,
@@ -325,17 +295,9 @@ def _gate_verify(ws: Workspace, *, timeout: int, source: str = "default") -> str
         if proc.returncode != 0:
             if "timed out after" in proc.stderr:
                 return proc.stderr.strip()
-            failed = _timed_run(
-                ["gate", "--json", "record"],
-                ws.path,
-                timeout=timeout,
-                source=source,
-                network=online,
-                scrub_auth=True,
-            )
-            return _gate_failure_detail(proc, names, _failed_gate_logs(failed.stdout))
-    if not bare:
-        return None
+            return _gate_failure_detail(proc, ndjson_failures(proc.stdout))
+    # Every pass exiting 0 is not the whole gate: a role skipped for a missing tool
+    # leaves the merged record partial, so the verdict is gate's, read from the record.
     record = _timed_run(
         ["gate", "--json", "record"],
         ws.path,
@@ -345,14 +307,18 @@ def _gate_verify(ws: Workspace, *, timeout: int, source: str = "default") -> str
         scrub_auth=True,
     )
     try:
-        partial = bool(json.loads(record.stdout).get("partial"))
-    except (ValueError, AttributeError, TypeError):
-        partial = False
-    # gate's listing notes are mostly informational (a fallback it chose, a gate it split);
-    # a role it really skipped is what marks the record partial.
-    if partial:
-        return f"gate recorded a partial run for {ws.path}: not every gate ran"
-    return None
+        view = json.loads(record.stdout)
+        fresh, reason = view.get("fresh") is True, view.get("reason")
+    except (ValueError, AttributeError):
+        return f"gate gave no readable record for {ws.path}"
+    if fresh:
+        return None
+    if reason == "partial":
+        holes = view.get("holes")
+        return f"gate recorded a partial run for {ws.path}: not every gate ran" + (
+            f" ({holes})" if holes else ""
+        )
+    return f"gate recorded no fresh passing run for {ws.path}: {reason}"
 
 
 def _load_verify_profile(ws: Workspace) -> dict[str, Any]:
@@ -444,7 +410,7 @@ def verify_node(ws: Workspace) -> str | None:
     cmd = [*pm_run_prefix(mgr), script_name]
     network = profile.get("network") is True
     proc = _timed_run(
-        cmd,
+        ["gate", "--ndjson", "--timeout", "0", "--", *cmd],
         ws.path,
         timeout=timeout,
         source=source,
@@ -452,15 +418,13 @@ def verify_node(ws: Workspace) -> str | None:
         scrub_auth=True,
     )
     if proc.returncode != 0:
-        tail = "\n".join(
-            (proc.stdout + "\n" + proc.stderr).strip().splitlines()[-_SCRIPT_TAIL_LINES:]
-        )
         offline = (
             ""
             if network
             else " (ran offline; set network = true under [verify] if it needs the network)"
         )
-        return f"{' '.join(cmd)} exited {proc.returncode}{offline}\n{tail}".strip()
+        detail = _gate_failure_detail(proc, ndjson_failures(proc.stdout))
+        return f"{' '.join(cmd)} exited {proc.returncode}{offline}\n{detail}".strip()
     return None
 
 

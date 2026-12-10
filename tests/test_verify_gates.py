@@ -25,8 +25,9 @@ from repo_ops_upgrade.verify import verify_node, verify_workspace
 # Helpers
 # ---------------------------------------------------------------------------
 
-_GATE_RUN_TEST = ["gate", "--timeout", "0", "--force"]
+_GATE_RUN_TEST = ["gate", "--ndjson", "--timeout", "0", "--force"]
 _GATE_RECORD = ["gate", "--json", "record"]
+_FRESH = json.dumps({"fresh": True, "reason": None})
 
 
 def _ok(stdout: str = "", stderr: str = "") -> CompletedProcess[str]:
@@ -62,6 +63,8 @@ def _gate_aware_run(calls: list[list[str]], listing: str = _GATE_LIST):
         scrub_auth: bool = False,
     ) -> CompletedProcess[str]:
         calls.append(cmd)
+        if cmd == _GATE_RECORD:
+            return _ok(stdout=_FRESH)
         return _ok(stdout=listing if cmd[:2] == ["gate", "--json"] else "")
 
     return fake_run
@@ -79,7 +82,7 @@ def _gate_failing_run(stderr: str, listing: str = _GATE_LIST):
         scrub_auth: bool = False,
     ) -> CompletedProcess[str]:
         if cmd[:2] == ["gate", "--json"]:
-            return _ok(stdout=listing)
+            return _ok(stdout=_FRESH if cmd == _GATE_RECORD else listing)
         if cmd[0] == "gate":
             return _fail(stderr=stderr)
         return _ok()
@@ -533,42 +536,36 @@ class TestGateDelegation:
             result = verify_node(ws)
 
         assert result is None
-        assert calls[-2] == [
-            "gate",
-            "--timeout",
-            "0",
-            "--force",
-        ]
+        assert calls[-2] == _GATE_RUN_TEST
         assert ["bun", "run", "build"] not in calls
 
-    def test_failure_names_the_failed_step_not_the_install_progress_line(
+    def test_failure_is_attributed_from_this_runs_ndjson(
         self, tmp_path: Path, make_workspace
     ) -> None:
-        """gate's stderr opens with an install progress line; the FAIL line must lead."""
+        """The FAIL line leads, the failed gate's own summary and log follow, an allowed gate is not blamed."""
         self._write_pkg(tmp_path)
-        out = (
-            "gate: ok  build  1s  /var/tmp/gate/build.log\n"
+        err = (
+            "gate: install: bun install --frozen-lockfile (in /x)\n"
             "gate: FAIL exit 1  bun run soup  2s\n"
             "--- last 1 line(s) ---\nstale SOUP row\n"
         )
-        record = json.dumps({"gates": [{"status": "fail", "log": "/var/tmp/gate/soup.log"}]})
+        lines = [
+            {"name": "lint", "status": "fail", "allowed": True, "log": "/var/tmp/gate/lint.log"},
+            {"name": "build", "status": "cancelled", "log": "/var/tmp/gate/build.log"},
+            {
+                "name": "soup",
+                "status": "fail",
+                "log": "/var/tmp/gate/soup.log",
+                "summary": "web:gen: Error: config is invalid",
+            },
+        ]
+        out = "".join(json.dumps(line) + "\n" for line in lines)
 
-        def fake_run(
-            cmd: list[str],
-            cwd: Path,
-            timeout: int | None = None,
-            env: dict[str, str] | None = None,
-            network: bool = True,
-            scrub_auth: bool = False,
-        ) -> CompletedProcess[str]:
-            if cmd == ["gate", "--json", "record"]:
-                return _ok(stdout=record)
+        def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
             if cmd[:2] == ["gate", "--json"]:
-                return _ok(stdout=_GATE_LIST)
+                return _ok(stdout=_FRESH if cmd == _GATE_RECORD else _GATE_LIST)
             if cmd[0] == "gate":
-                return _fail(
-                    stdout=out, stderr="gate: install: bun install --frozen-lockfile (in /x)"
-                )
+                return _fail(stdout=out, stderr=err)
             return _ok()
 
         ws = make_workspace(tmp_path, manager="bun", ecosystem="node", label="demo")
@@ -582,46 +579,8 @@ class TestGateDelegation:
         assert result.startswith("gate: FAIL exit 1  bun run soup")
         assert "gate: install:" not in result
         assert "/var/tmp/gate/soup.log" in result
-
-    def test_failure_keeps_error_lines_of_the_full_log(
-        self, tmp_path: Path, make_workspace
-    ) -> None:
-        """The tail can miss the error under interleaved tasks; the full log's error lines are kept."""
-        self._write_pkg(tmp_path)
-        log = tmp_path / "turbo.log"
-        log.write_text(
-            "web:gen: \x1b[31mError: config is invalid: Cannot destructure\x1b[0m\n"
-            + "".join(f"mail:test: ok {i}\n" for i in range(60))
-        )
-        out = "gate: FAIL exit 1  turbo run test  2s\n--- last 40 line(s) ---\nmail:test: ok 59\n"
-        record = json.dumps({"gates": [{"status": "fail", "log": str(log)}]})
-
-        def fake_run(
-            cmd: list[str],
-            cwd: Path,
-            timeout: int | None = None,
-            env: dict[str, str] | None = None,
-            network: bool = True,
-            scrub_auth: bool = False,
-        ) -> CompletedProcess[str]:
-            if cmd == ["gate", "--json", "record"]:
-                return _ok(stdout=record)
-            if cmd[:2] == ["gate", "--json"]:
-                return _ok(stdout=_GATE_LIST)
-            if cmd[0] == "gate":
-                return _fail(stdout=out)
-            return _ok()
-
-        ws = make_workspace(tmp_path, manager="bun", ecosystem="node", label="demo")
-        with (
-            patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
-            patch("repo_ops_upgrade.verify.run", side_effect=fake_run),
-        ):
-            result = verify_node(ws)
-
-        assert result is not None
-        assert "web:gen: Error: config is invalid: Cannot destructure" in result
-        assert "mail:test: ok 3" not in result
+        assert "web:gen: Error: config is invalid" in result
+        assert "lint.log" not in result and "build.log" not in result
 
     def test_gate_failure_is_the_verify_error(self, tmp_path: Path, make_workspace) -> None:
         """A failing gate run must surface gate's own output as the verify failure."""
@@ -636,7 +595,7 @@ class TestGateDelegation:
             scrub_auth: bool = False,
         ) -> CompletedProcess[str]:
             if cmd[:2] == ["gate", "--json"]:
-                return _ok(stdout=_GATE_LIST)
+                return _ok(stdout=_FRESH if cmd == _GATE_RECORD else _GATE_LIST)
             if cmd[0] == "gate":
                 return _fail(stderr="typecheck failed: 3 errors")
             return _ok()
@@ -697,7 +656,7 @@ class TestGateDelegation:
             result = verify_node(ws)
 
         assert result is None
-        assert calls[-2] == ["gate", "--timeout", "0", "--force"]
+        assert calls[-2] == _GATE_RUN_TEST
 
 
 _PYTHON_GATE_LIST = _gate_json("typecheck", "lint", "workflows", "test", "vuln")
@@ -806,6 +765,8 @@ class TestVerifyDesktopIsolation:
             scrub_auth: bool = False,
         ) -> CompletedProcess[str]:
             captured.append(env)
+            if cmd == _GATE_RECORD:
+                return _ok(stdout=_FRESH)
             return _ok(stdout=_GATE_LIST if cmd[:2] == ["gate", "--json"] else "")
 
         ws = make_workspace(tmp_path, manager="rust", ecosystem="go", label="demo")
@@ -824,50 +785,62 @@ class TestVerifyDesktopIsolation:
 
 
 class TestGateVerdictCompleteness:
+    """Verify succeeds only when gate's own record of the runs is a fresh complete pass."""
+
     @staticmethod
-    def _run(listing: dict[str, Any], record: dict[str, Any] | None = None):
-        def fake_run(
-            cmd: list[str],
-            cwd: Path,
-            timeout: int | None = None,
-            env: dict[str, str] | None = None,
-            network: bool = True,
-            scrub_auth: bool = False,
-        ) -> CompletedProcess[str]:
-            if cmd[:2] == ["gate", "--json"] and len(cmd) == 2:
-                return _ok(stdout=json.dumps(listing))
+    def _run(listing: dict[str, Any], record: dict[str, Any], runs: list[list[str]]):
+        def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
             if cmd == _GATE_RECORD:
-                return _ok(stdout=json.dumps(record or {}))
+                return CompletedProcess(
+                    cmd, 0 if record.get("fresh") else 1, json.dumps(record), ""
+                )
+            if cmd[:2] == ["gate", "--json"]:
+                return _ok(stdout=json.dumps(listing))
+            runs.append(cmd)
             return _ok()
 
         return fake_run
 
-    def test_informational_gate_notes_pass_verify(
-        self, tmp_path: Path, make_workspace, gate_on_path: None
+    @pytest.mark.parametrize(
+        ("gates", "record", "want"),
+        [
+            (["test"], {"fresh": True, "reason": None}, None),
+            (
+                ["test"],
+                {"fresh": False, "reason": "partial", "holes": ["vuln: govulncheck"]},
+                "govulncheck",
+            ),
+            (["test"], {"fresh": False, "reason": "stale"}, "no fresh passing run"),
+            # A split run (offline, then online) is judged by the record too.
+            (["test", "vuln"], {"fresh": False, "reason": "partial", "holes": ["vuln"]}, "partial"),
+        ],
+    )
+    def test_record_decides_the_verdict(
+        self, tmp_path: Path, make_workspace, gate_on_path: None, gates, record, want
     ) -> None:
-        ws = make_workspace(tmp_path, manager="bun", ecosystem="js", label="demo")
-        listing = {
-            "gates": [{"name": "test"}],
-            "notes": ["turbo.json found but turbo is not installed; using the package scripts"],
-        }
-        with patch(
-            "repo_ops_upgrade.verify.run",
-            side_effect=self._run(listing, {"partial": False, "exit": 0}),
-        ):
+        ws = make_workspace(tmp_path, manager="go", ecosystem="go", label="demo")
+        runs: list[list[str]] = []
+        listing = {"gates": [{"name": n} for n in gates]}
+        with patch("repo_ops_upgrade.verify.run", side_effect=self._run(listing, record, runs)):
             result = verify_workspace(ws)
-        assert result is None
+        if want is None:
+            assert result is None
+        else:
+            assert result is not None and want in result
 
-    def test_partial_record_fails_verify(
+    def test_unreadable_record_fails_verify(
         self, tmp_path: Path, make_workspace, gate_on_path: None
     ) -> None:
         ws = make_workspace(tmp_path, manager="go", ecosystem="go", label="demo")
-        listing = {"gates": [{"name": "test"}], "notes": []}
-        with patch(
-            "repo_ops_upgrade.verify.run",
-            side_effect=self._run(listing, {"partial": True, "exit": 0}),
-        ):
+
+        def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
+            if cmd[:2] == ["gate", "--json"] and cmd != _GATE_RECORD:
+                return _ok(stdout=_GATE_LIST)
+            return _ok(stdout="not json")
+
+        with patch("repo_ops_upgrade.verify.run", side_effect=fake_run):
             result = verify_workspace(ws)
-        assert result is not None and "partial" in result
+        assert result is not None and "no readable record" in result
 
 
 def test_verify_env_links_no_systemd_socket(
@@ -898,7 +871,7 @@ def test_gate_runs_offline_unless_the_profile_opts_in(tmp_path: Path, make_works
 
     def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
         seen.append(kw["network"])
-        return _ok(stdout=_GATE_LIST)
+        return _ok(stdout=_FRESH if cmd == _GATE_RECORD else _GATE_LIST)
 
     for toml, want in (("", False), ("[verify]\nnetwork = true\n", True)):
         (tmp_path / ".repo-ops.toml").write_text(toml)
@@ -919,7 +892,7 @@ def test_vuln_scan_is_the_only_gate_pass_with_network(tmp_path: Path, make_works
     def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
         if "run" in cmd:
             runs.append((cmd[cmd.index("run") + 1 :], kw["network"]))
-        return _ok(stdout=_gate_json("lint", "test", "vuln"))
+        return _ok(stdout=_FRESH if cmd == _GATE_RECORD else _gate_json("lint", "test", "vuln"))
 
     with (
         patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
@@ -950,7 +923,7 @@ def test_a_gate_that_needs_the_vuln_scan_runs_in_its_online_pass(
     def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
         if "run" in cmd:
             runs.append((cmd[cmd.index("run") + 1 :], kw["network"]))
-        return _ok(stdout=listing)
+        return _ok(stdout=_FRESH if cmd == _GATE_RECORD else listing)
 
     with (
         patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
@@ -979,7 +952,7 @@ def test_online_gates_join_the_vuln_scan_in_the_online_pass(tmp_path: Path, make
     def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
         if "run" in cmd:
             runs.append((cmd[cmd.index("run") + 1 :], kw["network"]))
-        return _ok(stdout=listing)
+        return _ok(stdout=_FRESH if cmd == _GATE_RECORD else listing)
 
     with (
         patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
@@ -1000,7 +973,7 @@ def test_nested_vuln_gate_runs_in_the_online_pass(tmp_path: Path, make_workspace
     def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
         if "run" in cmd:
             runs.append((cmd[cmd.index("run") + 1 :], kw["network"]))
-        return _ok(stdout=listing)
+        return _ok(stdout=_FRESH if cmd == _GATE_RECORD else listing)
 
     with (
         patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),
@@ -1022,7 +995,7 @@ def test_nuget_restore_prefetch_precedes_offline_gates(tmp_path: Path, make_work
     def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
         calls.append(cmd)
         envs.append(kw.get("env"))
-        return _ok(stdout=_GATE_LIST)
+        return _ok(stdout=_FRESH if cmd == _GATE_RECORD else _GATE_LIST)
 
     with (
         patch("repo_ops_upgrade.verify.shutil.which", return_value="/usr/bin/gate"),

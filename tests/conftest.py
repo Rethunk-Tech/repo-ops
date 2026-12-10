@@ -341,7 +341,11 @@ class _FakeRun:
     ) -> subprocess.CompletedProcess[str]:
         self.calls.append(list(cmd))
         self.kwargs.append(kwargs)
-        stdout = '{"gates": [{"name": "test"}]}' if cmd[:2] == ["gate", "--json"] else ""
+        stdout = ""
+        if cmd == ["gate", "--json", "record"]:
+            stdout = '{"fresh": true, "reason": null}'
+        elif cmd[:2] == ["gate", "--json"]:
+            stdout = '{"gates": [{"name": "test"}]}'
         return subprocess.CompletedProcess(list(cmd), 0, stdout=stdout, stderr="")
 
 

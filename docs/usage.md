@@ -74,7 +74,8 @@ Each changed workspace is verified before it is committed:
 
 1. The ecosystem's lockfile check (`npm ci`, `bun install --frozen-lockfile`, `go mod verify`, `uv sync --locked`, …).
 2. The project's declared gates via the [`gate`](https://github.com/Rethunk-Tech/rethunk-gate-cli) CLI (Makefile targets, turbo tasks, `.gate.toml`), tests included.
-3. Without `gate`, or where it detects nothing, verify fails; no script or command is guessed. `verify.script` still names a `package.json` script explicitly.
+3. Without `gate`, or where it detects nothing, verify fails; no script or command is guessed. `verify.script` still names a `package.json` script explicitly; it runs as `gate --ndjson -- <script>`, so gate keeps its full log.
+4. Verify passes only when `gate --json record` reports a fresh, complete pass after the run (offline and online passes included): a gate skipped for a missing tool fails verify as partial. A failure is attributed from that run's own gate output (failed gates, not allowed ones), with gate's bounded summary and log path.
 
 Two managers skip that pair: a `container` workspace digest-checks only the `FROM` / compose `image:` refs the apply rewrote (HEAD/GET of each rewritten ref's manifest; anonymous token when the registry challenges; no pull and no build). A ref that does not resolve fails verify with the ref and the registry or network error named. A `precommit` workspace runs `pre-commit validate-config` only — not `gate`.
 
