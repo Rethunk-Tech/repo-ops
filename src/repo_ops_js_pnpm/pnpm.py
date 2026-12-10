@@ -30,7 +30,7 @@ from repo_ops_js.holds import (
     plan_held_changes,
     resolve_package_hold,
 )
-from repo_ops_js.overrides import release_unheld_pin
+from repo_ops_js.overrides import PROTOCOL_PREFIXES, release_unheld_pin
 from repo_ops_js.targeted_bump import run_targeted_bump
 from repo_ops_js.workspaces import (
     apply_with_members,
@@ -79,21 +79,7 @@ def _catalog_tables(data: Any) -> list[MutableMapping[Any, Any]]:
 
 
 def _is_catalog_protocol(value: str) -> bool:
-    return value.startswith(
-        (
-            "workspace:",
-            "link:",
-            "file:",
-            "portal:",
-            "git+",
-            "github:",
-            "https:",
-            "http:",
-            "npm:",
-            "catalog:",
-            "patch:",
-        )
-    )
+    return value.startswith(PROTOCOL_PREFIXES)
 
 
 def _catalog_specs(ws: Workspace) -> dict[str, list[str]]:

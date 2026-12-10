@@ -29,10 +29,7 @@ def _pins_from_package_json(pkg: dict[str, object], manager: str) -> dict[str, s
     pins: dict[str, str] = {}
     # Prefer manager-typical keys first so later identical keys from other
     # sections do not clobber the primary pin source for that PM.
-    if manager == "yarn":
-        key_order = ("resolutions", "overrides")
-    else:
-        key_order = ("overrides", "resolutions")
+    key_order = ("resolutions", "overrides") if manager == "yarn" else ("overrides", "resolutions")
     for key in key_order:
         val = pkg.get(key)
         if isinstance(val, dict):
@@ -119,21 +116,23 @@ def release_unheld_pin(mdir: Path, pkg_name: str) -> bool:
     return changed
 
 
+PROTOCOL_PREFIXES = (
+    "workspace:",
+    "file:",
+    "link:",
+    "portal:",
+    "git+",
+    "github:",
+    "https:",
+    "http:",
+    "npm:",
+    "catalog:",
+    "patch:",
+)
+
+
 def overrides_audit(mdir: Path, manager: str) -> list[dict[str, str]]:
     """Warn about stale/blocking overrides across the workspace root and members."""
-    _PROTOCOL_PREFIXES = (
-        "workspace:",
-        "file:",
-        "link:",
-        "portal:",
-        "git+",
-        "github:",
-        "https:",
-        "http:",
-        "npm:",
-        "catalog:",
-        "patch:",
-    )
 
     # Matches an exact semver pin: optionally a leading "v", then three
     # dot-separated numeric components, with an optional pre-release / build
@@ -165,7 +164,7 @@ def overrides_audit(mdir: Path, manager: str) -> list[dict[str, str]]:
             # local path, git URL, etc.) — they are never semver and cannot be
             # stale in the same sense as a version pin.  Skip them entirely so we
             # don't fire spurious "OVERRIDE stale:" warnings.
-            if pinned.startswith(_PROTOCOL_PREFIXES):
+            if pinned.startswith(PROTOCOL_PREFIXES):
                 continue
             pkg_name = _override_package_name(name)
             # Extract the raw version spec (strip any scoped-package @version suffix).
