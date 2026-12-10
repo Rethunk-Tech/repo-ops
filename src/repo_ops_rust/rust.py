@@ -22,6 +22,7 @@ from repo_ops_core.filesystem import (
     guard_tool_writes,
     guarded_write,
     is_under_root,
+    read_text_exact,
     restore_file,
     snapshot_file,
 )
@@ -430,7 +431,7 @@ def _replace_cargo_requirement(
     new_requirement: str,
     root: Path,
 ) -> bool:
-    lines = manifest.read_text(encoding="utf-8").splitlines(keepends=True)
+    lines = read_text_exact(manifest).splitlines(keepends=True)
     section = ""
     changed = False
     for index, raw in enumerate(lines):

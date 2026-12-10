@@ -24,6 +24,7 @@ from repo_ops_core.filesystem import (
     guard_tool_writes,
     guarded_write,
     is_under_root,
+    read_text_exact,
     restore_file,
     snapshot_file,
 )
@@ -274,7 +275,7 @@ def _sdk_candidates(
 
 
 def _rewrite_sdk(path: Path, old: str, new: str, root: Path) -> bool:
-    text = path.read_text(encoding="utf-8")
+    text = read_text_exact(path)
     updated = re.sub(
         r'("version"\s*:\s*")' + re.escape(old) + '(")',
         lambda m: f"{m.group(1)}{new}{m.group(2)}",
@@ -484,7 +485,7 @@ def _plan(ws: Workspace) -> tuple[list[Change], list[Change], list[tuple[Path, s
 
 
 def _rewrite(path: Path, package: str, old: str, new: str, root: Path) -> bool:
-    text = path.read_text(encoding="utf-8")
+    text = read_text_exact(path)
     if path.name == "global.json":
         updated = re.sub(
             rf'("{re.escape(package)}"\s*:\s*")' + re.escape(old) + '(")',

@@ -14,6 +14,7 @@ from repo_ops_core.filesystem import (
     OutsideRepoError,
     guard_tool_writes,
     guarded_write,
+    read_text_exact,
     restore_file,
     snapshot_file,
     warn_skip,
@@ -399,7 +400,7 @@ def _pip_tools_bumped_requirement(requirement: str, latest: str) -> str:
 
 
 def _rewrite_requirements_in(req_in: Path, name: str, latest: str, root: Path) -> bool:
-    original = req_in.read_text(encoding="utf-8", errors="replace")
+    original = read_text_exact(req_in, errors="replace")
     lines = original.splitlines(keepends=True)
     rewritten = False
     output: list[str] = []

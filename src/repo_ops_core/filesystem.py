@@ -151,6 +151,11 @@ def guard_tree_writes(root: Path, applier: str, tree: Path | None = None) -> boo
     return True
 
 
+def read_text_exact(path: Path, *, errors: str = "strict") -> str:
+    """Read UTF-8 text without universal-newline translation, so CRLF survives a rewrite."""
+    return path.read_bytes().decode("utf-8", errors=errors)
+
+
 def write_json_atomic(path: Path, payload: Any) -> Path:
     """Serialise ``payload`` to ``path`` via temp file + atomic rename; returns the path.
 

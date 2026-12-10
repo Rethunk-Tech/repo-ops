@@ -12,7 +12,13 @@ from pathlib import Path
 from typing import Any
 
 from repo_ops_core.constants import TIMEOUT_APPLY, TIMEOUT_CHECK
-from repo_ops_core.filesystem import guard_tree_writes, guarded_write, is_under_root, read_json_file
+from repo_ops_core.filesystem import (
+    guard_tree_writes,
+    guarded_write,
+    is_under_root,
+    read_json_file,
+    read_text_exact,
+)
 from repo_ops_core.http import open_url
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import normalize_version, semver_tuple
@@ -453,7 +459,7 @@ def _bun_pin_targets(ws: Workspace) -> list[tuple[Path, dict[str, Any], str, str
 
 def _write_pm_pin(path: Path, name: str, version: str, root: Path) -> None:
     """Swap the version in the manifest's ``packageManager`` text, leaving every other byte as is."""
-    text = path.read_text(encoding="utf-8")
+    text = read_text_exact(path)
     pin = re.compile(r'("packageManager"\s*:\s*")[^"]*(")')
     guarded_write(
         path,
@@ -588,7 +594,7 @@ def apply_bun_workflow(ws: Workspace, ctx: dict[str, Any]) -> ApplyResult:
     changed: list[str] = []
     target = ""
     for wf, target in _bun_version_bumps(ws):
-        text = wf.read_text(encoding="utf-8", errors="replace")
+        text = read_text_exact(wf, errors="replace")
 
         def _sub(m: re.Match[str], target: str = target) -> str:
             if semver_tuple(m.group("version")) >= semver_tuple(target):
