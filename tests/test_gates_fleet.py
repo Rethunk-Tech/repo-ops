@@ -651,7 +651,6 @@ def test_broken_gate_toml_is_an_error_with_the_parse_message(tmp_path: Path):
 
 
 @pytest.mark.skipif(shutil.which("gate") is None, reason="needs the gate CLI")
-@pytest.mark.xfail(strict=True, reason="needs gate record to honour --timeout")
 def test_a_repo_gated_by_repo_ops_is_skipped_as_fresh_next_time(
     tmp_path: Path, init_git_repo
 ) -> None:
