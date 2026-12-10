@@ -7,30 +7,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from conftest import make_bundle
 
-from repo_ops_models import ActionBump, RepoBundle
+from repo_ops_models import ActionBump
 from repo_ops_upgrade.report import (
     build_run_summary,
     print_human_report,
     print_run_footer,
 )
-
-
-def _bundle(
-    tmp_path: Path,
-    *,
-    label: str = "demo",
-    actions: list[ActionBump] | None = None,
-    workflows_scanned: int = 0,
-) -> RepoBundle:
-    return RepoBundle(
-        git_repo=tmp_path,
-        label=label,
-        workspaces=[],
-        actions=actions or [],
-        actions_workflows_scanned=workflows_scanned,
-    )
-
 
 # ---------------------------------------------------------------------------
 # build_run_summary: policy_violations count
@@ -40,7 +24,7 @@ def _bundle(
 def test_build_run_summary_counts_policy_violations(tmp_path: Path) -> None:
     """policy_violations accumulates across bundles."""
     bundles = {
-        tmp_path: _bundle(
+        tmp_path: make_bundle(
             tmp_path,
             actions=[
                 ActionBump("ci.yml", "actions/checkout", "v3", "v4", status="ok"),
@@ -73,7 +57,7 @@ def test_build_run_summary_counts_policy_violations(tmp_path: Path) -> None:
 
 def test_build_run_summary_policy_violations_zero_when_none(tmp_path: Path) -> None:
     bundles = {
-        tmp_path: _bundle(
+        tmp_path: make_bundle(
             tmp_path,
             actions=[ActionBump("ci.yml", "actions/checkout", "v3", "v4", status="ok")],
         ),
@@ -90,7 +74,7 @@ def test_build_run_summary_policy_violations_zero_when_none(tmp_path: Path) -> N
 def test_print_human_report_renders_policy_rows(tmp_path: Path) -> None:
     """Policy-status ActionBump rows appear in the Actions block."""
     bundles = {
-        tmp_path: _bundle(
+        tmp_path: make_bundle(
             tmp_path,
             actions=[
                 ActionBump(
@@ -121,7 +105,7 @@ def test_print_human_report_renders_policy_rows(tmp_path: Path) -> None:
 def test_print_human_report_renders_policy_status_marker(tmp_path: Path, status: str) -> None:
     """All policy statuses render as policy rows, not action bumps."""
     bundles = {
-        tmp_path: _bundle(
+        tmp_path: make_bundle(
             tmp_path,
             actions=[
                 ActionBump(
@@ -150,7 +134,7 @@ def test_print_human_report_renders_policy_status_marker(tmp_path: Path, status:
 def test_print_human_report_policy_violation_count_line(tmp_path: Path) -> None:
     """When policy rows exist, a per-bundle count line appears."""
     bundles = {
-        tmp_path: _bundle(
+        tmp_path: make_bundle(
             tmp_path,
             actions=[
                 ActionBump(
@@ -178,7 +162,7 @@ def test_print_human_report_policy_violation_count_line(tmp_path: Path) -> None:
 def test_print_human_report_no_policy_count_when_zero(tmp_path: Path) -> None:
     """No extra policy line when there are no violations."""
     bundles = {
-        tmp_path: _bundle(
+        tmp_path: make_bundle(
             tmp_path,
             actions=[
                 ActionBump("ci.yml", "actions/checkout", "v3", "v4", status="ok"),

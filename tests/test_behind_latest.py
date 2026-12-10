@@ -15,8 +15,10 @@ import io
 from pathlib import Path
 from unittest.mock import patch
 
+from conftest import make_bundle
+
 from repo_ops._register import register_all
-from repo_ops_models import ActionBump, Change, RepoBundle, Workspace, WorkspaceResult
+from repo_ops_models import ActionBump, Change, Workspace, WorkspaceResult
 from repo_ops_upgrade import registry
 from repo_ops_upgrade.report import (
     build_run_summary,
@@ -24,24 +26,6 @@ from repo_ops_upgrade.report import (
     print_run_footer,
 )
 from repo_ops_upgrade.run import main_plan
-
-
-def _bundle(
-    tmp_path: Path,
-    *,
-    label: str = "demo",
-    workspaces: list[WorkspaceResult] | None = None,
-    actions: list[ActionBump] | None = None,
-    workflows_scanned: int = 0,
-) -> RepoBundle:
-    return RepoBundle(
-        git_repo=tmp_path,
-        label=label,
-        workspaces=workspaces or [],
-        actions=actions or [],
-        actions_workflows_scanned=workflows_scanned,
-    )
-
 
 # ---------------------------------------------------------------------------
 # WorkspaceResult.behind_latest — field exists and JSON is additive
@@ -86,7 +70,7 @@ def test_build_run_summary_counts_behind_latest(tmp_path: Path, make_workspace) 
             Change("pkg-b", "3.0.0", "4.0.0"),
         ],
     )
-    bundles = {tmp_path: _bundle(tmp_path, workspaces=[wr])}
+    bundles = {tmp_path: make_bundle(tmp_path, workspaces=[wr])}
     summary = build_run_summary(bundles)
     assert summary["packages_behind_latest"] == 2
     # Status is still ok — no regression in existing counters.
@@ -101,7 +85,7 @@ def test_behind_latest_does_not_affect_failure_count(tmp_path: Path, make_worksp
         status="ok",
         behind_latest=[Change("lodash", "4.17.21", "5.0.0")],
     )
-    bundles = {tmp_path: _bundle(tmp_path, workspaces=[wr])}
+    bundles = {tmp_path: make_bundle(tmp_path, workspaces=[wr])}
     summary = build_run_summary(bundles)
     assert summary["failure_count"] == 0
     assert summary["packages_behind_latest"] == 1
@@ -113,7 +97,7 @@ def test_behind_latest_does_not_affect_failure_count(tmp_path: Path, make_worksp
 
 
 def test_actions_summary_counts_newer_major_as_behind_latest(tmp_path: Path) -> None:
-    bundle = _bundle(
+    bundle = make_bundle(
         tmp_path,
         actions=[
             ActionBump(
@@ -144,7 +128,7 @@ def test_actions_summary_dedupes_behind_latest_across_workflows(
     tmp_path: Path,
 ) -> None:
     """Same action@pin with newer major across N workflows → behind_latest == 1."""
-    bundle = _bundle(
+    bundle = make_bundle(
         tmp_path,
         actions=[
             ActionBump(
@@ -180,7 +164,7 @@ def test_actions_summary_dedupes_behind_latest_across_workflows(
 
 
 def test_build_run_summary_includes_actions_behind_latest(tmp_path: Path) -> None:
-    bundle = _bundle(
+    bundle = make_bundle(
         tmp_path,
         actions=[
             ActionBump(
@@ -219,7 +203,7 @@ def test_yarn_behind_latest_note_when_targeted_bump_already_requested(
         git_repo=tmp_path,
         label="demo",
     )
-    bundle = _bundle(
+    bundle = make_bundle(
         tmp_path,
         workspaces=[
             WorkspaceResult(

@@ -6,11 +6,12 @@ import io
 from pathlib import Path
 from unittest.mock import patch
 
+from conftest import make_bundle
+
 from repo_ops_models import (
     DIRTY_SKIP_MARKER,
     ActionBump,
     Change,
-    RepoBundle,
     Workspace,
     WorkspaceResult,
 )
@@ -23,23 +24,6 @@ from repo_ops_upgrade.report import (
 )
 
 
-def _bundle(
-    tmp_path: Path,
-    *,
-    label: str = "demo",
-    workspaces: list[WorkspaceResult] | None = None,
-    actions: list[ActionBump] | None = None,
-    workflows_scanned: int = 0,
-) -> RepoBundle:
-    return RepoBundle(
-        git_repo=tmp_path,
-        label=label,
-        workspaces=workspaces or [],
-        actions=actions or [],
-        actions_workflows_scanned=workflows_scanned,
-    )
-
-
 def test_build_run_summary_counts(tmp_path: Path) -> None:
     ws = Workspace(
         path=tmp_path,
@@ -49,7 +33,7 @@ def test_build_run_summary_counts(tmp_path: Path) -> None:
         label="demo",
     )
     bundles = {
-        tmp_path: _bundle(
+        tmp_path: make_bundle(
             tmp_path,
             workspaces=[
                 WorkspaceResult(workspace=ws, status="ok"),
@@ -96,14 +80,14 @@ def test_collect_run_failures_sorted(tmp_path: Path) -> None:
         label="z",
     )
     bundles = {
-        tmp_path: _bundle(
+        tmp_path: make_bundle(
             tmp_path,
             label="z-repo",
             workspaces=[
                 WorkspaceResult(workspace=ws, status="fail", error="z fail"),
             ],
         ),
-        tmp_path.parent: _bundle(
+        tmp_path.parent: make_bundle(
             tmp_path.parent,
             label="a-repo",
             workspaces=[
@@ -126,7 +110,7 @@ def test_build_json_payload_includes_summary(tmp_path: Path) -> None:
         git_repo=tmp_path,
         label="demo",
     )
-    bundle = _bundle(tmp_path, workspaces=[WorkspaceResult(workspace=ws)])
+    bundle = make_bundle(tmp_path, workspaces=[WorkspaceResult(workspace=ws)])
     payload = build_json_payload({tmp_path: bundle}, roots=["/tmp"], mode="plan")
     assert payload["summary"]["workspaces_ok"] == 1
     assert payload["summary"]["failure_count"] == 0
@@ -141,7 +125,7 @@ def test_build_json_payload_generated_at_and_exit_code(tmp_path: Path) -> None:
         git_repo=tmp_path,
         label="demo",
     )
-    bundle = _bundle(tmp_path, workspaces=[WorkspaceResult(workspace=ws)])
+    bundle = make_bundle(tmp_path, workspaces=[WorkspaceResult(workspace=ws)])
     bundles = {tmp_path: bundle}
 
     payload_no_code = build_json_payload(bundles, roots=["/tmp"], mode="plan")
@@ -211,7 +195,7 @@ def test_print_run_footer_caps_failure_list(tmp_path: Path) -> None:
 def test_actions_summary_dedupes_bumps_by_action_pin(tmp_path: Path) -> None:
     # Same (action, pin) across two workflow files yields a single deduped
     # report row, so the bump counter must also count it once.
-    bundle = _bundle(
+    bundle = make_bundle(
         tmp_path,
         actions=[
             ActionBump("ci.yml", "actions/checkout", "v3", "v4", status="ok"),
@@ -249,7 +233,7 @@ def test_packages_upgraded_counts_only_workspaces_that_kept_their_changes(tmp_pa
         WorkspaceResult(_ws("failed"), status="fail", changes=bump, verify_error="gate failed"),
         WorkspaceResult(_ws("rolled-back"), status="skip", changes=bump, error="reverted"),
     ]
-    summary = build_run_summary({tmp_path: _bundle(tmp_path, workspaces=results)})
+    summary = build_run_summary({tmp_path: make_bundle(tmp_path, workspaces=results)})
     assert summary["packages_upgraded"] == 1
 
 
@@ -259,7 +243,7 @@ def test_coarse_lockfile_rows_are_not_counted_as_packages(tmp_path: Path) -> Non
         workspace=ws,
         changes=[Change("uv.lock", "changed", "changed"), Change("httpx", "0.25.2", "0.28.1")],
     )
-    summary = build_run_summary({tmp_path: _bundle(tmp_path, workspaces=[wr])})
+    summary = build_run_summary({tmp_path: make_bundle(tmp_path, workspaces=[wr])})
     assert summary["packages_upgraded"] == 1
 
 
@@ -281,7 +265,7 @@ def test_first_error_line_prefers_bun_error_over_env_noise() -> None:
 def test_commit_failure_counts_in_summary_failures(tmp_path: Path) -> None:
     from repo_ops_upgrade.post_apply_commit import CommitOutcome
 
-    bundles = {tmp_path: _bundle(tmp_path)}
+    bundles = {tmp_path: make_bundle(tmp_path)}
     outcomes = [CommitOutcome(tmp_path, "demo", "failed", detail="x")]
     summary = build_run_summary(bundles, commits=outcomes)
     assert summary["failure_count"] == 1
