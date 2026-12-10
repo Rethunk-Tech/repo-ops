@@ -33,3 +33,11 @@ def test_pep440_compatible_release_uses_all_but_last_digit() -> None:
 def test_poetry_tilde_one_component_allows_minor() -> None:
     assert requirement_satisfied("1.9.0", "~1", default_operator="^") is True
     assert requirement_satisfied("2.0.0", "~1", default_operator="^") is False
+
+
+def test_inequality_zero_zero_caret_and_unparseable_constraints() -> None:
+    assert requirement_satisfied("1.0.0", "!=1.0.0", default_operator="==") is False
+    assert requirement_satisfied("1.0.1", "!=1.0.0", default_operator="==") is True
+    assert requirement_satisfied("0.0.1", "^0.0.1", default_operator="^") is True
+    assert requirement_satisfied("0.0.2", "^0.0.1", default_operator="^") is False
+    assert requirement_satisfied("latest", "==1.0.0", default_operator="==") is False
