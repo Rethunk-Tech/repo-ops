@@ -17,6 +17,7 @@ from unittest.mock import patch
 
 import pytest
 
+from repo_ops_core.holds import clear_hold_caches
 from repo_ops_go import vulndb
 from repo_ops_models.models import Change, Workspace
 from repo_ops_upgrade.submodules import SubmoduleLink, _clear_submodule_tag_cache
@@ -156,6 +157,20 @@ def make_workspace() -> Any:
         return Workspace(**fields)
 
     return _factory
+
+
+@pytest.fixture
+def isolated_hold_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Point the global hold config at ``tmp_path`` and drop the process cache.
+
+    ``_global_holds_cached``/``_repo_holds_cached`` are ``@cache``d for the
+    process lifetime, so without this every test after the first would keep
+    reusing whatever the first one loaded.
+    """
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    clear_hold_caches()
+    yield
+    clear_hold_caches()
 
 
 @pytest.fixture

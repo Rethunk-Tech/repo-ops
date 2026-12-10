@@ -1,10 +1,8 @@
 """GitHub Actions wiring for package version-ceiling ("hold") rules."""
 
-from pathlib import Path
-
 import pytest
 
-from repo_ops_core.holds import HoldRule, clear_hold_caches
+from repo_ops_core.holds import HoldRule
 from repo_ops_upgrade.actions import (
     _matching_action_sha_tags,
     _resolve_hold_action_sha_target,
@@ -16,18 +14,7 @@ _V3_SHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 _OTHER_SHA = "cccccccccccccccccccccccccccccccccccccccc"
 
 
-@pytest.fixture(autouse=True)
-def _isolated_hold_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Point the global hold config at a tmp dir and drop the process cache.
-
-    ``_global_holds_cached``/``_repo_holds_cached`` are ``@cache``d for the
-    process lifetime, so without this every test after the first would keep
-    reusing whatever the first one loaded.
-    """
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    clear_hold_caches()
-    yield
-    clear_hold_caches()
+pytestmark = pytest.mark.usefixtures("isolated_hold_config")
 
 
 def _ceiling(max_version: str) -> HoldRule:
