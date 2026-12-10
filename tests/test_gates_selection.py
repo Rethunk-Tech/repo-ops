@@ -36,7 +36,7 @@ if args in (["--json"], ["--e2e", "--json"]):
     listing.setdefault("root", str(Path.cwd()))
     json.dump(listing, sys.stdout)
     raise SystemExit(cfg.get("listing_code", 0))
-if args[:2] == ["--json", "record"]:
+if args[-2:] == ["--json", "record"]:
     if "record_raw" in cfg:
         sys.stdout.write(cfg["record_raw"])
         raise SystemExit(0)
