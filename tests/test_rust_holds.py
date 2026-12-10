@@ -28,6 +28,34 @@ def test_cargo_manifests_ignore_root_manifest_symlink_escape(tmp_path: Path) -> 
     assert cargo_manifests(repo) == []
 
 
+def _fake_connection(responses, *, status=200, requests=None, closed=None):
+    class FakeResponse:
+        def __init__(self, document):
+            self.status = status
+            self.document = document
+
+        def read(self):
+            return json.dumps(self.document).encode("utf-8")
+
+    class FakeConnection:
+        def __init__(self, host, timeout):
+            assert host == "crates.io"
+            assert timeout > 0
+
+        def request(self, method, path, headers):
+            if requests is not None:
+                requests.append((method, path, headers))
+
+        def getresponse(self):
+            return FakeResponse(responses.pop(0))
+
+        def close(self):
+            if closed is not None:
+                closed.append(True)
+
+    return FakeConnection
+
+
 def test_cargo_registry_versions_follows_seek_pagination() -> None:
     responses = [
         {
@@ -45,29 +73,7 @@ def test_cargo_registry_versions_follows_seek_pagination() -> None:
         },
     ]
     requests: list[tuple[str, str, dict[str, str]]] = []
-
-    class FakeResponse:
-        status = 200
-
-        def __init__(self, document):
-            self.document = document
-
-        def read(self):
-            return json.dumps(self.document).encode("utf-8")
-
-    class FakeConnection:
-        def __init__(self, host, timeout):
-            assert host == "crates.io"
-            assert timeout > 0
-
-        def request(self, method, path, headers):
-            requests.append((method, path, headers))
-
-        def getresponse(self):
-            return FakeResponse(responses.pop(0))
-
-        def close(self):
-            pass
+    FakeConnection = _fake_connection(responses, requests=requests)
 
     with patch(_REGISTRY_CONNECTION, side_effect=FakeConnection):
         versions = _cargo_registry_versions(_CRATE)
@@ -81,6 +87,29 @@ def test_cargo_registry_versions_follows_seek_pagination() -> None:
     assert "?page=" not in requests[1][1]
     assert requests[0][2]["User-Agent"] == "repo-ops"
     assert set(versions) == {"1.5.7", "1.5.5"}
+
+
+@pytest.mark.parametrize(
+    ("status", "document", "message"),
+    [
+        (500, {}, "HTTP 500"),
+        (200, [], "invalid data"),
+        (200, {"versions": None}, "no versions"),
+        (
+            200,
+            {"versions": [{"num": "1.0.0"}], "meta": {"next_page": "page=2"}},
+            "invalid pagination",
+        ),
+    ],
+)
+def test_cargo_registry_versions_rejects_bad_responses_and_closes(
+    status: int, document, message: str
+) -> None:
+    closed: list[bool] = []
+    fake = _fake_connection([document], status=status, closed=closed)
+    with patch(_REGISTRY_CONNECTION, side_effect=fake), pytest.raises(RuntimeError, match=message):
+        _cargo_registry_versions(_CRATE)
+    assert closed == [True]
 
 
 def test_cargo_manifests_ignore_member_symlink_escape(tmp_path: Path) -> None:
@@ -117,3 +146,38 @@ def test_enforce_version_ceilings_raises_when_a_clamp_does_not_land(
         pytest.raises(RuntimeError, match=r"hold: serde still at 1\.8\.0"),
     ):
         _enforce_version_ceilings(ws)
+
+
+def test_enforce_version_ceilings_raises_when_cargo_metadata_fails_under_a_hold(
+    tmp_path: Path, make_workspace, make_proc
+) -> None:
+    ws = make_workspace(tmp_path, ecosystem="rust", manager="rust", label="crate")
+    with (
+        patch("repo_ops_rust.rust.run", return_value=make_proc(returncode=101)),
+        patch("repo_ops_rust.rust.has_active_holds", return_value=True),
+        pytest.raises(RuntimeError, match="could not read cargo metadata"),
+    ):
+        _enforce_version_ceilings(ws)
+
+
+def test_resolved_versions_ignore_packages_outside_the_resolve_graph(
+    tmp_path: Path, make_workspace, make_proc
+) -> None:
+    metadata = json.dumps(
+        {
+            "packages": [
+                {"name": _CRATE, "version": "1.8.0", "id": "unresolved"},
+                {"name": _CRATE, "version": "1.4.0", "id": "resolved"},
+            ],
+            "resolve": {"nodes": [{"id": "resolved"}]},
+        }
+    )
+    ws = make_workspace(tmp_path, ecosystem="rust", manager="rust", label="crate")
+    with (
+        patch("repo_ops_rust.rust.run", return_value=make_proc(stdout=metadata)),
+        patch(
+            "repo_ops_rust.rust._resolve_crate_hold",
+            return_value=HoldRule(package=_CRATE, max_version="1.5.0"),
+        ),
+    ):
+        _enforce_version_ceilings(ws)  # 1.8.0 is unresolved, so nothing to clamp
