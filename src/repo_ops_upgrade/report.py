@@ -650,11 +650,13 @@ def print_run_footer(
     stuck = summary.get("stuck_dirty") or []
     if stuck:
         print()
-        for item in stuck[:5]:
+        for item in stuck[:_MAX_FAILURE_LINES]:
             print(
                 f"  not updated for {item['runs']} run(s): {item['repo']} "
                 f"(dirty since {item['since']}; commit or discard it to resume updates)"
             )
+        if len(stuck) > _MAX_FAILURE_LINES:
+            print(f"  ... and {len(stuck) - _MAX_FAILURE_LINES} more")
 
     # One-line staleness roll-up: top-3 repos by behind-count x days-behind.
     # ``staleness_top`` is only present in the summary when some repo scores

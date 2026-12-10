@@ -180,6 +180,7 @@ def test_print_run_footer_caps_failure_list(tmp_path: Path) -> None:
         "actions_failures": 0,
         "discovery_skipped": 0,
         "failure_count": 5,
+        "stuck_dirty": [{"repo": f"stuck-{i}", "runs": 10, "since": "d"} for i in range(5)],
     }
     failures = [(f"repo-{i}", f"reason {i}") for i in range(5)]
 
@@ -194,7 +195,8 @@ def test_print_run_footer_caps_failure_list(tmp_path: Path) -> None:
     assert "repo-0: reason 0" in out
     assert "repo-1: reason 1" in out
     assert "repo-2:" not in out
-    assert "... and 3 more" in out
+    assert out.count("... and 3 more") == 2  # failures and stuck-dirty
+    assert "stuck-1 (dirty" in out and "stuck-2" not in out
     assert "failures: 5" in out
     assert "exit_code: 1" in out
 
