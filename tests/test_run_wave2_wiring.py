@@ -363,3 +363,34 @@ def test_manager_filter_keeps_only_matching_manager(
     )
     assert rc == 0
     assert processed == ["uv"]
+
+
+def _single_bundle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, RepoBundle]:
+    repo = tmp_path / "demo"
+    repo.mkdir()
+    ws = _npm_ws(repo)
+    bundle = RepoBundle(git_repo=repo, label="org/demo", workspaces=[WorkspaceResult(workspace=ws)])
+    monkeypatch.setattr(disc_mod, "discover_all", lambda *a, **kw: [ws])
+    monkeypatch.setattr(orch_mod, "filter_workspaces", lambda found, *a, **kw: found)
+    monkeypatch.setattr(disc_mod, "group_by_repo", lambda *a, **kw: {repo: bundle})
+    monkeypatch.setattr(disc_mod, "merge_action_only_bundles", lambda b, *a, **kw: b)
+    return repo, bundle
+
+
+def test_worker_that_returns_no_result_marks_workspace_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, upgrade_args
+) -> None:
+    repo, bundle = _single_bundle(tmp_path, monkeypatch)
+
+    def _wrong_key(wr: WorkspaceResult, **kw) -> WorkspaceResult:
+        other = _npm_ws(repo)
+        other.manager = "pnpm"
+        return WorkspaceResult(workspace=other, status="ok")
+
+    monkeypatch.setattr(orch_mod, "process_workspace", _wrong_key)
+    rc = run_mod._run_upgrade_body(
+        apply=True, args=upgrade_args(eco_filter="node"), roots=[str(repo)]
+    )
+    assert rc == 1
+    assert bundle.workspaces[0].status == "fail"
+    assert bundle.workspaces[0].error == "worker crashed (no result returned)"

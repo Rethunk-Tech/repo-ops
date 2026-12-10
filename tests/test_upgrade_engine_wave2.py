@@ -14,7 +14,7 @@ from unittest.mock import patch
 import pytest
 
 from repo_ops_core.filesystem import is_workspace_member
-from repo_ops_models import Change, RepoBundle, Workspace, WorkspaceResult
+from repo_ops_models import Change, Workspace, WorkspaceResult
 from repo_ops_upgrade import orchestration, registry
 from repo_ops_upgrade.verify import verify_workspace
 
@@ -277,47 +277,3 @@ def test_cargo_implicit_members_not_treated_as_children(tmp_path: Path) -> None:
     child = tmp_path / "crates" / "util"
     child.mkdir(parents=True)
     assert is_workspace_member(child, root, set()) is False
-
-
-# ══════════════════════════════════════════════════════════════════════════════
-# worker-crash reconciliation (unit of the path_to_result merge)
-# ══════════════════════════════════════════════════════════════════════════════
-
-
-@pytest.mark.parametrize(
-    ("fail_fast", "want_status", "want_error"),
-    [
-        (False, "fail", "worker crashed (no result returned)"),
-        (True, "skip", "fail-fast"),
-    ],
-)
-def test_worker_crash_reconciliation_marks_fail(
-    tmp_path: Path,
-    make_workspace,
-    fail_fast: bool,
-    want_status: str,
-    want_error: str,
-) -> None:
-    """Mirrors run.py path_to_result merge when a worker drops a result."""
-    ws = make_workspace(tmp_path, manager="npm", ecosystem="node", label="demo")
-    wr = WorkspaceResult(workspace=ws, status="ok")
-    bundle = RepoBundle(git_repo=tmp_path, label="demo", workspaces=[wr])
-    path_to_result: dict[tuple[Path, str], WorkspaceResult] = {}
-
-    updated: list[WorkspaceResult] = []
-    for item in bundle.workspaces:
-        key = (item.workspace.path, item.workspace.manager)
-        if key in path_to_result:
-            updated.append(path_to_result[key])
-        elif fail_fast:
-            item.status = "skip"
-            item.error = "fail-fast"
-            updated.append(item)
-        else:
-            item.status = "fail"
-            item.error = "worker crashed (no result returned)"
-            updated.append(item)
-    bundle.workspaces = updated
-
-    assert bundle.workspaces[0].status == want_status
-    assert bundle.workspaces[0].error == want_error
