@@ -61,9 +61,10 @@ Pinned toolchain versions move too, only upward, keeping the pin's precision (`1
 | bun | `bun-version:` in a workflow (a literal version; `latest` and `${{ … }}` are left alone) | registry latest, same version as the pin |
 | uv | `uv-version:`, or `version:` on an `astral-sh/setup-uv` step, in a workflow (a literal version) | PyPI latest |
 | gate | the `rethunk-gate-cli` install pin in a workflow: `go install .../cmd/gate@vX.Y.Z` (or a commit SHA with a `# vX.Y.Z` comment), or a release-download URL with its `sha256sum -c` line | newest release of `rethunk-gate-cli` |
+| any Go tool, any npm tool | `go install <module>@vX.Y.Z` or `npx`/`bunx <package>@X.Y.Z` on a workflow line, named by module path or package name (`@latest`, no version and non-semver refs are left alone; a `v` prefix is kept) | newest release on proxy.golang.org (go), the npm registry (npm) |
 | go, python, node | `go-version:`, `python-version:`, `node-version:` in a workflow input (a literal version; `latest`, `stable`-style aliases and `${{ … }}` are left alone) | newest patch of the pinned minor (go), newest patch of the pinned minor (python), newest LTS (node) |
 
-Hold one with `[[hold]]` named `go`, `rust`, `python`, `node`, `dotnet`, `uv` or `gate`. A failed lookup warns and leaves the pin alone.
+Hold one with `[[hold]]` named `go`, `rust`, `python`, `node`, `dotnet`, `uv` or `gate`, or after a run-line tool's module path or package name (`github.com/x/y/cmd/z`, `@scope/pkg`). A failed lookup warns and leaves the pin alone.
 
 ### Remediations
 

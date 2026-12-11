@@ -308,3 +308,39 @@ def test_gate_asset_digest_reads_matching_asset_only(
         assert toolchains._gate_asset_digest("v1", "gate") == expected
     finally:
         toolchains._gate_asset_digest.cache_clear()
+
+
+def test_run_line_tool_pins_move_and_keep_their_prefix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    feeds = {
+        "https://proxy.golang.org/github.com/!acme/lint/v2/@latest": json.dumps(
+            {"Version": "v2.16.0"}
+        ),
+        "https://registry.npmjs.org/@scope%2Fpkg/latest": json.dumps({"version": "1.3.0"}),
+        "https://registry.npmjs.org/mdl/latest": json.dumps({"version": "0.24.2"}),
+    }
+    monkeypatch.setattr(toolchains, "_fetch", feeds.get)
+    wf = _workflow(
+        tmp_path,
+        "steps:\n"
+        "  - run: go install github.com/Acme/lint/v2/cmd/lint@v2.15.0\n"
+        "  - run: npx --yes @scope/pkg@1.2.3 build\n"
+        "  - run: bunx mdl@0.24.1\n"
+        "  - run: npx mdl@latest\n",
+    )
+
+    changes, _behind = toolchains.apply_toolchains(_ws(tmp_path, "rust", "cargo"))
+
+    assert [(c.name, c.from_ver, c.to) for c in changes] == [
+        ("github.com/Acme/lint/v2/cmd/lint", "2.15.0", "2.16.0"),
+        ("@scope/pkg", "1.2.3", "1.3.0"),
+        ("mdl", "0.24.1", "0.24.2"),
+    ]
+    assert wf.read_text() == (
+        "steps:\n"
+        "  - run: go install github.com/Acme/lint/v2/cmd/lint@v2.16.0\n"
+        "  - run: npx --yes @scope/pkg@1.3.0 build\n"
+        "  - run: bunx mdl@0.24.2\n"
+        "  - run: npx mdl@latest\n"
+    )

@@ -12,6 +12,9 @@ Version inputs in a workflow (``go-version:``, ``python-version:``,
 toolchain pins a repo states in YAML instead of a manifest, so they move too.
 So does the gate a workflow installs: ``go install .../cmd/gate@vX`` (also as a
 commit SHA with a ``# vX`` comment) and the ``releases/download/vX/`` curl form.
+Any other ``go install <module>@vX.Y.Z`` and ``npx|bunx <package>@X.Y.Z`` on a
+workflow line is a pin too, named by its module path or package name; ``@latest``
+and non-semver refs stay.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ from repo_ops_core.filesystem import guard_tool_writes, guarded_write
 from repo_ops_core.gh import run_gh
 from repo_ops_core.holds import resolve_package_hold, target_within_hold
 from repo_ops_core.http import open_url
-from repo_ops_core.process import run
+from repo_ops_core.process import once_cached, run
 from repo_ops_core.version_utils import semver_tuple
 from repo_ops_go.go import go_work_dir_for, tidy_go_module
 from repo_ops_models import Change, Workspace
@@ -44,7 +47,7 @@ logger = logging.getLogger(__name__)
 _GO_WORK_NAME = "go.work go directive"
 
 
-@functools.cache
+@once_cached
 def _fetch(url: str) -> str | None:
     try:
         with open_url(url, timeout=TIMEOUT_CHECK) as resp:
@@ -194,7 +197,8 @@ class _Input:
     path: Path
     line_no: int
     version: str
-    # "go" or "url" for a gate install; empty for a version input.
+    # "go" or "url" for a gate install, "gomod" or "npm" for a run-line tool pin;
+    # empty for a version input.
     kind: str = ""
     # 1-based line of the ``sha256sum -c`` line in the same step, for a URL pin.
     sha_line: int | None = None
@@ -283,10 +287,55 @@ def _step_sha256_line(lines: list[str], index: int) -> int | None:
     return None
 
 
+_GOMOD_RE = re.compile(
+    r"\bgo install\s+(?:-\S+\s+)*(?P<name>[\w.-]+(?:/[\w.~-]+)+)@(?P<ref>v\d+\.\d+\.\d+)"
+    r"(?![\w.+-])"
+)
+_NPM_RE = re.compile(
+    r"\b(?:npx|bunx)\s+(?:-\S+\s+)*(?P<name>(?:@[\w.~-]+/)?[\w.~-]+)@(?P<ref>\d+\.\d+\.\d+)"
+    r"(?![\w.+-])"
+)
+
+
+def _tool_pin_match(line: str) -> tuple[str, re.Match[str]] | None:
+    for kind, regex in (("gomod", _GOMOD_RE), ("npm", _NPM_RE)):
+        m = regex.search(line)
+        if m and not m.group("name").startswith(_GATE_MODULE):
+            return kind, m
+    return None
+
+
+def _latest_tool(pin: _Input) -> str | None:
+    """Newest release of a run-line tool: the Go proxy for a module, the npm registry for a package."""
+    if pin.kind == "npm":
+        doc = _json_object(f"https://registry.npmjs.org/{pin.tool.replace('/', '%2F')}/latest")
+        tag = doc.get("version")
+    else:
+        # The install path names a package; the module is the longest prefix the proxy knows.
+        parts = pin.tool.split("/")
+        tag = None
+        for n in range(len(parts), 1, -1):
+            escaped = re.sub(r"[A-Z]", lambda c: "!" + c.group().lower(), "/".join(parts[:n]))
+            tag = _json_object(f"https://proxy.golang.org/{escaped}/@latest").get("Version")
+            if tag:
+                break
+    if not isinstance(tag, str) or not re.fullmatch(r"v?\d+\.\d+\.\d+", tag):
+        return None
+    return tag.removeprefix("v")
+
+
 def _gate_inputs_in(path: Path, lines: list[str]) -> list[_Input]:
     found: list[_Input] = []
     for index, line in enumerate(lines, 1):
         if line.lstrip().startswith("#"):
+            continue
+        if (hit := _tool_pin_match(line)) and not _GATE_GO_RE.search(line):
+            kind, m = hit
+            found.append(
+                _Input(
+                    m.group("name"), m.group("name"), path, index, m.group("ref").lstrip("v"), kind
+                )
+            )
             continue
         if m := _GATE_GO_RE.search(line):
             tag = m.group("ctag") or (m.group("ref") if m.group("ref").startswith("v") else None)
@@ -421,6 +470,8 @@ def _workflow_moves(ws: Workspace) -> tuple[list[tuple[_Input, str, str]], list[
             lines = (_read(pin.path) or "").splitlines()
             line = lines[pin.line_no - 1] if 0 < pin.line_no <= len(lines) else ""
             target = _latest_gate(pin, line)
+        elif pin.kind in ("gomod", "npm"):
+            target = _latest_tool(pin)
         else:
             target = _input_target(pin.tool, pin.version)
         if target is None:
@@ -474,6 +525,19 @@ def _apply_workflow_input(pin: _Input, new: str, root: Path) -> bool:
     index = pin.line_no - 1
     if not 0 <= index < len(lines):
         return False
+    if pin.kind in ("gomod", "npm"):
+        body = lines[index].rstrip("\r\n")
+        hit = _tool_pin_match(body)
+        if hit is None or hit[1].group("name") != pin.tool:
+            return False
+        m = hit[1]
+        if m.group("ref").lstrip("v") != pin.version:
+            return False
+        prefix = "v" if m.group("ref").startswith("v") else ""
+        rewritten = body[: m.start("ref")] + prefix + new + body[m.end("ref") :]
+        lines[index] = rewritten + lines[index][len(body) :]
+        guarded_write(pin.path, _encode(pin.path, "".join(lines)), root, appender="toolchains")
+        return True
     if pin.tool == "gate":
         body = lines[index].rstrip("\r\n")
         rewritten = _apply_gate_pin(body, pin, new)
