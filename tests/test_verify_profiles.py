@@ -338,6 +338,7 @@ def test_verify_timeout_names_repo_ops_toml_source(
     fake.write_text(
         '#!/bin/sh\nif [ "$1" = "isolate-env" ]; then echo "{}"; exit 0; fi\n'
         'if [ "$1" = "--json" ]; then echo \'{"gates":[{"name":"hang"}]}\'; exit 0; fi\n'
+        'case "$*" in *limits) echo "{}"; exit 0;; esac\n'
         "exec sleep 30\n",
         encoding="utf-8",
     )
