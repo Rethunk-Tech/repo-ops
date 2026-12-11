@@ -297,12 +297,13 @@ _NPM_RE = re.compile(
 )
 
 
-def _tool_pin_match(line: str) -> tuple[str, re.Match[str]] | None:
-    for kind, regex in (("gomod", _GOMOD_RE), ("npm", _NPM_RE)):
-        m = regex.search(line)
-        if m and not m.group("name").startswith(_GATE_MODULE):
-            return kind, m
-    return None
+def _tool_pin_matches(line: str) -> list[tuple[str, re.Match[str]]]:
+    return [
+        (kind, m)
+        for kind, regex in (("gomod", _GOMOD_RE), ("npm", _NPM_RE))
+        for m in regex.finditer(line)
+        if not m.group("name").startswith(_GATE_MODULE)
+    ]
 
 
 def _latest_tool(pin: _Input) -> str | None:
@@ -329,12 +330,12 @@ def _gate_inputs_in(path: Path, lines: list[str]) -> list[_Input]:
     for index, line in enumerate(lines, 1):
         if line.lstrip().startswith("#"):
             continue
-        if (hit := _tool_pin_match(line)) and not _GATE_GO_RE.search(line):
-            kind, m = hit
-            found.append(
+        if (hits := _tool_pin_matches(line)) and not _GATE_GO_RE.search(line):
+            found.extend(
                 _Input(
                     m.group("name"), m.group("name"), path, index, m.group("ref").lstrip("v"), kind
                 )
+                for kind, m in hits
             )
             continue
         if m := _GATE_GO_RE.search(line):
@@ -527,11 +528,15 @@ def _apply_workflow_input(pin: _Input, new: str, root: Path) -> bool:
         return False
     if pin.kind in ("gomod", "npm"):
         body = lines[index].rstrip("\r\n")
-        hit = _tool_pin_match(body)
-        if hit is None or hit[1].group("name") != pin.tool:
-            return False
-        m = hit[1]
-        if m.group("ref").lstrip("v") != pin.version:
+        m = next(
+            (
+                m
+                for _kind, m in _tool_pin_matches(body)
+                if m.group("name") == pin.tool and m.group("ref").lstrip("v") == pin.version
+            ),
+            None,
+        )
+        if m is None:
             return False
         prefix = "v" if m.group("ref").startswith("v") else ""
         rewritten = body[: m.start("ref")] + prefix + new + body[m.end("ref") :]
