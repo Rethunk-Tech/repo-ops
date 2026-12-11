@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Named apply reruns adopt and verify matching kept edits, and preserve their inflight records after a failed verify.
 - Helm values verification checks only changed image pins, ignoring untouched pins reformatted by apply.
 - Post-apply commits name `rgit` when it is missing from PATH, instead of a bare `FileNotFoundError`.
 - Verify runs a gate that is one plain `docker build` in the online pass: the docker client fetches the registry token itself and could not resolve the registry offline.

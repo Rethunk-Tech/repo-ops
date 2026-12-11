@@ -249,6 +249,110 @@ def test_named_root_refuses_foreign_tracked_dirt_before_writing(repo: Path) -> N
     assert (repo / "package.json").read_text() == '{"dependencies":{"turbo":"1.0.0"}}\n'
 
 
+def test_named_root_adopts_recorded_workflow_and_commits_it(repo: Path) -> None:
+    workflow = repo / ".github" / "workflows" / "release.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text("old\n")
+    git(repo, "add", ".github/workflows/release.yml")
+    git(repo, "commit", "-q", "-m", "workflow")
+    workflow.write_text("upgraded\n")
+    rel = ".github/workflows/release.yml"
+    inflight.record(repo, {rel: orchestration._hash(repo, rel)})
+
+    out = _process_named(repo)
+
+    assert out.status == "ok", out.error
+    assert rel in out.adopted_dirty
+    bundle = RepoBundle(git_repo=repo, label="r", workspaces=[out])
+    bundle.pre_dirty = frozenset({rel})
+    assert rel in plan_repo_commit(bundle).files
+
+
+def test_named_root_refuses_modified_recorded_workflow(repo: Path) -> None:
+    rel = "src/index.js"
+    (repo / rel).write_text("recorded\n")
+    inflight.record(repo, {rel: orchestration._hash(repo, rel)})
+    (repo / rel).write_text("operator edit\n")
+
+    out = _process_named(repo)
+
+    assert out.status == "fail"
+    assert out.error == "dirty: src/index.js; commit or stash first"
+
+
+def test_named_rerun_verifies_and_keeps_adopted_edits_on_failure(repo: Path) -> None:
+    rel = "src/index.js"
+    (repo / rel).write_text("upgraded\n")
+    digest = orchestration._hash(repo, rel)
+    inflight.record(repo, {rel: digest})
+    ws = Workspace(path=repo, ecosystem="node", manager="bun", git_repo=repo, label="r")
+    with (
+        patch.object(orchestration, "should_exclude", return_value=False),
+        patch.object(orchestration.ecosystems, "apply_workspace", return_value=[]),
+        patch.object(orchestration, "merge_toolchains", side_effect=lambda c, b, *a: (c, b)),
+        patch.object(orchestration, "sync_soup_versions"),
+        patch.object(orchestration, "overrides_audit", return_value=[]),
+        patch.object(orchestration, "dispatch_remediations"),
+        patch.object(
+            orchestration.verify_mod, "verify_workspace", return_value="gate failed"
+        ) as verify,
+    ):
+        out = orchestration.process_workspace(
+            WorkspaceResult(workspace=ws),
+            do_apply=True,
+            do_verify=True,
+            allow_dirty=True,
+            on_verify_fail="keep",
+            emit_progress=False,
+        )
+
+    assert out.status == "fail"
+    assert rel in out.adopted_dirty
+    assert rel in verify.call_args.kwargs["owned_edits"]
+    assert inflight.load(repo)[rel] == digest
+    assert (repo / rel).read_text() == "upgraded\n"
+
+
+def test_failed_named_apply_records_helm_values_outside_workspace(repo: Path) -> None:
+    from repo_ops_container.container import _apply_helm_values
+
+    values = repo / "deploy" / "values.yaml"
+    values.parent.mkdir()
+    values.write_text('image:\n  repository: example/app\n  tag: "1.0"\n')
+    git(repo, "add", "deploy/values.yaml")
+    git(repo, "commit", "-q", "-m", "values")
+    ws = Workspace(
+        path=repo / "src", ecosystem="container", manager="container", git_repo=repo, label="c"
+    )
+
+    def apply(workspace: Workspace) -> list:
+        _apply_helm_values(workspace, values, [("example/app", "1.0", "2.0")], [], [])
+        return []
+
+    with (
+        patch.object(orchestration, "should_exclude", return_value=False),
+        patch.object(orchestration.ecosystems, "apply_workspace", side_effect=apply),
+        patch.object(orchestration, "merge_toolchains", side_effect=lambda c, b, *a: (c, b)),
+        patch.object(orchestration, "sync_soup_versions"),
+        patch.object(orchestration, "dispatch_remediations"),
+        patch.object(orchestration.verify_mod, "verify_workspace", return_value="gate failed"),
+    ):
+        out = orchestration.process_workspace(
+            WorkspaceResult(workspace=ws),
+            do_apply=True,
+            do_verify=True,
+            allow_dirty=True,
+            on_verify_fail="keep",
+            emit_progress=False,
+        )
+
+    assert out.status == "fail"
+    assert "deploy/values.yaml" in out.owned_edits
+    assert inflight.load(repo)["deploy/values.yaml"] == orchestration._hash(
+        repo, "deploy/values.yaml"
+    )
+
+
 def test_named_root_with_manifest_only_dirt_still_applies(repo: Path) -> None:
     (repo / "package.json").write_text('{"dependencies":{"turbo":"1.5.0"}}\n')
 

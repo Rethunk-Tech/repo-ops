@@ -36,7 +36,14 @@ from repo_ops_lockfiles.snapshots import (
     diff_workspace_snapshots,
     snapshot_workspace_files,
 )
-from repo_ops_models import DIRTY_SKIP_MARKER, Change, Workspace, WorkspaceResult, WorkspaceSkip
+from repo_ops_models import (
+    DIRTY_SKIP_MARKER,
+    Change,
+    OwnedEdit,
+    Workspace,
+    WorkspaceResult,
+    WorkspaceSkip,
+)
 from repo_ops_upgrade import inflight
 from repo_ops_upgrade import registry as ecosystems
 from repo_ops_upgrade import verify as verify_mod
@@ -236,7 +243,9 @@ def _adopted_dirty_paths(ws: Workspace) -> dict[str, str] | None:
     return hashes
 
 
-def _foreign_dirty_paths(ws: Workspace, siblings: Sequence[Workspace] = ()) -> list[str]:
+def _foreign_dirty_paths(
+    ws: Workspace, siblings: Sequence[Workspace] = (), adopted: dict[str, str] | None = None
+) -> list[str]:
     """Tracked dirty paths that are not a manifest or lockfile of *ws* or a sibling workspace.
 
     A git that cannot answer reads as no foreign dirt, so only a clear answer refuses.
@@ -254,15 +263,26 @@ def _foreign_dirty_paths(ws: Workspace, siblings: Sequence[Workspace] = ()) -> l
     )
     if proc.returncode != 0:
         return []
-    dirty = (norm_rel(p) for p in _parse_porcelain(proc.stdout))
+    dirty = {norm_rel(p) for p in _parse_porcelain(proc.stdout)}
+    recorded = inflight.load(ws.git_repo) if adopted is not None else {}
+    if adopted is not None:
+        adopted.update(
+            (p, digest)
+            for p in dirty & recorded.keys()
+            if (digest := _hash(ws.git_repo, p)) == recorded[p]
+        )
     owners = [ws, *siblings]
     # A Go member's bump rewrites the repo's go.work directive, which no one member owns.
     work_file = any(o.manager == "go" for o in owners)
     return sorted(
         p
         for p in dirty
-        if not (work_file and Path(p).name in ("go.work", "go.work.sum"))
-        and not any(_is_managed_dirty_path(o, ws.git_repo, p) for o in owners)
+        if not (adopted is not None and p in adopted)
+        if p in recorded
+        or (
+            not (work_file and Path(p).name in ("go.work", "go.work.sum"))
+            and not any(_is_managed_dirty_path(o, ws.git_repo, p) for o in owners)
+        )
     )
 
 
@@ -394,11 +414,12 @@ def _process_workspace_body(
         elif result.started_dirty and check_foreign:
             # A named root runs even when dirty, but the verify would gate
             # someone's in-progress edit and a failure would strand the bump.
-            foreign = _foreign_dirty_paths(ws, repo_workspaces)
+            foreign = _foreign_dirty_paths(ws, repo_workspaces, adopted_hashes)
             if foreign:
                 result.status = "fail"
                 result.error = f"dirty: {', '.join(foreign)}; commit or stash first"
                 return result
+            result.adopted_dirty = frozenset(adopted_hashes)
 
         # Repo processed cleanly — clear any stale dirty-skip entry.
         cache_clear_dirty_skip(ws.git_repo)
@@ -433,6 +454,9 @@ def _process_workspace_body(
                 _written_rel(ws, result, end_write_log()) | generate_rels,
                 result.foreign,
             )
+            inflight.record(
+                ws.git_repo, {rel: _hash(ws.git_repo, rel) for rel in result.owned_edits}
+            )
             return result
     else:
         result = ecosystems.check_workspace(ws)
@@ -455,6 +479,22 @@ def _process_workspace_body(
             _written_rel(ws, result, end_write_log()) | generate_rels,
             result.foreign,
         )
+    if allow_dirty and check_foreign:
+        for rel, digest in adopted_hashes.items():
+            if rel not in result.owned_edits and _hash(ws.git_repo, rel) != digest:
+                continue
+            head = subprocess.run(
+                ["git", "-C", str(ws.git_repo), "show", f"HEAD:{rel}"],
+                capture_output=True,
+                timeout=60,
+            )
+            path = ws.git_repo / rel
+            applied = path.read_bytes() if path.is_file() else None
+            result.owned_edits[rel] = OwnedEdit(
+                before=head.stdout if head.returncode == 0 else None,
+                from_head=True,
+                applied=applied,
+            )
     wrote_nothing = (
         do_apply
         and before_tree is not None
@@ -532,7 +572,7 @@ def _process_workspace_body(
                         result.reverted_ok = False
                         note = "could not revert adopted dirty files to HEAD"
                         result.error = f"{result.error}; {note}" if result.error else note
-                if result.reverted_ok:
+                if result.reverted_ok and on_verify_fail == "revert":
                     inflight.forget(ws.git_repo, {*result.owned_edits, *adopted_hashes})
                 result.verify_fail_disposition = classify_verify_fail_disposition(
                     ws, before_snap, reverted_ok=result.reverted_ok
