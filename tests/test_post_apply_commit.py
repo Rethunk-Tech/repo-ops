@@ -260,6 +260,21 @@ def test_actions_only_repo_commits(tmp_path: Path, init_git_repo) -> None:
     assert "chore(ci)" in plan.message
 
 
+def test_missing_rgit_names_rgit_in_failure(
+    tmp_path: Path, init_git_repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bundle = _bundle(tmp_path, init_git_repo=init_git_repo)
+    (tmp_path / "package-lock.json").write_text('{"v":2}', encoding="utf-8")
+    bundle.workspaces[0].changes = [Change("pkg", "1", "2")]
+    plan = post_apply_commit.plan_repo_commit(bundle)
+    empty = tmp_path / "empty-bin"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+    outcome = post_apply_commit.execute_commit_plan(plan)
+    assert outcome.status == "failed"
+    assert "rgit" in (outcome.detail or "")
+
+
 def test_commit_timeout_is_a_failed_outcome_not_a_crash(
     tmp_path: Path, init_git_repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:

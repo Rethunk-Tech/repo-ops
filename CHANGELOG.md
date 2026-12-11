@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Post-apply commits name `rgit` when it is missing from PATH, instead of a bare `FileNotFoundError`.
 - Verify runs a gate that is one plain `docker build` in the online pass: the docker client fetches the registry token itself and could not resolve the registry offline.
 - A named checkout no longer refuses a repo-level go.work an upgrade left dirty beside a Go member.
 

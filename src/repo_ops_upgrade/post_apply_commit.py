@@ -716,14 +716,22 @@ def _commit_paths(repo: Path, message: str, paths: list[str]) -> subprocess.Comp
     args = ["rgit", "commit", "--only", "--gpg-sign", "-m", message]
     for path in paths:
         args.extend(("--file", path))
-    return subprocess.run(
-        args,
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
+    try:
+        return subprocess.run(
+            args,
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    except FileNotFoundError:
+        return subprocess.CompletedProcess(
+            args,
+            1,
+            stdout="",
+            stderr="rgit is not on PATH; post-apply commits need it",
+        )
 
 
 def _execute_commit_plan(plan: CommitPlan) -> CommitOutcome:
