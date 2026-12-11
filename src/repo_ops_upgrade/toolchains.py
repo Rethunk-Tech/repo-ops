@@ -28,6 +28,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.error import HTTPError
 
 from repo_ops_core.constants import TIMEOUT_CHECK
 from repo_ops_core.filesystem import guard_tool_writes, guarded_write
@@ -53,7 +54,14 @@ def _fetch(url: str) -> str | None:
         with open_url(url, timeout=TIMEOUT_CHECK) as resp:
             return str(resp.read().decode("utf-8"))
     except (OSError, ValueError) as exc:
-        logger.warning("toolchain lookup failed for %s: %s", url, exc)
+        # A 404 is a miss (a go-install prefix probe expects them); callers warn when nothing resolves.
+        miss = isinstance(exc, HTTPError) and exc.code == 404
+        logger.log(
+            logging.DEBUG if miss else logging.WARNING,
+            "toolchain lookup failed for %s: %s",
+            url,
+            exc,
+        )
         return None
 
 
@@ -320,6 +328,8 @@ def _latest_tool(pin: _Input) -> str | None:
             tag = _json_object(f"https://proxy.golang.org/{escaped}/@latest").get("Version")
             if tag:
                 break
+        else:
+            logger.warning("toolchain lookup found no module for go install path %s", pin.tool)
     if not isinstance(tag, str) or not re.fullmatch(r"v?\d+\.\d+\.\d+", tag):
         return None
     return tag.removeprefix("v")

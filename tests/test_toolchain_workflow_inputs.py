@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from urllib.error import HTTPError
 
 import pytest
 
@@ -350,3 +351,35 @@ def test_run_line_tool_pins_move_and_keep_their_prefix(
         "  - run: npx mdl@latest\n"
         "  - run: npx a@1.1.0 && npx b@2.1.0\n"
     )
+
+
+def test_go_install_prefix_miss_is_silent_when_a_prefix_resolves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    class _Body:
+        def __enter__(self) -> _Body:
+            return self
+
+        def __exit__(self, *_a: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return b'{"Version": "v1.2.3"}'
+
+    def _open(url: str, **_k: object) -> _Body:
+        if url.endswith("/github.com/acme/lint/@latest"):
+            return _Body()
+        raise HTTPError(url, 404, "Not Found", None, None)  # type: ignore[arg-type]
+
+    monkeypatch.undo()  # drop the autouse offline _fetch stub: this test needs the real one
+    monkeypatch.setattr(toolchains, "open_url", _open)
+    toolchains._fetch.cache_clear()
+    caplog.set_level("WARNING", logger="repo_ops_upgrade.toolchains")
+    pin = toolchains._Input(
+        "github.com/acme/lint/cmd/lint", "x", tmp_path / "w.yml", 1, "1.0.0", "gomod"
+    )
+    try:
+        assert toolchains._latest_tool(pin) == "1.2.3"
+    finally:
+        toolchains._fetch.cache_clear()
+    assert caplog.text == ""
