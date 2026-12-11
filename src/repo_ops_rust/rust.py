@@ -12,6 +12,7 @@ import json
 import os
 import re
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from pathlib import Path
 from urllib.error import HTTPError
@@ -36,7 +37,8 @@ from repo_ops_core.holds import (
     resolve_package_hold,
     target_within_hold,
 )
-from repo_ops_core.http import get_json
+from repo_ops_core.http import open_url
+from repo_ops_core.parallel import run_bounded_pool
 from repo_ops_core.process import failure_text, run
 from repo_ops_core.requirement import requirement_satisfied
 from repo_ops_core.version_utils import (
@@ -48,57 +50,75 @@ from repo_ops_core.version_utils import (
 )
 from repo_ops_models import Change, Workspace
 
+_REGISTRY_WORKERS = 8
+
 
 def _resolve_crate_hold(ws: Workspace, crate_name: str) -> HoldRule | None:
     return resolve_package_hold(ws, crate_name)
 
 
+def _sparse_index_path(crate_name: str) -> str:
+    """Return the sparse-index path of a crate (cargo registry-index layout)."""
+    name = crate_name.lower()
+    if len(name) <= 2:
+        return f"{len(name)}/{name}"
+    if len(name) == 3:
+        return f"3/{name[0]}/{name}"
+    return f"{name[:2]}/{name[2:4]}/{name}"
+
+
+def _parse_sparse_index(text: str, crate_name: str) -> tuple[str, ...]:
+    """Parse sparse-index line-JSON into the crate's non-yanked versions."""
+    versions: set[str] = set()
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError as exc:
+            raise RuntimeError(f"registry lookup returned invalid data for {crate_name}") from exc
+        if not isinstance(entry, dict):
+            raise RuntimeError(f"registry lookup returned invalid data for {crate_name}")
+        version = entry.get("vers")
+        if entry.get("yanked") is not True and isinstance(version, str):
+            versions.add(version)
+    return tuple(versions)
+
+
 @cache
 def _cargo_registry_versions(crate_name: str) -> tuple[str, ...]:
     """Return published, non-yanked versions for a crate."""
-    endpoint = f"/api/v1/crates/{quote(crate_name, safe='')}/versions"
-    versions: set[str] = set()
-    query = "?per_page=100"
-    seen_queries: set[str] = set()
-    while query not in seen_queries:
-        seen_queries.add(query)
+    url = f"https://index.crates.io/{quote(_sparse_index_path(crate_name), safe='/')}"
+    try:
+        with open_url(
+            url,
+            timeout=TIMEOUT_CHECK,
+            headers={"User-Agent": "repo-ops"},
+            allowed_host="index.crates.io",
+        ) as response:
+            text = response.read().decode("utf-8")
+    except HTTPError as exc:
+        raise RuntimeError(f"registry lookup returned HTTP {exc.code} for {crate_name}") from exc
+    except (OSError, UnicodeError, ValueError) as exc:
+        raise RuntimeError(f"registry lookup failed for {crate_name}: {exc}") from exc
+    versions = _parse_sparse_index(text, crate_name)
+    if not versions:
+        raise RuntimeError(f"registry lookup returned no versions for {crate_name}")
+    return versions
+
+
+def _prefetch_registry_versions(crate_names: list[str]) -> dict[str, tuple[str, ...]]:
+    """Fetch versions concurrently; a failed crate is left out and re-raises on its serial read."""
+
+    def fetch(name: str) -> tuple[str, tuple[str, ...]] | None:
         try:
-            document = get_json(
-                f"https://crates.io{endpoint}{query}",
-                timeout=TIMEOUT_CHECK,
-                headers={"User-Agent": "repo-ops"},
-                allowed_host="crates.io",
-            )
-        except HTTPError as exc:
-            raise RuntimeError(
-                f"registry lookup returned HTTP {exc.code} for {crate_name}"
-            ) from exc
-        except (OSError, UnicodeError, ValueError) as exc:
-            raise RuntimeError(f"registry lookup failed for {crate_name}: {exc}") from exc
-        if not isinstance(document, dict):
-            raise RuntimeError(f"registry lookup returned invalid data for {crate_name}")
+            return name, _cargo_registry_versions(name)
+        except RuntimeError:
+            return None
 
-        before_count = len(versions)
-        entries = document.get("versions")
-        if not isinstance(entries, list):
-            raise RuntimeError(f"registry lookup returned no versions for {crate_name}")
-        for entry in entries:
-            if not isinstance(entry, dict) or entry.get("yanked") is True:
-                continue
-            version = entry.get("num")
-            if isinstance(version, str):
-                versions.add(version)
-        if len(versions) == before_count:
-            break
-
-        meta = document.get("meta")
-        next_page = meta.get("next_page") if isinstance(meta, dict) else None
-        if next_page in (None, "") or next_page in seen_queries:
-            break
-        if not isinstance(next_page, str) or not next_page.startswith("?"):
-            raise RuntimeError(f"registry lookup returned invalid pagination for {crate_name}")
-        query = next_page
-    return tuple(versions)
+    with ThreadPoolExecutor(max_workers=_REGISTRY_WORKERS) as pool:
+        results = run_bounded_pool(pool, crate_names, fetch, max_in_flight=_REGISTRY_WORKERS)
+    return dict(r for r in results if r is not None)
 
 
 def _cargo_precise_version(crate_name: str, max_version: str) -> str:
@@ -327,13 +347,18 @@ def _cargo_latest_direct_changes_cached(
     for manifest in cargo_manifests(Path(workspace_path)):
         for name, entries in _cargo_manifest_dependencies(manifest).items():
             dependencies.setdefault(name, []).extend(entries)
+    prefetched = _prefetch_registry_versions(sorted(dependencies))
     changes: list[Change] = []
     for crate_name, entries in sorted(dependencies.items()):
         # A prerelease is only a target for a requirement that already opts into
         # one: crates.io lists libc 1.0.0-alpha above every stable 0.2.
         opted_in = any(is_prerelease(requirement) for _, requirement in entries)
         latest = max(
-            (v for v in _cargo_registry_versions(crate_name) if opted_in or not is_prerelease(v)),
+            (
+                v
+                for v in prefetched.get(crate_name) or _cargo_registry_versions(crate_name)
+                if opted_in or not is_prerelease(v)
+            ),
             key=semver_tuple,
             default=None,
         )
