@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A named checkout no longer refuses a repo-level go.work an upgrade left dirty beside a Go member.
+
 - A named dirty checkout judges foreign tracked dirt on its first workspace only, so a sibling's own go.work bump no longer fails the rest.
 
 - Node verify installs once: its immutable install stands in for gate's frozen install.

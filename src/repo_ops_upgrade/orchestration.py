@@ -256,8 +256,13 @@ def _foreign_dirty_paths(ws: Workspace, siblings: Sequence[Workspace] = ()) -> l
         return []
     dirty = (norm_rel(p) for p in _parse_porcelain(proc.stdout))
     owners = [ws, *siblings]
+    # A Go member's bump rewrites the repo's go.work directive, which no one member owns.
+    work_file = any(o.manager == "go" for o in owners)
     return sorted(
-        p for p in dirty if not any(_is_managed_dirty_path(o, ws.git_repo, p) for o in owners)
+        p
+        for p in dirty
+        if not (work_file and Path(p).name in ("go.work", "go.work.sum"))
+        and not any(_is_managed_dirty_path(o, ws.git_repo, p) for o in owners)
     )
 
 

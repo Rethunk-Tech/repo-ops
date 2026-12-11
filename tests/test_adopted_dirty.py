@@ -410,3 +410,17 @@ def test_inflight_in_a_plain_directory_is_a_no_op(tmp_path: Path) -> None:
     inflight.record(plain, {"a": "h"})
     inflight.forget(plain, ["a"])
     assert inflight.load(plain) == {}
+
+
+def test_go_work_dirt_is_not_foreign_beside_a_go_member(tmp_path: Path, init_git_repo) -> None:
+    work = tmp_path / "w"
+    init_git_repo(work)
+    (work / "go.work").write_text("go 1.22\n")
+    git(work, "add", ".")
+    git(work, "commit", "-q", "-m", "init")
+    (work / "go.work").write_text("go 1.23\n")
+    root = Workspace(path=work, ecosystem="node", manager="bun", git_repo=work, label="r")
+    member = Workspace(path=work / "a", ecosystem="go", manager="go", git_repo=work, label="a")
+
+    assert orchestration._foreign_dirty_paths(root, [root, member]) == []
+    assert orchestration._foreign_dirty_paths(root, [root]) == ["go.work"]
