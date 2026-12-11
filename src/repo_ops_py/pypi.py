@@ -13,18 +13,30 @@ from repo_ops_core.constants import TIMEOUT_CHECK
 from repo_ops_core.http import get_json
 from repo_ops_core.version_utils import semver_tuple
 
-_documents: dict[str, dict] = {}
+_Summary = tuple[str | None, dict[str, bool]]
+
+_summaries: dict[str, _Summary] = {}
 
 
-def _pypi_document(package: str) -> dict | None:
-    """The package JSON; only a successful fetch is cached, so a transient failure retries."""
-    cached = _documents.get(package)
+def _pypi_summary(package: str) -> _Summary | None:
+    """(info.version, {release: has an unyanked file}); only a successful fetch is cached."""
+    cached = _summaries.get(package)
     if cached is not None:
         return cached
     document = _fetch_document(package)
-    if document is not None:
-        _documents[package] = document
-    return document
+    if document is None:
+        return None
+    info = document.get("info")
+    latest = info.get("version") if isinstance(info, dict) else None
+    releases = document.get("releases")
+    unyanked = (
+        {v: _unyanked(files) for v, files in releases.items() if isinstance(v, str)}
+        if isinstance(releases, dict)
+        else {}
+    )
+    summary = (latest if isinstance(latest, str) else None, unyanked)
+    _summaries[package] = summary
+    return summary
 
 
 def _fetch_document(package: str) -> dict | None:
@@ -48,26 +60,15 @@ def _unyanked(files: object) -> bool:
 
 def pypi_releases(package: str) -> list[str]:
     """Published, unyanked release versions of *package* (empty when the lookup fails)."""
-    document = _pypi_document(package) or {}
-    releases = document.get("releases")
-    if not isinstance(releases, dict):
-        return []
-    return [v for v, files in releases.items() if isinstance(v, str) and _unyanked(files)]
+    summary = _pypi_summary(package)
+    return [v for v, ok in summary[1].items() if ok] if summary else []
 
 
 def pypi_latest(package: str) -> str | None:
-    document = _pypi_document(package)
-    if document is None:
+    summary = _pypi_summary(package)
+    if summary is None:
         return None
-    info = document.get("info")
-    if isinstance(info, dict) and isinstance(info.get("version"), str):
-        return info["version"]
-    releases = document.get("releases")
-    if not isinstance(releases, dict):
-        return None
-    candidates = [
-        version
-        for version, files in releases.items()
-        if isinstance(version, str) and _unyanked(files)
-    ]
-    return max(candidates, key=semver_tuple, default=None)
+    latest, releases = summary
+    if latest is not None:
+        return latest
+    return max((v for v, ok in releases.items() if ok), key=semver_tuple, default=None)

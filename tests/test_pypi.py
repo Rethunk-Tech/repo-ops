@@ -7,16 +7,16 @@ from urllib.error import HTTPError
 
 import pytest
 
-from repo_ops_py.pypi import _documents, pypi_latest, pypi_releases
+from repo_ops_py.pypi import _summaries, pypi_latest, pypi_releases
 
 _OPEN = "repo_ops_core.http.open_url"
 
 
 @pytest.fixture(autouse=True)
-def _fresh_documents():
-    _documents.clear()
+def _fresh_summaries():
+    _summaries.clear()
     yield
-    _documents.clear()
+    _summaries.clear()
 
 
 def _lookup(fn, package: str, body: bytes | BaseException, status: int = 200):
