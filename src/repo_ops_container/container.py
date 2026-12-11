@@ -1789,17 +1789,29 @@ def _refs_on_changed_lines(
     return out
 
 
-def verify_container(owned_edits: dict[str, OwnedEdit]) -> str | None:
+def _head_bytes(repo: Path, rel: str) -> bytes | None:
+    proc = subprocess.run(
+        ["git", "-C", str(repo), "show", f"HEAD:{rel}"], capture_output=True, timeout=60
+    )
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def verify_container(owned_edits: dict[str, OwnedEdit], repo: Path | None = None) -> str | None:
     """Digest-check image refs rewritten by this apply. None means verified.
 
     Only ``FROM`` / compose ``image:`` refs on lines in *owned_edits* are
     resolved (HEAD then GET, anonymous token when challenged). Unchanged
     pins in the same file are not queried. A ref that does not resolve
-    fails with the ref and the registry or network error named.
+    fails with the ref and the registry or network error named. An edit to a
+    file that was clean records no before bytes (they are HEAD's), so *repo*
+    is read for them; without it every ref in such a file is checked.
     """
     for rel, edit in owned_edits.items():
         if edit.applied is None:
             continue
+        before = edit.before
+        if before is None and edit.from_head and repo is not None:
+            before = _head_bytes(repo, rel)
         name = Path(rel).name
         compose = _is_compose_name(name)
         workflow = _is_workflow_path(Path(rel))
@@ -1807,7 +1819,7 @@ def verify_container(owned_edits: dict[str, OwnedEdit]) -> str | None:
         if not (workflow or helm or compose or _DOCKERFILE_RE.match(name)):
             continue
         for ref in _refs_on_changed_lines(
-            edit.before, edit.applied, compose=compose, helm=helm, workflow=workflow
+            before, edit.applied, compose=compose, helm=helm, workflow=workflow
         ):
             image = str(ref["image"])
             tag = ref["tag"]

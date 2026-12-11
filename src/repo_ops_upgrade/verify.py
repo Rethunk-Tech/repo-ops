@@ -526,7 +526,7 @@ def verify_workspace(
     if mgr == "container":
         from repo_ops_container.container import verify_container
 
-        return verify_container(owned_edits or {})
+        return verify_container(owned_edits or {}, ws.git_repo)
     return None
 
 

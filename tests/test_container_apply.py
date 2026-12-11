@@ -385,7 +385,7 @@ def test_verify_container_checks_the_helm_tag_apply_rewrote(
 
 @pytest.mark.parametrize("status", [401, 404])
 def test_helm_apply_verifies_only_bumped_image(
-    tmp_path: Path, make_container_workspace: Any, status: int
+    tmp_path: Path, make_container_workspace: Any, init_git_repo: Any, status: int
 ) -> None:
     import urllib.error
 
@@ -408,7 +408,7 @@ def test_helm_apply_verifies_only_bumped_image(
         b"        repository: registry.test/missing\n"
         b'        tag: "v3.0.8"\n'
     )
-    values.write_bytes(before)
+    init_git_repo(tmp_path, commit=True, filename="values.yaml", content=before.decode())
     manifests: list[str] = []
 
     def open_registry(url: str, **kwargs: Any) -> Any:
@@ -437,8 +437,9 @@ def test_helm_apply_verifies_only_bumped_image(
         assert any(c.to == "[report-only] registry query failed" for c in plan.changes)
         apply_container(ws)
         after = values.read_bytes()
-        edits = {"values.yaml": OwnedEdit(before=before, from_head=True, applied=after)}
-        assert verify_container(edits) is None
+        # A file clean before the apply records no before bytes: they are HEAD's.
+        edits = {"values.yaml": OwnedEdit(before=None, from_head=True, applied=after)}
+        assert verify_container(edits, tmp_path) is None
 
     assert b'"1.1.0"' in after
     assert b'"v3.0.8"' in after
