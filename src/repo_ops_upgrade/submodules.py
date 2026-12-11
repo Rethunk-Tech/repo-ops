@@ -90,46 +90,59 @@ def _parse_gitmodules_file(gitmodules_path: Path) -> list[tuple[str, str]]:
     return entries
 
 
-def discover_submodules_under_roots(roots: list[str]) -> list[SubmoduleLink]:
-    """Find .gitmodules under scanned roots and resolve parent/child git repos."""
+def discover_submodules_under_roots(
+    roots: list[str], repos: list[str] | None = None
+) -> list[SubmoduleLink]:
+    """Find .gitmodules and resolve parent/child git repos.
+
+    *repos* are git repo roots discovery already found: each is statted for its own
+    ``.gitmodules`` instead of walking *roots* again. Omitted, *roots* are walked.
+    """
     links: list[SubmoduleLink] = []
     seen: set[tuple[str, str, str]] = set()
 
-    for root_s in roots:
-        root = Path(root_s).expanduser().resolve()
-        if not root.is_dir():
+    if repos is None:
+        gitmodules_files = [
+            p
+            for root_s in roots
+            if (root := Path(root_s).expanduser().resolve()).is_dir()
+            for p in _find_gitmodules(root)
+        ]
+    else:
+        gitmodules_files = [
+            p for r in sorted(set(repos)) if (p := Path(r) / ".gitmodules").is_file()
+        ]
+    for gitmodules_path in gitmodules_files:
+        parent = git_repo_for(gitmodules_path.parent)
+        if parent is None:
             continue
-        for gitmodules_path in _find_gitmodules(root):
-            parent = git_repo_for(gitmodules_path.parent)
-            if parent is None:
+        parent = parent.resolve()
+        for rel_path, url in _parse_gitmodules_file(gitmodules_path):
+            child_dir = (parent / rel_path).resolve()
+            child_repo = git_repo_for(child_dir)
+            # Skip uninitialized submodules (.git absent → git_repo_for
+            # walks up to the parent repo) and self-referential links.
+            # The second guard catches a path="." entry: child_dir resolves
+            # to the parent itself, git_repo_for returns the parent repo,
+            # so child_repo.resolve() == child_dir passes the first check
+            # but would produce SubmoduleLink(git_repo=parent, parent=parent).
+            #
+            if child_repo is None or child_repo.resolve() != child_dir:
                 continue
-            parent = parent.resolve()
-            for rel_path, url in _parse_gitmodules_file(gitmodules_path):
-                child_dir = (parent / rel_path).resolve()
-                child_repo = git_repo_for(child_dir)
-                # Skip uninitialized submodules (.git absent → git_repo_for
-                # walks up to the parent repo) and self-referential links.
-                # The second guard catches a path="." entry: child_dir resolves
-                # to the parent itself, git_repo_for returns the parent repo,
-                # so child_repo.resolve() == child_dir passes the first check
-                # but would produce SubmoduleLink(git_repo=parent, parent=parent).
-                #
-                if child_repo is None or child_repo.resolve() != child_dir:
-                    continue
-                if child_repo.resolve() == parent:
-                    continue
-                key = (str(parent), rel_path, str(child_repo.resolve()))
-                if key in seen:
-                    continue
-                seen.add(key)
-                links.append(
-                    SubmoduleLink(
-                        path=norm_rel(rel_path),
-                        git_repo=child_repo.resolve(),
-                        parent=parent,
-                        url=url,
-                    )
+            if child_repo.resolve() == parent:
+                continue
+            key = (str(parent), rel_path, str(child_repo.resolve()))
+            if key in seen:
+                continue
+            seen.add(key)
+            links.append(
+                SubmoduleLink(
+                    path=norm_rel(rel_path),
+                    git_repo=child_repo.resolve(),
+                    parent=parent,
+                    url=url,
                 )
+            )
     return links
 
 

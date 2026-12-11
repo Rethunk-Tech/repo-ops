@@ -604,7 +604,9 @@ def _run_upgrade_body(
             )
 
     submodule_links = _filter_submodule_parents(
-        submodules.discover_submodules_under_roots(roots),
+        submodules.discover_submodules_under_roots(
+            roots, [repo_s for repo_s, _ in diagnostics.kept_repos]
+        ),
         bundles=bundles,
         repo_cfgs=_repo_cfgs,
         exclude_patterns=exclude_patterns,

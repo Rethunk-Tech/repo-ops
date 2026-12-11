@@ -200,3 +200,18 @@ def test_discover_rejects_self_referential_dot_path(tmp_path: Path, init_git_rep
 
     links = submodules.discover_submodules_under_roots([str(repo)])
     assert links == [], f"self-referential path='.' submodule must be rejected; got {links}"
+
+
+def test_discover_submodules_stats_only_the_given_repos(tmp_path: Path, init_git_repo) -> None:
+    """With a repo list, only those repos' own .gitmodules are read: no tree walk."""
+    parent = tmp_path / "parent"
+    child = parent / "pkg"
+    parent.mkdir()
+    init_git_repo(parent)
+    init_git_repo(child)
+    _write_gitmodules(parent, "pkg", "https://example.com/pkg.git")
+
+    assert [
+        link.parent for link in submodules.discover_submodules_under_roots([], [str(parent)])
+    ] == [parent.resolve()]
+    assert submodules.discover_submodules_under_roots([str(tmp_path)], [str(child)]) == []
