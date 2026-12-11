@@ -74,7 +74,7 @@ def _json_list(url: str) -> list[dict]:
     return [e for e in doc if isinstance(e, dict)] if isinstance(doc, list) else []
 
 
-@functools.cache
+@once_cached
 def _local_go_version() -> str | None:
     """Installed toolchain from ``go env GOVERSION``, or None if go is missing."""
     try:
