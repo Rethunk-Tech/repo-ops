@@ -89,7 +89,7 @@ def _resolve_version() -> str:
 
 
 _TOP_LEVEL_DESCRIPTION = """\
-Dependency maintenance for local checkouts (plan, apply, dependabot).
+Dependency maintenance for local checkouts (plan, apply, gates, dependabot, owned, report).
 
 When no root is passed, subcommands scan the default roots
 (see repo-ops plan --help).

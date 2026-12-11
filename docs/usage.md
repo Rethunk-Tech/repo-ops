@@ -1,6 +1,6 @@
 # Usage
 
-What `plan`, `apply` and `dependabot` do, how they are configured, and what they exit with. Flags: `repo-ops <cmd> --help`.
+What `plan`, `apply`, `gates`, `dependabot`, `owned` and `report` do, how they are configured, and what they exit with. Flags: `repo-ops <cmd> --help`.
 
 ## Roots
 
@@ -22,7 +22,7 @@ Each apply holds a lock in the checkout's git dir until it has committed; a repo
 
 Shared flags: `root ...`, `--exclude PAT`, `--jobs N` (default `max(4, min(8, cpus/4))`), `-v` / `--verbose`, `--filter ECO` (`node|go|rust|py|dotnet|container|actions|submodules`), `--manager MANAGER`. `apply` also takes `--no-commit`, `--no-verify` (which implies `--no-commit`), and `--retry-failed [RUN]`.
 
-Every run writes `$XDG_STATE_HOME/repo-ops/runs/<utc>-<cmd>/log` and `report.json` (the newest 50 runs are kept) and prints both paths last. `apply` then prints one line per failed, skipped or held package (first error line only). The human report lists only repos with something to show; `report.json` has every row plus a `summary` block.
+Every run writes `$XDG_STATE_HOME/repo-ops/runs/<utc>-<pid>-<cmd>/log` and `report.json` (the newest 50 runs are kept) and prints both paths last. `apply` then prints one line per failed, skipped or held package (first error line only). The human report lists only repos with something to show; `report.json` has every row plus a `summary` block.
 
 `--retry-failed [RUN]` re-applies only the failed and skipped workspace paths, and repos whose commit failed (`commits` in the report), recorded in that run's `report.json` (newest run if omitted). A fleet sweep ends with a table of dirty-skipped repos: path, dirty-file count, and `repo-ops apply <path>` to name the checkout and update it anyway.
 
@@ -60,9 +60,10 @@ Pinned toolchain versions move too, only upward, keeping the pin's precision (`1
 | pnpm, bun, npm, yarn (Berry) | `packageManager` | registry latest (`@yarnpkg/cli-dist` for Yarn Berry; Yarn Classic follows the local runtime) (a remediation; bun also runs `bun upgrade` and repins every nested `package.json` in the repo) |
 | bun | `bun-version:` in a workflow (a literal version; `latest` and `${{ … }}` are left alone) | registry latest, same version as the pin |
 | uv | `uv-version:`, or `version:` on an `astral-sh/setup-uv` step, in a workflow (a literal version) | PyPI latest |
+| gate | the `rethunk-gate-cli` install pin in a workflow: `go install .../cmd/gate@vX.Y.Z` (or a commit SHA with a `# vX.Y.Z` comment), or a release-download URL with its `sha256sum -c` line | newest release of `rethunk-gate-cli` |
 | go, python, node | `go-version:`, `python-version:`, `node-version:` in a workflow input (a literal version; `latest`, `stable`-style aliases and `${{ … }}` are left alone) | newest patch of the pinned minor (go), newest patch of the pinned minor (python), newest LTS (node) |
 
-Hold one with `[[hold]]` named `go`, `rust`, `python`, `node` or `dotnet`. A failed lookup warns and leaves the pin alone.
+Hold one with `[[hold]]` named `go`, `rust`, `python`, `node`, `dotnet`, `uv` or `gate`. A failed lookup warns and leaves the pin alone.
 
 ### Remediations
 
@@ -77,7 +78,7 @@ Each changed workspace is verified before it is committed:
 3. Without `gate`, or where it detects nothing, verify fails; no script or command is guessed. `verify.script` still names a `package.json` script explicitly; it runs as `gate --ndjson -- <script>`, so gate keeps its full log.
 4. Verify passes only when `gate --json record` reports a fresh, complete pass after the run (offline and online passes included): a gate skipped for a missing tool fails verify as partial. A failure is attributed from that run's own gate output (failed gates, not allowed ones), with gate's bounded summary and log path.
 
-Two managers skip that pair: a `container` workspace digest-checks only the `FROM` / compose `image:` refs the apply rewrote (HEAD/GET of each rewritten ref's manifest; anonymous token when the registry challenges; no pull and no build). A ref that does not resolve fails verify with the ref and the registry or network error named. A `precommit` workspace runs `pre-commit validate-config` only — not `gate`.
+Two managers skip that pair: a `container` workspace digest-checks only the `FROM` / compose `image:` refs the apply rewrote (HEAD/GET of each rewritten ref's manifest; anonymous token when the registry challenges; no pull and no build). A ref that does not resolve fails verify with the ref and the registry or network error named.
 
 Repo commands (lockfile checks, `gate`, remediations) run with user-global tool config redirected to `<run dir>/env/`, seeded from the operator's files: `GOENV`, `NPM_CONFIG_USERCONFIG`, `GIT_CONFIG_GLOBAL`, plus an empty `CARGO_INSTALL_ROOT`. A build's `go env -w`, `npm config set`, `git config --global` or `cargo install` therefore cannot change the operator's setup; package caches (`GOMODCACHE`, `CARGO_HOME`, npm cache) stay shared. repo-ops' own `git` calls keep the real config for signing and credentials.
 
@@ -154,7 +155,7 @@ A checkout with an `upstream` remote is a fork and is skipped, as is an archived
 
 A hold caps one package without excluding the repo. Workspace-scoped rules beat repo-wide ones, which beat global ones. Targets above the ceiling are dropped from `plan`; a version already above it is clamped back on `apply`. Held packages show as `held <= <max_version>` in the report and count toward `packages_held`.
 
-Matching is by package name, module path (Go), crate (Rust), package id (NuGet), distribution (Python), hook repo (pre-commit), action repo (`actions/checkout`), image name without tag (the short name, the canonical `docker.io/library/...` form, and a registry-qualified name all match the same image), or submodule path. Go holds cap within a major, since majors live in the module path. Rust clamps with `cargo update --precise` and needs an exact version when no release fits a prefix ceiling. pip-tools holds go through a temporary constraints file; `requirements.in` is untouched. A ceiling with a prerelease tag (`81.0.5-ngd.0`) is exact: later prereleases and the release itself exceed it.
+Matching is by package name, module path (Go), crate (Rust), package id (NuGet), distribution (Python), action repo (`actions/checkout`), image name without tag (the short name, the canonical `docker.io/library/...` form, and a registry-qualified name all match the same image), or submodule path. Go holds cap within a major, since majors live in the module path. Rust clamps with `cargo update --precise` and needs an exact version when no release fits a prefix ceiling. pip-tools holds go through a temporary constraints file; `requirements.in` is untouched. A ceiling with a prerelease tag (`81.0.5-ngd.0`) is exact: later prereleases and the release itself exceed it.
 
 A workspace that depends on `expo` gets holds from the installed `expo/bundledNativeModules.json` with no config: each listed package is held at its bundled spec, `expo` itself at its installed major, and names in `expo.install.exclude` are skipped. The Expo hold wins over a `[[hold]]` for the same package.
 
@@ -164,7 +165,7 @@ A workspace that depends on `expo` gets holds from the installed `expo/bundledNa
 
 ## owned
 
-`repo-ops owned PATH... [--json]` applies the rule `plan`, `apply`, `gates` and `dependabot` use to skip checkouts, and prints the verdict per path: `owned`, or skipped as `excluded`, `not our org` or `fork` (an `upstream` remote, or a GitHub origin GitHub says is a fork; `adopted` opts it back in). Read-only. bosun keeps its own copy of the rule for its tick and tests it against this command.
+`repo-ops owned PATH... [--json]` applies the rule `plan`, `apply`, `gates` and `dependabot` use to skip checkouts, and prints the verdict per path: `owned`, or skipped as `excluded`, `not our org`, `fork` or `fork status unknown` (a `fork` has an `upstream` remote or a GitHub origin GitHub says is a fork; `fork status unknown` means GitHub could not say; `adopted` opts a fork back in). Read-only. bosun keeps its own copy of the rule for its tick and tests it against this command.
 
 ## dependabot
 
