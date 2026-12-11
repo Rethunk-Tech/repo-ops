@@ -198,6 +198,18 @@ def test_owned_cli_prints_one_line_per_path(tmp_path: Path, monkeypatch, capsys)
     ]
 
 
+def test_insteadof_alias_origin_resolves(tmp_path: Path, monkeypatch) -> None:
+    from repo_ops_core.git import _remote_urls, github_remote
+
+    gitcfg = tmp_path / "gitconfig"
+    gitcfg.write_text('[url "git@github.com:"]\n\tinsteadOf = gh:\n')
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gitcfg))
+    _remote_urls.cache_clear()
+    repo = _repo(tmp_path / "r", "gh:Rethunk-Tech/r.git")
+    assert github_remote(repo) == "git@github.com:Rethunk-Tech/r.git"
+    assert foreign_repos([repo], lambda slugs: dict.fromkeys(slugs, False)) == {}
+
+
 def test_submodule_phase_skips_a_foreign_parent_before_any_git_call(
     tmp_path: Path, make_submodule_link
 ) -> None:

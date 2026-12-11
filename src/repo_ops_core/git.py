@@ -127,13 +127,14 @@ def repo_label(repo: Path | str, roots: list[str]) -> str:
 
 @functools.cache
 def _remote_urls(repo: str) -> tuple[tuple[str, str], ...]:
-    proc = run_git(repo, "config", "--get-regexp", r"^remote\.(origin|upstream)\.url$")
+    # `git remote -v` (unlike `git config`) applies url.<base>.insteadOf rewriting.
+    proc = run_git(repo, "remote", "-v")
     urls: dict[str, str] = {}
     for line in proc.stdout.splitlines() if proc.returncode == 0 else []:
-        key, _, url = line.partition(" ")
-        if url.strip():
-            # `git config --get` semantics: the last value of a key wins.
-            urls[key.split(".")[1]] = url.strip()
+        name, _, rest = line.partition("\t")
+        url, _, kind = rest.rpartition(" ")
+        if kind == "(fetch)" and name in ("origin", "upstream") and url.strip():
+            urls[name] = url.strip()
     return tuple(urls.items())
 
 
