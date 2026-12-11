@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+import pytest
+
 from repo_ops_models import DIRTY_SKIP_MARKER, RepoBundle, WorkspaceResult
 from repo_ops_upgrade.post_apply_commit import content_hash
 from repo_ops_upgrade.run import (
@@ -536,3 +538,18 @@ def test_report_digests_a_gates_run(tmp_path: Path, monkeypatch: Any, capsys: An
     assert "ERROR broke  no gate" in out
     assert "good" not in out
     assert "nothing failed" not in out
+
+
+def test_report_list_prints_runs_newest_first(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    state = tmp_path / "state"
+    monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    _write_run_report(state, "20260101T000000.000000Z-apply", {"mode": "apply", "exit_code": 0})
+    _write_run_report(state, "20260102T000000.000000Z-gates", {"mode": "gates", "exit_code": 1})
+
+    assert main_report(["--list"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "20260102T000000.000000Z-gates  gates  exit 1",
+        "20260101T000000.000000Z-apply  apply  exit 0",
+    ]

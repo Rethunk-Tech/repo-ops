@@ -1136,6 +1136,8 @@ def build_report_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="repo-ops report",
         description="Print one line per failed, skipped or held package from a run's report.json.",
+        epilog="exit codes: 0 report read, 1 no matching run or report.json. "
+        "Reference: docs/usage.md.",
     )
     parser.add_argument(
         "run",
@@ -1143,12 +1145,33 @@ def build_report_parser() -> argparse.ArgumentParser:
         default=None,
         help="Run directory, report.json path, or run id (default: newest run)",
     )
+    parser.add_argument(
+        "--list",
+        action="store_true",
+        help="List run ids, newest first, with mode and exit code, instead of one run's digest.",
+    )
     return parser
+
+
+def _print_run_list() -> None:
+    for run in sorted(
+        _runs_root().glob("*/report.json"), reverse=True, key=lambda p: p.parent.name
+    ):
+        try:
+            payload = json.loads(run.read_text())
+        except (OSError, ValueError):
+            payload = {}
+        print(
+            f"{run.parent.name}  {payload.get('mode', '?')}  exit {payload.get('exit_code', '?')}"
+        )
 
 
 def main_report(argv: list[str] | None = None) -> int:
     parser = build_report_parser()
     args = parser.parse_args(argv)
+    if args.list:
+        _print_run_list()
+        return 0
     try:
         report_path = _resolve_report_path(args.run)
     except FileNotFoundError as exc:
