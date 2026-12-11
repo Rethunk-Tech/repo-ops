@@ -858,6 +858,14 @@ def test_compose_build_context_parent_inside_repo_is_kept(tmp_path: Path) -> Non
     assert result == [repo / "Dockerfile"]
 
 
+def test_find_container_files_matches_compose_variants(tmp_path: Path) -> None:
+    for name in ("compose.override.yaml", "docker-compose.prod.yml", "web.compose.yml"):
+        (tmp_path / name).write_text("services: {}\n")
+    (tmp_path / "compose.txt").write_text("")
+    names = sorted(f.name for f in find_container_files(tmp_path))
+    assert names == ["compose.override.yaml", "docker-compose.prod.yml", "web.compose.yml"]
+
+
 def test_compose_build_dedup_in_find_container_files(tmp_path: Path) -> None:
     """A Dockerfile already discovered as a sibling is not duplicated."""
     dockerfile = tmp_path / "Dockerfile"

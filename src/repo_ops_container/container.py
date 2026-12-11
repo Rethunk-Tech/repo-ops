@@ -72,10 +72,11 @@ _DOCKERFILE_RE = re.compile(
     r"^((Dockerfile|Containerfile)(\..+)?|.+\.(dockerfile|containerfile))$",
     re.IGNORECASE,
 )
-# The canonical four names, plus the ``<service>.compose.yml`` style used when a
-# repo keeps several compose files side by side.
+# The canonical names, Docker's ``compose.override.yaml`` / ``compose.<variant>.yml``
+# forms, and the ``<service>.compose.yml`` style used when a repo keeps several
+# compose files side by side.
 _COMPOSE_RE = re.compile(
-    r"^((docker-)?compose\.(yml|yaml)|.+\.compose\.(yml|yaml))$",
+    r"^((docker-)?compose(\.[^.]+)*\.(yml|yaml)|.+\.compose\.(yml|yaml))$",
     re.IGNORECASE,
 )
 
