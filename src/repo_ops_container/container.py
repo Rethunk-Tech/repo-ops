@@ -799,7 +799,21 @@ _MAX_TAG_PAGES = 50
 _LINK_NEXT_RE = re.compile(r'<([^>]+)>\s*;[^,]*rel="?next"?')
 
 
+_tag_lists: dict[str, list[str]] = {}
+
+
 def _fetch_tags(image: str) -> list[str] | None:
+    """Tags for *image*, fetched once per run; a failed fetch is not cached, so it retries."""
+    cached = _tag_lists.get(image)
+    if cached is not None:
+        return cached
+    tags = _download_tags(image)
+    if tags is not None:
+        _tag_lists[image] = tags
+    return tags
+
+
+def _download_tags(image: str) -> list[str] | None:
     """Fetch available tags for *image* from its registry.
 
     Returns None on any error (caller treats as report-only).

@@ -418,3 +418,14 @@ def test_check_container_rolling_tag_digest_refresh(
     if expected_changes:
         assert changes[0].from_ver == _OLD
         assert changes[0].to == _NEW
+
+
+def test_fetch_tags_downloads_once_per_image_and_retries_failures() -> None:
+    from repo_ops_container import container
+
+    answers = iter([None, ["1.0"]])
+    with patch.object(container, "_download_tags", side_effect=lambda image: next(answers)) as dl:
+        assert container._fetch_tags("golang") is None
+        assert container._fetch_tags("golang") == ["1.0"]
+        assert container._fetch_tags("golang") == ["1.0"]
+    assert dl.call_count == 2

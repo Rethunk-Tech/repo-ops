@@ -296,6 +296,15 @@ def _fresh_process_facts() -> Iterator[None]:
     yield
 
 
+@pytest.fixture(autouse=True)
+def _fresh_tag_lists() -> Iterator[None]:
+    from repo_ops_container import container
+
+    container._tag_lists.clear()
+    yield
+    container._tag_lists.clear()
+
+
 OWNED_ORGS = [
     "Rethunk-Tech",
     "Rethunk-AI",
