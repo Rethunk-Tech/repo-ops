@@ -57,7 +57,7 @@ from repo_ops_core.constants import GO_MODULE_MODE_ENV, TIMEOUT_VERIFY
 from repo_ops_core.filesystem import cache_dir
 from repo_ops_core.process import run
 from repo_ops_core.walk import iter_scanned_dirs
-from repo_ops_gates.record import ndjson_failures
+from repo_ops_gates.record import ndjson_failures, push_gate_flags
 from repo_ops_js.workspaces import pm_ignore_scripts_env, pm_run_prefix, with_ignore_scripts
 from repo_ops_lockfiles.constants import NODE_MANAGERS
 from repo_ops_models import OwnedEdit, Workspace
@@ -312,6 +312,7 @@ def _gate_verify(
                 "--timeout",
                 "0",
                 "--force",
+                *push_gate_flags(ws.path),
                 *(["run", *pass_names] if pass_names else []),
             ],
             ws.path,

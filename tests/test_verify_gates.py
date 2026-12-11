@@ -25,7 +25,7 @@ from repo_ops_upgrade.verify import verify_node, verify_workspace
 # Helpers
 # ---------------------------------------------------------------------------
 
-_GATE_RUN_TEST = ["gate", "--ndjson", "--timeout", "0", "--force"]
+_GATE_RUN_TEST = ["gate", "--ndjson", "--timeout", "0", "--force", "--fuzz"]
 _GATE_RECORD = ["gate", "--json", "record"]
 _FRESH = json.dumps({"fresh": True, "reason": None})
 

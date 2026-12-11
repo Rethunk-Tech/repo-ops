@@ -3,7 +3,29 @@
 from __future__ import annotations
 
 import json
+import subprocess
+from pathlib import Path
 from typing import Any
+
+from repo_ops_core.process import run
+
+
+def push_gate_flags(repo: Path) -> list[str]:
+    """The flags ``rgit land`` gates with before a push: ``--fuzz``, and ``--isolate`` where a pre-push hook exists.
+
+    gate reuses only a pass that ran with the same flags, so a run without them leaves the push to gate
+    the identical tree a second time.
+    """
+    try:
+        hook = run(
+            ["git", "rev-parse", "--path-format=absolute", "--git-path", "hooks/pre-push"],
+            repo,
+            timeout=30,
+        ).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        hook = ""
+    return ["--fuzz", *(["--isolate"] if hook and Path(hook).is_file() else [])]
+
 
 # Status words that mean the gate did not pass. A fail-fast ``cancelled`` gate is
 # not the failure, and an ``allowed`` gate may fail.

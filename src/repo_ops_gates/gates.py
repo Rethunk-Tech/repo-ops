@@ -30,7 +30,7 @@ from repo_ops_core.parallel import run_bounded_pool
 from repo_ops_core.process import isolate_user_config, run
 from repo_ops_core.tee import tee_stdout_stderr
 from repo_ops_core.text import first_error_line
-from repo_ops_gates.record import is_failed_gate
+from repo_ops_gates.record import is_failed_gate, push_gate_flags
 from repo_ops_upgrade.discovery import _unignored_repos
 
 TIMEOUT_LIST = 60
@@ -233,7 +233,14 @@ def _run_one(
         # this one; 0 disables it. --force: the freshness check above is ours.
         started_at = datetime.now().astimezone()
         proc = run(
-            ["gate", "--timeout", "0", "--force", *(["--e2e"] if e2e else [])],
+            [
+                "gate",
+                "--timeout",
+                "0",
+                "--force",
+                *push_gate_flags(repo),
+                *(["--e2e"] if e2e else []),
+            ],
             repo,
             timeout=TIMEOUT_GATE,
         )
