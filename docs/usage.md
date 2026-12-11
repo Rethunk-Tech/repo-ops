@@ -42,7 +42,7 @@ Every dependency moves to its newest release, across semver ranges and, except f
 | uv | `uv lock --upgrade` |
 | pip-tools | recompile `requirements.in`, rewriting its constraint when it blocks the newest release |
 | submodules | pointer to the newest semver tag; SHA-only heads advance within their tagged major |
-| containers | `FROM`, `COPY --from=` and `image:` tags to the newest, any `-suffix` parts (`24-bookworm-slim`) included; digest pins refresh for the same tag |
+| containers | `FROM`, `COPY --from=` and `image:` tags to the newest, any `-suffix` parts (`24-bookworm-slim`) included; digest pins refresh for the same tag. Helm `values*.yaml` beside a `Chart.yaml` are covered too: every `repository:` + `tag:` block (optional `registry:` and `digest:`) at any depth, rewritten with comments and quoting kept; empty or templated tags are skipped. Terraform provider constraints are not covered |
 | GitHub Actions | newest major; digest pins advance (comment updated), floating tags become SHA pins. A new `Rethunk-Tech/gh-actions` tag is applied to one repo until that repo's default-branch CI is green on a commit pinning it; later sweeps bump the rest |
 
 Node monorepos cover every workspace member, each bumped from its own directory. A private member's `peerDependencies` follow the version the same manifest depends on. Every `uses:` is judged by `gate actions-allowed --json` against the repository's own allowed-actions settings (when `gate` and `gh` are available) and violations are reported. Actions scanning covers both `.github/workflows/*.yml` and every composite-action `action.yml`/`action.yaml` in the repo; a `uses:` pin under an excluded workspace glob is left untouched.

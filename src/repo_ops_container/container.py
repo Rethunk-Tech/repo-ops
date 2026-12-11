@@ -86,15 +86,28 @@ def _is_compose_name(name: str) -> bool:
     return _COMPOSE_RE.match(name) is not None
 
 
+# ``values.yaml`` / ``values-prod.yml`` beside a ``Chart.yaml`` carry Helm image pins.
+_HELM_VALUES_RE = re.compile(r"^values([-_.][^/]*)?\.(yml|yaml)$", re.IGNORECASE)
+
+
+def _is_helm_values_name(name: str) -> bool:
+    return _HELM_VALUES_RE.match(name) is not None
+
+
+def is_container_file_name(name: str, siblings: set[str]) -> bool:
+    """Whether *name* is a scanned container file given its directory's filenames."""
+    return bool(
+        _DOCKERFILE_RE.match(name)
+        or _is_compose_name(name)
+        or (_is_helm_values_name(name) and "Chart.yaml" in siblings)
+    )
+
+
 def is_container_workspace(directory: Path) -> bool:
-    """True when *directory* contains at least one Dockerfile or compose file."""
+    """True when *directory* contains a Dockerfile, compose file or Helm values file."""
     with contextlib.suppress(PermissionError):
-        for entry in directory.iterdir():
-            if entry.is_file():
-                if _DOCKERFILE_RE.match(entry.name):
-                    return True
-                if _is_compose_name(entry.name):
-                    return True
+        names = {e.name for e in directory.iterdir() if e.is_file()}
+        return any(is_container_file_name(n, names) for n in names)
     return False
 
 
@@ -110,10 +123,10 @@ def find_container_files(directory: Path) -> list[Path]:
     resolved_paths: set[Path] = set()
 
     with contextlib.suppress(PermissionError):
-        for entry in sorted(directory.iterdir()):
-            if not entry.is_file():
-                continue
-            if _DOCKERFILE_RE.match(entry.name) or _is_compose_name(entry.name):
+        entries = sorted(e for e in directory.iterdir() if e.is_file())
+        names = {e.name for e in entries}
+        for entry in entries:
+            if is_container_file_name(entry.name, names):
                 if not is_under_root(directory, entry):
                     continue
                 rp = entry.resolve()
@@ -393,10 +406,57 @@ def _parse_compose_images(text: str) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 
+def _helm_image_blocks(doc: Any) -> list[tuple[Any, dict[str, Any]]]:
+    """Every ``{repository, tag[, registry][, digest]}`` mapping in a values document.
+
+    Covers ``image:`` blocks at any depth (one per component). A block whose
+    repository or tag is templated, empty or not a string is not a pin and is skipped.
+    """
+    found: list[tuple[Any, dict[str, Any]]] = []
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            repo, tag = node.get("repository"), node.get("tag")
+            reg, digest = node.get("registry"), node.get("digest")
+            if isinstance(repo, str) and isinstance(tag, str) and repo and tag:
+                image = f"{reg}/{repo}" if isinstance(reg, str) and reg else repo
+                sha = digest if isinstance(digest, str) and digest.startswith("sha256:") else None
+                if "{{" not in image + tag:
+                    ref = {
+                        "line_no": node.lc.key("tag")[0] + 1,
+                        "image": image,
+                        "tag": tag,
+                        "sha": sha,
+                        "is_stage_ref": False,
+                    }
+                    found.append((node, ref))
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+
+    walk(doc)
+    return found
+
+
+def _load_helm_values(path: Path) -> Any:
+    from ruamel.yaml import YAMLError
+
+    from repo_ops_core.filesystem import round_trip_yaml
+
+    try:
+        return round_trip_yaml().load(path.read_text(encoding="utf-8", errors="replace"))
+    except YAMLError:
+        return None
+
+
 def _parse_image_refs(path: Path) -> list[dict[str, Any]]:
-    """Parse image references from *path* (auto-detects Dockerfile vs compose)."""
-    text = path.read_text(encoding="utf-8", errors="replace")
+    """Parse image references from *path* (Dockerfile, compose or Helm values)."""
     name = path.name.lower()
+    if _is_helm_values_name(name) and not _is_compose_name(name):
+        return [ref for _, ref in _helm_image_blocks(_load_helm_values(path))]
+    text = path.read_text(encoding="utf-8", errors="replace")
     if _is_compose_name(name) or "compose" in name:
         return _parse_compose_images(text)
     return _parse_from_lines(text)
@@ -1414,6 +1474,53 @@ def _enforce_version_ceilings(
     return line_bumps
 
 
+def _apply_helm_values(
+    ws: Workspace,
+    path: Path,
+    tag_bumps: list[tuple[str, str, str]],
+    sha_bumps: list[tuple[str, str, str, str]],
+    ref_bumps: list[tuple[str, str, str, str, str]],
+) -> None:
+    """Rewrite tag/digest scalars of Helm image blocks, keeping comments and quoting."""
+    import io
+
+    from repo_ops_core.filesystem import round_trip_yaml
+
+    doc = _load_helm_values(path)
+    blocks = _helm_image_blocks(doc)
+    nodes = {int(ref["line_no"]): node for node, ref in blocks}
+    holds = _enforce_version_ceilings(ws, [ref for _, ref in blocks])
+    changed = False
+
+    def put(node: Any, key: str, value: str) -> None:
+        nonlocal changed
+        old = node[key]
+        if old != value:
+            node[key] = type(old)(value)
+            changed = True
+
+    for line_no, (_image, _old_tag, old_sha, new_tag, new_sha) in holds.items():
+        put(nodes[line_no], "tag", new_tag)
+        if old_sha is not None and new_sha is not None:
+            put(nodes[line_no], "digest", new_sha)
+    for node, ref in blocks:
+        key = (ref["image"], ref["tag"], ref["sha"])
+        for image, old_tag, new_tag in tag_bumps:
+            if key == (image, old_tag, None):
+                put(node, "tag", new_tag)
+        for image, old_tag, old_sha, new_tag, new_sha in ref_bumps:
+            if key == (image, old_tag, old_sha):
+                put(node, "tag", new_tag)
+                put(node, "digest", new_sha)
+        for image, tag, old_sha, new_sha in sha_bumps:
+            if key == (image, tag, old_sha):
+                put(node, "digest", new_sha)
+    if changed:
+        buf = io.StringIO()
+        round_trip_yaml().dump(doc, buf)
+        guarded_write(path, buf.getvalue().encode("utf-8"), ws.git_repo, appender="container")
+
+
 def apply_container(ws: Workspace) -> None:
     """Apply image tag bumps and digest refreshes in-place (byte-preserving single-line edits).
 
@@ -1443,6 +1550,9 @@ def apply_container(ws: Workspace) -> None:
             tag_bumps.append((image, ch.from_ver, ch.to))
 
     for cf in find_container_files(ws.path):
+        if _is_helm_values_name(cf.name) and not _is_compose_name(cf.name):
+            _apply_helm_values(ws, cf, tag_bumps, sha_bumps, ref_bumps)
+            continue
         # Apply bumps in-place (byte-preserving, CRLF-safe). newline="" keeps the
         # file's own line endings on read; the write puts the same bytes back.
         with cf.open("r", encoding="utf-8", errors="surrogateescape", newline="") as fh:

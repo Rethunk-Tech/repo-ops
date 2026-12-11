@@ -328,3 +328,40 @@ def test_apply_preserves_line_endings(tmp_path: Path, make_container_workspace: 
     result_bytes = dockerfile.read_bytes()
     assert b"nginx:1.26\r\n" in result_bytes
     assert b"EXPOSE 80\r\n" in result_bytes
+
+
+def test_helm_values_beside_chart_check_and_apply(
+    tmp_path: Path, make_container_workspace: Any
+) -> None:
+    """Chart-adjacent values pins bump; templated and empty tags are skipped."""
+    from repo_ops_container.container import check_container
+
+    (tmp_path / "Chart.yaml").write_text("apiVersion: v2\nname: x\nversion: 1.0.0\n")
+    values = tmp_path / "values.yaml"
+    before = (
+        "app:\n"
+        "  image:\n"
+        "    repository: ghcr.io/o/app\n"
+        '    tag: ""            # Defaults to Chart.appVersion\n'
+        "auth:\n"
+        "  image:\n"
+        "    repository: supabase/gotrue\n"
+        '    tag: "v2.1.0"  # keep me\n'
+        "    pullPolicy: IfNotPresent\n"
+        "tpl:\n"
+        "  image:\n"
+        "    repository: foo\n"
+        '    tag: "{{ .Values.x }}"\n'
+    )
+    values.write_text(before)
+
+    with patch(
+        "repo_ops_container.container._fetch_tags",
+        return_value=["v2.1.0", "v2.2.0"],
+    ):
+        ws = make_container_workspace(tmp_path)
+        names = {c.name for c in check_container(ws)}
+        apply_container(ws)
+
+    assert names == {"supabase/gotrue:v2.1.0"}
+    assert values.read_text() == before.replace('"v2.1.0"', '"v2.2.0"')
