@@ -145,6 +145,7 @@ def test_bucket_pnpm_pkg_holds_a_package_past_the_ceiling_in_behind(
     assert [c.to for c in behind_latest] == ["2.0.0"]
 
 
+@pytest.mark.integration
 def test_apply_pnpm_refreshes_transitives_with_no_outdated_direct_dep(
     tmp_path: Path, make_workspace
 ) -> None:
