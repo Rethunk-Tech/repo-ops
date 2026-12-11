@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 import subprocess
@@ -124,22 +125,32 @@ def repo_label(repo: Path | str, roots: list[str]) -> str:
         return str(repo_path)
 
 
+@functools.cache
+def _remote_urls(repo: str) -> tuple[tuple[str, str], ...]:
+    proc = run_git(repo, "config", "--get-regexp", r"^remote\.(origin|upstream)\.url$")
+    urls: dict[str, str] = {}
+    for line in proc.stdout.splitlines() if proc.returncode == 0 else []:
+        key, _, url = line.partition(" ")
+        if url.strip():
+            # `git config --get` semantics: the last value of a key wins.
+            urls[key.split(".")[1]] = url.strip()
+    return tuple(urls.items())
+
+
+def remote_urls(repo: Path | str) -> dict[str, str]:
+    """``origin`` and ``upstream`` fetch URLs of *repo* that are set, one cached git spawn."""
+    return dict(_remote_urls(str(repo)))
+
+
 def github_remote(repo: Path | str) -> str | None:
     """Return the github.com URL of *repo*'s origin, or None.
 
     Only origin: the ownership gate vets origin, so a mirror remote must never
     name the repo a sweep acts on.
     """
-    proc = run_git(repo, "remote", "-v")
-    if proc.returncode != 0:
-        return None
-    for line in proc.stdout.splitlines():
-        parts = line.split()
-        if len(parts) < 2 or parts[0] != "origin":
-            continue
-        url = parts[1]
-        if url.startswith("git@github.com:") or urlparse(url).hostname == "github.com":
-            return url
+    url = remote_urls(repo).get("origin", "")
+    if url.startswith("git@github.com:") or urlparse(url).hostname == "github.com":
+        return url
     return None
 
 

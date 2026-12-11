@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import urlparse
 
-from repo_ops_core.git import github_remote
+from repo_ops_core.git import _remote_urls, github_remote, remote_urls
 
 
 def _init_repo(path: Path) -> Path:
@@ -27,6 +28,7 @@ def test_github_remote_rejects_lookalike_hosts(tmp_path: Path) -> None:
     assert github_remote(repo) is None
 
     _add_remote(repo, "origin", "https://github.com/owner/repo.git")
+    _remote_urls.cache_clear()  # remotes are read once per run; this test changes them
     got = github_remote(repo)
     assert got is not None
     assert got.startswith("git@github.com:") or urlparse(got).hostname == "github.com"
@@ -50,3 +52,15 @@ def test_github_remote_is_origin_only(tmp_path: Path) -> None:
     mirror_only = _init_repo(tmp_path / "m")
     _add_remote(mirror_only, "mirror", "git@github.com:stranger/x.git")
     assert github_remote(mirror_only) is None
+
+
+def test_remote_urls_reads_origin_and_upstream_in_one_cached_spawn(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path / "r")
+    _add_remote(repo, "origin", "https://github.com/o/r.git")
+    _add_remote(repo, "upstream", "https://x/y.git")
+    assert remote_urls(repo) == {
+        "origin": "https://github.com/o/r.git",
+        "upstream": "https://x/y.git",
+    }
+    with patch("repo_ops_core.git.run_git", side_effect=AssertionError):
+        assert github_remote(repo) == "https://github.com/o/r.git"

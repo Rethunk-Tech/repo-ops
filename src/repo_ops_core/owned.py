@@ -14,7 +14,7 @@ from repo_ops_core.config import ConfigError, global_config_path, load_global_co
 from repo_ops_core.exclude import merge_exclude_patterns, repo_matches_exclude
 from repo_ops_core.filesystem import cache_dir, read_json_file, write_json_atomic
 from repo_ops_core.gh import run_gh
-from repo_ops_core.git import run_git
+from repo_ops_core.git import remote_urls
 
 _SCP_RE = re.compile(r"^(?:[^@/\s]+@)?([^:/\s]+):(?!//)(.+)$")
 
@@ -35,8 +35,7 @@ def adopted_repos() -> set[str]:
 
 def _origin(repo: Path) -> tuple[str, list[str]] | None:
     """Host and path segments (lowercase) of *repo*'s origin URL, or None with no origin."""
-    proc = run_git(repo, "config", "--get", "remote.origin.url")
-    url = proc.stdout.strip() if proc.returncode == 0 else ""
+    url = remote_urls(repo).get("origin", "")
     if not url:
         return None
     if m := _SCP_RE.match(url):
@@ -139,7 +138,7 @@ def foreign_repos(
             out[repo] = f"not our org: {repo} ({org or 'unrecognised origin'})"
         elif slug in adopted:
             continue
-        elif run_git(repo, "config", "--get", "remote.upstream.url").stdout.strip():
+        elif "upstream" in remote_urls(repo):
             out[repo] = f"fork: {repo}"
         elif slug and origin and origin[0] == "github.com":
             undecided[repo] = slug
