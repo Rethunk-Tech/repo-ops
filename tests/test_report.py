@@ -213,6 +213,20 @@ def test_apply_retry_failed_reruns_only_failed_and_skipped_paths(
     assert {Path(p).resolve() for p in captured["retry_paths"]} == got
 
 
+def test_apply_retry_failed_rejects_a_named_checkout(
+    tmp_path: Path, init_git_repo: Any, monkeypatch: Any, capsys: Any
+) -> None:
+    checkout = tmp_path / "checkout"
+    init_git_repo(checkout, commit=True)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+
+    for argv in (["--retry-failed", str(checkout)], [str(checkout), "--retry-failed"]):
+        with pytest.raises(SystemExit) as exc:
+            main_apply(argv)
+        assert exc.value.code == 2
+        assert "--retry-failed" in capsys.readouterr().err
+
+
 def test_apply_retry_failed_does_not_treat_checkout_as_run(
     tmp_path: Path, init_git_repo: Any, monkeypatch: Any
 ) -> None:

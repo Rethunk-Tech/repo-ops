@@ -1052,12 +1052,20 @@ def run_upgrade(*, apply: bool, argv: list[str] | None = None) -> int:
         print(f"repo-ops: {exc}", file=sys.stderr)
         return 2
     retry_ref = getattr(args, "retry_failed", None)
+    if retry_ref is not None and args.roots:
+        parser.error("--retry-failed retries a run's failed checkouts and takes no roots")
     roots = resolve_scan_roots(args.roots or None, parser) if retry_ref is None else []
     fleet = not args.roots
     args.retry_paths = None
     args.retry_commits = {}
     if apply and retry_ref is not None:
-        retry_ref = _retry_failed_run(retry_ref)
+        named_run = _retry_failed_run(retry_ref)
+        if retry_ref and not named_run:
+            parser.error(
+                f"--retry-failed takes a run id, not the checkout {retry_ref!r}; "
+                "it retries a run's failed checkouts and takes no roots"
+            )
+        retry_ref = named_run
         try:
             prior_report = _resolve_report_path(retry_ref or None, apply_only=True)
         except FileNotFoundError as exc:
