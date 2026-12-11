@@ -1148,3 +1148,33 @@ def test_exit_code_and_report_for_gh_failures(
         assert f"gh error: {gh_error}" in out
     elif close_error == "boom":
         assert "close FAILED: boom" in out
+
+
+def test_dependabot_named_root_survives_exclude_and_writes_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    named, other = tmp_path / "named", tmp_path / "other"
+    named.mkdir()
+    other.mkdir()
+    captured: dict[str, object] = {}
+
+    def fake_scan(roots, *, repo_paths, jobs, **kw):
+        captured.update(repo_paths=repo_paths, jobs=jobs)
+        return [RepoResult(label="named", path=str(named), remote="o/r")]
+
+    monkeypatch.setattr(
+        "repo_ops_dependabot.dependabot.discover_repos",
+        lambda *a, **k: {"n": str(named), "o": str(other)},
+    )
+    monkeypatch.setattr("repo_ops_dependabot.dependabot.load_global_config", lambda: {})
+    monkeypatch.setattr("repo_ops_dependabot.dependabot.scan_repos", fake_scan)
+    monkeypatch.setattr("repo_ops_dependabot.dependabot.owned.filter_owned", lambda p: p)
+
+    assert main(["--jobs", "3", "--exclude", "*", str(named)]) == 0
+
+    assert captured == {"repo_paths": [str(named)], "jobs": 3}
+    last = capsys.readouterr().out.strip().splitlines()[-1]
+    report = Path(last.rsplit("report ", 1)[1])
+    doc = json.loads(report.read_text())
+    assert doc["repos"][0]["label"] == "named"
+    assert doc["exit_code"] == 0

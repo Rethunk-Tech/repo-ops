@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import dataclasses
 import json
 import re
 import shutil
@@ -69,11 +70,13 @@ from repo_ops_core.cli import add_scan_arguments, default_jobs, resolve_scan_roo
 from repo_ops_core.config import ConfigError, load_global_config, load_repo_config
 from repo_ops_core.discovery import discover_repos
 from repo_ops_core.exclude import filter_repo_paths, merge_exclude_patterns
+from repo_ops_core.filesystem import new_run_dir, write_json_atomic
 from repo_ops_core.gh import run_gh_checked
 from repo_ops_core.git import github_owner_repo as _owner_repo
 from repo_ops_core.git import github_remote as _github_remote
 from repo_ops_core.git import is_git_dirty, repo_label, run_git
 from repo_ops_core.parallel import run_bounded_pool
+from repo_ops_core.tee import tee_stdout_stderr
 from repo_ops_core.version_utils import pep440_precedence, semver_tuple
 from repo_ops_core.walk import git_ignored_dirs, iter_scanned_dirs
 from repo_ops_lockfiles.parsers import (
@@ -710,7 +713,11 @@ def _discover_repo_paths(
     common_to_repo = discover_repos(roots)
     kept: list[Path] = []
     excluded_count = 0
+    named = {Path(r).resolve() for r in roots}
     for repo in (Path(r) for r in common_to_repo.values()):
+        if repo.resolve() in named:
+            kept.append(repo)
+            continue
         patterns = merge_exclude_patterns(exclude_patterns, load_repo_config(repo).get("exclude"))
         _, excluded = filter_repo_paths(
             [repo], patterns, label_fn=lambda path: repo_label(str(path), roots)
@@ -883,16 +890,18 @@ def scan_repos(
     *,
     do_close: bool = False,
     repo_paths: list[str] | None = None,
+    jobs: int | None = None,
 ) -> list[RepoResult]:
     """Discover repos, list Dependabot PRs, check supersession."""
     if repo_paths is None:
         repo_paths = list(discover_repos(roots).values())
-    with ThreadPoolExecutor(max_workers=default_jobs()) as pool:
+    jobs = jobs or default_jobs()
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
         found = run_bounded_pool(
             pool,
             sorted(repo_paths),
             lambda repo: _scan_repo(repo, roots, do_close),
-            max_in_flight=default_jobs(),
+            max_in_flight=jobs,
         )
     return sorted((rr for rr in found if rr is not None), key=lambda rr: rr.path)
 
@@ -1040,6 +1049,7 @@ def main(argv: list[str] | None = None) -> int:
             roots,
             do_close=do_close,
             repo_paths=repo_paths,
+            jobs=args.jobs,
         )
     except ConfigError as exc:
         print(f"repo-ops dependabot: {exc}", file=sys.stderr)
@@ -1048,17 +1058,33 @@ def main(argv: list[str] | None = None) -> int:
         print(f"repo-ops dependabot: unexpected error: {exc}", file=sys.stderr)
         return 1
 
-    print_dependabot_report(
-        results,
-        do_close=do_close,
-        excluded_count=excluded_count,
-        exclude_patterns=exclude_patterns,
-    )
+    run_dir = new_run_dir("dependabot")
+    log_path, report_path = run_dir / "log", run_dir / "report.json"
+    with tee_stdout_stderr(log_path):
+        print_dependabot_report(
+            results,
+            do_close=do_close,
+            excluded_count=excluded_count,
+            exclude_patterns=exclude_patterns,
+        )
     failed = any(
         r.gh_error
         or any(p.close_error and not p.close_error.startswith("not closed") for p in r.prs)
         for r in results
     )
+    write_json_atomic(
+        report_path,
+        {
+            "schema_version": 1,
+            "mode": "dependabot",
+            "roots": roots,
+            "close": do_close,
+            "excluded": excluded_count,
+            "exit_code": 1 if failed else 0,
+            "repos": [dataclasses.asdict(r) for r in results],
+        },
+    )
+    print(f"repo-ops: log {log_path}  report {report_path}")
     return 1 if failed else 0
 
 
