@@ -31,6 +31,7 @@ from repo_ops_core.process import isolate_user_config, run
 from repo_ops_core.tee import tee_stdout_stderr
 from repo_ops_core.text import first_error_line
 from repo_ops_gates.record import is_failed_gate
+from repo_ops_upgrade.discovery import _unignored_repos
 
 TIMEOUT_LIST = 60
 
@@ -344,8 +345,19 @@ def main_gates(argv: list[str] | None = None) -> int:
     isolate_user_config(run_dir / "env")
     log_path, report_path = run_dir / "log", run_dir / "report.json"
     with tee_stdout_stderr(log_path):
-        repos = sorted({Path(p) for p in discover_repos(roots).values()})
-        kept, excluded = filter_repo_paths(repos, patterns, label_fn=lambda p: repo_label(p, roots))
+        found = discover_repos(roots)
+        # Exclude and the ignored-scratch filter apply to what discovery found, never to a
+        # checkout named on the command line.
+        named = {Path(r).resolve() for r in roots}
+        unignored = {Path(p) for p, _ in _unignored_repos(found)}
+        repos = sorted(unignored | {Path(p) for p in found.values() if Path(p).resolve() in named})
+        pinned = [p for p in repos if p.resolve() in named]
+        kept, excluded = filter_repo_paths(
+            [p for p in repos if p not in pinned],
+            patterns,
+            label_fn=lambda p: repo_label(p, roots),
+        )
+        kept = sorted(pinned + kept)
         kept = owned.filter_owned(kept)
         print(f"repo-ops gates: {len(kept)} repo(s), {args.jobs} worker(s)")
         if excluded:

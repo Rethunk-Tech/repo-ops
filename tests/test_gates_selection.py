@@ -269,3 +269,25 @@ def test_a_raising_worker_is_an_error_and_the_report_names_the_cause(
     result.detail = "gate: FAIL exit 1  lint  1s\nsrc/a.ts:3:1 lint/style error boom"
     _print_report([result], elapsed=1.0)
     assert "src/a.ts:3:1 lint/style error boom" in capsys.readouterr().out
+
+
+def test_main_gates_sweep_filters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Exclude drops discovered repos but never a named root; ignored scratch repos drop."""
+    _install_gate(tmp_path, monkeypatch, {"listing": {"gates": []}})
+    named, other, scratch = (tmp_path / n for n in ("named", "other", "scratch"))
+    for d in (named, other, scratch):
+        d.mkdir()
+    found = {"n": str(named), "o": str(other), "s": str(scratch)}
+    seen: list[Path] = []
+    monkeypatch.setattr("repo_ops_gates.gates.discover_repos", lambda roots: found)
+    monkeypatch.setattr(
+        "repo_ops_gates.gates._unignored_repos",
+        lambda repos: [(p, frozenset()) for p in repos.values() if p != str(scratch)],
+    )
+    monkeypatch.setattr("repo_ops_gates.gates.owned.filter_owned", lambda paths: paths)
+    monkeypatch.setattr(
+        "repo_ops_gates.gates._run_one",
+        lambda repo, roots, **kw: seen.append(repo) or GateResult(repo=repo, label=repo.name),
+    )
+    assert main_gates(["--jobs", "1", "--exclude", "*", str(named)]) == 0
+    assert seen == [named]
