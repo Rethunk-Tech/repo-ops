@@ -104,11 +104,27 @@ def is_container_file_name(name: str, siblings: set[str]) -> bool:
 
 
 def is_container_workspace(directory: Path) -> bool:
-    """True when *directory* contains a Dockerfile, compose file or Helm values file."""
+    """True when *directory* has a Dockerfile, compose file, Helm values file or workflow image."""
     with contextlib.suppress(PermissionError):
         names = {e.name for e in directory.iterdir() if e.is_file()}
-        return any(is_container_file_name(n, names) for n in names)
-    return False
+        if any(is_container_file_name(n, names) for n in names):
+            return True
+    return bool(workflow_image_files(directory))
+
+
+def workflow_image_files(directory: Path) -> list[Path]:
+    """Workflow files under *directory* with a ``services:`` or ``container:`` image."""
+    wf_dir = directory / ".github" / "workflows"
+    if not wf_dir.is_dir():
+        return []
+    return [
+        p
+        for p in sorted(wf_dir.iterdir())
+        if p.suffix in (".yml", ".yaml")
+        and p.is_file()
+        and is_under_root(directory, p)
+        and _parse_workflow_images(p.read_text(encoding="utf-8", errors="replace"))
+    ]
 
 
 def find_container_files(directory: Path) -> list[Path]:
@@ -133,6 +149,12 @@ def find_container_files(directory: Path) -> list[Path]:
                 if rp not in resolved_paths:
                     resolved_paths.add(rp)
                     found.append(entry)
+
+    for wf in workflow_image_files(directory):
+        rp = wf.resolve()
+        if rp not in resolved_paths:
+            resolved_paths.add(rp)
+            found.append(wf)
 
     # For each compose file found, also collect referenced build Dockerfiles.
     root = git_repo_for(directory) or directory
@@ -451,12 +473,64 @@ def _load_helm_values(path: Path) -> Any:
         return None
 
 
+def _parse_workflow_images(text: str) -> list[dict[str, Any]]:
+    """Images under ``jobs.*.services.*.image`` and ``jobs.*.container`` of a workflow.
+
+    ``${{ ... }}`` values are resolved at run time, so they are not pins.
+    """
+    from ruamel.yaml import YAMLError
+
+    from repo_ops_core.filesystem import round_trip_yaml
+
+    try:
+        doc = round_trip_yaml().load(text)
+    except YAMLError:
+        return []
+    jobs = doc.get("jobs") if isinstance(doc, dict) else None
+    results: list[dict[str, Any]] = []
+
+    def add(node: Any, key: str) -> None:
+        value = node.get(key)
+        if not isinstance(value, str) or "${{" in value:
+            return
+        image, tag, sha = _split_ref(value.strip())
+        results.append(
+            {
+                "line_no": node.lc.value(key)[0] + 1,
+                "image": image,
+                "tag": tag,
+                "sha": sha,
+                "is_stage_ref": False,
+            }
+        )
+
+    for job in jobs.values() if isinstance(jobs, dict) else ():
+        if not isinstance(job, dict):
+            continue
+        container = job.get("container")
+        if isinstance(container, dict):
+            add(container, "image")
+        else:
+            add(job, "container")
+        services = job.get("services")
+        for svc in services.values() if isinstance(services, dict) else ():
+            if isinstance(svc, dict):
+                add(svc, "image")
+    return results
+
+
+def _is_workflow_path(path: Path) -> bool:
+    return path.parent.name == "workflows" and path.parent.parent.name == ".github"
+
+
 def _parse_image_refs(path: Path) -> list[dict[str, Any]]:
     """Parse image references from *path* (Dockerfile, compose or Helm values)."""
     name = path.name.lower()
     if _is_helm_values_name(name) and not _is_compose_name(name):
         return [ref for _, ref in _helm_image_blocks(_load_helm_values(path))]
     text = path.read_text(encoding="utf-8", errors="replace")
+    if _is_workflow_path(path):
+        return _parse_workflow_images(text)
     if _is_compose_name(name) or "compose" in name:
         return _parse_compose_images(text)
     return _parse_from_lines(text)
@@ -1550,7 +1624,11 @@ def apply_container(ws: Workspace) -> None:
             tag_bumps.append((image, ch.from_ver, ch.to))
 
     for cf in find_container_files(ws.path):
-        if _is_helm_values_name(cf.name) and not _is_compose_name(cf.name):
+        if (
+            _is_helm_values_name(cf.name)
+            and not _is_compose_name(cf.name)
+            and not _is_workflow_path(cf)
+        ):
             _apply_helm_values(ws, cf, tag_bumps, sha_bumps, ref_bumps)
             continue
         # Apply bumps in-place (byte-preserving, CRLF-safe). newline="" keeps the
@@ -1641,11 +1719,18 @@ def _format_image_ref(image: str, tag: str | None, sha: str | None) -> str:
 
 
 def _refs_on_changed_lines(
-    before: bytes | None, after: bytes, *, compose: bool, helm: bool = False
+    before: bytes | None,
+    after: bytes,
+    *,
+    compose: bool,
+    helm: bool = False,
+    workflow: bool = False,
 ) -> list[dict[str, Any]]:
     """Image refs on lines the apply rewrite changed (or every ref in a new file)."""
     after_text = after.decode("utf-8", errors="replace")
-    if helm:
+    if workflow:
+        parsed = _parse_workflow_images(after_text)
+    elif helm:
         from repo_ops_core.filesystem import round_trip_yaml
 
         parsed = [ref for _, ref in _helm_image_blocks(round_trip_yaml().load(after_text))]
@@ -1690,10 +1775,13 @@ def verify_container(owned_edits: dict[str, OwnedEdit]) -> str | None:
             continue
         name = Path(rel).name
         compose = _is_compose_name(name)
-        helm = _is_helm_values_name(name) and not compose
-        if not (helm or compose or _DOCKERFILE_RE.match(name)):
+        workflow = _is_workflow_path(Path(rel))
+        helm = _is_helm_values_name(name) and not compose and not workflow
+        if not (workflow or helm or compose or _DOCKERFILE_RE.match(name)):
             continue
-        for ref in _refs_on_changed_lines(edit.before, edit.applied, compose=compose, helm=helm):
+        for ref in _refs_on_changed_lines(
+            edit.before, edit.applied, compose=compose, helm=helm, workflow=workflow
+        ):
             image = str(ref["image"])
             tag = ref["tag"]
             sha = ref["sha"]

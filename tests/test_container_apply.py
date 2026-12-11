@@ -381,3 +381,43 @@ def test_verify_container_checks_the_helm_tag_apply_rewrote(
     ) as resolve:
         assert verify_container(edits) == "supabase/gotrue:v2.2.0: boom"
     resolve.assert_called_once_with("supabase/gotrue", "v2.2.0")
+
+
+def test_workflow_services_and_container_images_check_and_apply(
+    tmp_path: Path, make_container_workspace: Any
+) -> None:
+    """services and container images bump with comments kept; expressions are left alone."""
+    from repo_ops_container.container import check_container
+
+    wf_dir = tmp_path / ".github" / "workflows"
+    wf_dir.mkdir(parents=True)
+    wf = wf_dir / "ci.yml"
+    before = (
+        "jobs:\n"
+        "  a:\n"
+        "    container: node:20\n"
+        "    services:\n"
+        "      db:\n"
+        "        image: postgres:17  # keep me\n"
+        "      x:\n"
+        "        image: ${{ env.IMG }}\n"
+        "  b:\n"
+        "    container:\n"
+        "      image: redis:7\n"
+        "    steps:\n"
+        "      - uses: actions/checkout@v4\n"
+    )
+    wf.write_text(before)
+
+    def tags(image: str) -> list[str]:
+        return {"postgres": ["17", "18"], "node": ["20", "22"], "redis": ["7"]}[image]
+
+    with patch("repo_ops_container.container._fetch_tags", side_effect=tags):
+        ws = make_container_workspace(tmp_path)
+        names = {c.name for c in check_container(ws)}
+        apply_container(ws)
+
+    assert names == {"postgres:17", "node:20"}
+    assert wf.read_text() == before.replace("postgres:17", "postgres:18").replace(
+        "node:20", "node:22"
+    )

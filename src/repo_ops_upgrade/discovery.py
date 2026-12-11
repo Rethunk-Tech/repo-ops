@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from repo_ops_container.container import is_container_file_name
+from repo_ops_container.container import is_container_file_name, workflow_image_files
 from repo_ops_core.discovery import discover_repos
 from repo_ops_core.filesystem import is_workspace_member, read_toml_file
 from repo_ops_core.git import git_repo_for, repo_label, run_git
@@ -418,7 +418,9 @@ def discover_workspaces_in_root(
 
     def consider_container(mdir: Path, names: set[str]) -> None:
         # The walk already holds the directory's filenames: no second scandir.
-        if not any(is_container_file_name(n, names) for n in names):
+        if not any(is_container_file_name(n, names) for n in names) and not workflow_image_files(
+            mdir
+        ):
             return
         _register_workspace(mdir, "container", "container", record_skip=record_skip, found=found)
 
