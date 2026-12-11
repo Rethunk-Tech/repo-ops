@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Verify runs a gate that is one plain `docker build` in the online pass: the docker client fetches the registry token itself and could not resolve the registry offline.
 - A named checkout no longer refuses a repo-level go.work an upgrade left dirty beside a Go member.
 
 - A named dirty checkout judges foreign tracked dirt on its first workspace only, so a sibling's own go.work bump no longer fails the rest.

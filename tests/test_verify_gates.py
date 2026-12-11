@@ -881,6 +881,33 @@ def test_a_gate_that_needs_the_vuln_scan_runs_in_its_online_pass(
     assert runs == [(["lint"], False), (["vuln", "mid", "site"], True)]
 
 
+def test_a_plain_docker_build_gate_runs_in_the_online_pass(
+    tmp_path: Path, make_workspace, gate_on_path: None
+) -> None:
+    """The docker client fetches the registry token itself; a compound command stays offline."""
+    ws = make_workspace(tmp_path, manager="go", ecosystem="go", label="demo")
+    runs: list[tuple[list[str], bool]] = []
+    listing = json.dumps(
+        {
+            "gates": [
+                {"name": "test", "argv": ["sh", "-c", "go test ./..."]},
+                {"name": "docker", "argv": ["sh", "-c", "docker build --tag demo:smoke ."]},
+                {"name": "chained", "argv": ["sh", "-c", "docker build . && ./smoke.sh"]},
+            ]
+        }
+    )
+
+    def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
+        if "run" in cmd:
+            runs.append((cmd[cmd.index("run") + 1 :], kw["network"]))
+        return _ok(stdout=_FRESH if cmd == _GATE_RECORD else listing)
+
+    with patch("repo_ops_upgrade.verify.run", side_effect=fake_run):
+        assert verify_workspace(ws) is None
+
+    assert runs == [(["test", "chained"], False), (["docker"], True)]
+
+
 def test_online_gates_join_the_vuln_scan_in_the_online_pass(
     tmp_path: Path, make_workspace, gate_on_path: None
 ) -> None:

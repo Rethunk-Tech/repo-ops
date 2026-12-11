@@ -25,7 +25,8 @@ five knobs:
     a repo whose tests genuinely need the network.
 
 ``verify.online_gates`` (list of str)
-    Gate names that run in the online pass, beside ``vuln``, with every gate
+    Gate names that run in the online pass, beside ``vuln`` and a gate that is
+    one plain ``docker build``, with every gate
     that needs one of them. For a repo whose gate (``jsr publish --dry-run``)
     asks a registry. A name gate does not list is ignored with a warning.
     Moot under ``network = true``, which runs everything online.
@@ -38,6 +39,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -170,6 +172,23 @@ def _is_scan_gate(name: str) -> bool:
     return name == _SCAN_GATE or name.endswith(f"-{_SCAN_GATE}")
 
 
+# One plain ``docker build``: no shell operator, substitution or redirect that could run something else.
+_IMAGE_BUILD = re.compile(r"docker\s+(buildx\s+)?build(\s[^;&|`$<>\n]*)?")
+
+
+def _is_image_build_gate(gate: dict[str, Any]) -> bool:
+    """A gate that is a single ``docker build``: the docker client fetches the registry token itself.
+
+    The build already runs in the daemon, outside the sandbox and with the host's network, so the
+    online pass adds nothing it could not reach.
+    """
+    argv = gate.get("argv")
+    if not isinstance(argv, list) or not all(isinstance(a, str) for a in argv):
+        return False
+    command = argv[2] if len(argv) == 3 and argv[:2] == ["sh", "-c"] else " ".join(argv)
+    return _IMAGE_BUILD.fullmatch(command.strip()) is not None
+
+
 def _needing(names: list[str], needs: dict[str, list[str]], targets: set[str]) -> list[str]:
     """*targets* and every gate that needs one, directly or through another gate."""
     found = set(targets)
@@ -254,8 +273,9 @@ def _gate_verify(
         gates = [g for g in doc.get("gates") or [] if not g.get("skipped")]
         names = [g["name"] for g in gates]
         needs = {g["name"]: list(g.get("needs") or []) for g in gates}
+        builds = {g["name"] for g in gates if _is_image_build_gate(g)}
     except (ValueError, AttributeError, TypeError, KeyError):
-        names, needs = [], {}
+        names, needs, builds = [], {}, set()
     if listing.returncode != 0 or not names:
         detail = (
             f": {listing.stderr.strip()}"
@@ -269,7 +289,7 @@ def _gate_verify(
     unknown = [n for n in extra if n not in names]
     if unknown and not net:
         logger.warning("verify.online_gates names no gate in %s: %s", ws.path, ", ".join(unknown))
-    online_set = {n for n in names if _is_scan_gate(n)} | set(extra).intersection(names)
+    online_set = {n for n in names if _is_scan_gate(n)} | builds | set(extra).intersection(names)
     bare = net or not online_set
     if bare:
         # A bare run, not ``run NAME...``, so the record gate writes is a full one.
@@ -277,7 +297,7 @@ def _gate_verify(
     else:
         # Two passes: everything offline, then the gates that need a registry: the vulnerability
         # scan (its advisory database; gate's ``vuln``, as the listing carries no kind or role)
-        # and ``online_gates``. A gate that needs one makes gate run it too, so it joins the online pass.
+        # a plain ``docker build`` and ``online_gates``. A gate that needs one makes gate run it too, so it joins the online pass.
         scan = _needing(names, needs, online_set)
         offline = [n for n in names if n not in scan]
         passes = [(n, online) for n, online in ((offline, False), (scan, True)) if n]
