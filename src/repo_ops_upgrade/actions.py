@@ -158,7 +158,7 @@ def _proven_tags_path() -> Path:
 
 
 def _new_canary_sweep() -> dict[str, Any]:
-    return {"canary_slug": None, "ci_checks": 0, "proven": None}
+    return {"canary_slug": None, "ci_checks": 0, "proven": None, "checked": set()}
 
 
 _NO_CANARY = ""
@@ -228,9 +228,11 @@ def _gh_pinned_tags(lines: Iterable[str]) -> set[str]:
     }
 
 
-def _commit_gh_actions_tags(repo: Path, sha: str) -> set[str]:
+def _commit_gh_actions_tags(repo: Path, shas: list[str]) -> set[str]:
+    if not shas:
+        return set()
     try:
-        proc = run_git(repo, "grep", "-F", _GH_ACTIONS_REPO, sha, "--", ".github", timeout=15)
+        proc = run_git(repo, "grep", "-F", _GH_ACTIONS_REPO, *shas, "--", ".github", timeout=15)
     except (OSError, subprocess.TimeoutExpired):
         return set()
     if proc.returncode != 0:
@@ -292,7 +294,8 @@ def _ci_green_gh_actions_tags(repo: Path) -> set[str]:
             _SECURITY_WORKFLOWS
         ):
             ok.add(sha)
-    return set().union(*(_commit_gh_actions_tags(repo, sha) for sha in ok - bad))
+    green = sorted(ok - bad)
+    return _commit_gh_actions_tags(repo, green) if green else set()
 
 
 def _note_gh_actions_user(repo: Path) -> None:
@@ -310,8 +313,13 @@ def _maybe_prove_gh_actions_tag(repo: Path, tag: str) -> None:
         return
     with _CANARY_LOCK:
         proven = _proven_tags()
-        if tag in proven or _CANARY_SWEEP["ci_checks"] >= _CI_CHECKS_PER_SWEEP:
+        if (
+            tag in proven
+            or repo in _CANARY_SWEEP["checked"]
+            or _CANARY_SWEEP["ci_checks"] >= _CI_CHECKS_PER_SWEEP
+        ):
             return
+        _CANARY_SWEEP["checked"].add(repo)
         # Bounded gh run lists per sweep: a miss still consumes a slot so a red
         # canary cannot fan out into per-repo polling.
         _CANARY_SWEEP["ci_checks"] += 1
@@ -588,13 +596,9 @@ def discover_action_files(repo: Path) -> list[Path]:
     ours to rewrite.
     """
     found: list[Path] = []
-    for directory, filenames in iter_scanned_dirs(repo, prune=git_ignored_dirs(repo)):
-        if any(
-            (p / ".git").exists()
-            for p in (directory, *directory.parents)
-            if p != repo and repo in p.parents
-        ):
-            continue
+    for directory, filenames in iter_scanned_dirs(
+        repo, prune=git_ignored_dirs(repo), prune_nested_repos=True
+    ):
         for name in ("action.yml", "action.yaml"):
             if name in filenames:
                 found.append(directory / name)

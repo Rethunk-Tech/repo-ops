@@ -406,3 +406,29 @@ def test_prefetch_tag_info_leaves_store_when_gh_unavailable() -> None:
     ):
         prefetch_tag_info(["a/one"], store)
     assert store == {}
+
+
+def test_repeat_check_of_one_repo_spends_one_ci_slot(tmp_path: Path) -> None:
+    actions_mod._reset_canary_sweep()
+    with patch("repo_ops_upgrade.actions._ci_green_gh_actions_tags", return_value=set()) as ci:
+        for tag in ("v1.31", "v1.32", "v1.33"):
+            actions_mod._maybe_prove_gh_actions_tag(tmp_path, tag)
+    assert ci.call_count == 1
+
+
+def test_commit_tags_reads_every_sha_in_one_grep(tmp_path: Path) -> None:
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(tmp_path), *args], capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    git("init", "-q")
+    wf = tmp_path / ".github" / "workflows" / "ci.yml"
+    wf.parent.mkdir(parents=True)
+    shas = []
+    for tag in ("v1.30", "v1.31"):
+        wf.write_text(f"- uses: {_GH}/x@{_OLD}  # {tag}\n", encoding="utf-8")
+        git("add", ".")
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", tag)
+        shas.append(git("rev-parse", "HEAD"))
+    assert actions_mod._commit_gh_actions_tags(tmp_path, shas) == {"v1.30", "v1.31"}
