@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import importlib
-import importlib.metadata
 import json
 import os
 import shutil
@@ -75,6 +74,8 @@ _REGISTER_COMMANDS = frozenset({"plan", "apply"})
 
 def _resolve_version() -> str:
     """Installed repo-ops version, plus the git commit when installed from a VCS URL."""
+    import importlib.metadata
+
     try:
         dist = importlib.metadata.distribution("repo-ops")
     except importlib.metadata.PackageNotFoundError:

@@ -14,12 +14,13 @@ import time
 import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
-
-from ruamel.yaml import YAML
+from typing import TYPE_CHECKING, Any
 
 from repo_ops_core.constants import EXCLUDE_PATH_FRAGMENTS
 from repo_ops_core.git import run_git
+
+if TYPE_CHECKING:
+    from ruamel.yaml import YAML
 
 logger = logging.getLogger(__name__)
 
@@ -155,6 +156,8 @@ def guard_tree_writes(root: Path, applier: str, tree: Path | None = None) -> boo
 
 def round_trip_yaml() -> YAML:
     """Round-trip YAML that rewrites with the quoting, width and sequence indent of the source."""
+    from ruamel.yaml import YAML
+
     yaml = YAML(typ="rt")
     yaml.preserve_quotes = True
     yaml.width = 4096
