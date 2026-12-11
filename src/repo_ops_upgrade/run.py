@@ -547,7 +547,9 @@ def _run_upgrade_body(
 
     bundles = workspace_discovery.group_by_repo(found, roots)
     if args.eco_filter in (None, "actions"):
-        bundles = workspace_discovery.merge_action_only_bundles(bundles, roots, diagnostics.repos)
+        bundles = workspace_discovery.merge_action_only_bundles(
+            bundles, roots, diagnostics.repos, diagnostics.kept_repos
+        )
 
     foreign_skipped = _drop_foreign(bundles)
     archive_refused = _drop_archived(

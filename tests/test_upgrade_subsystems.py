@@ -95,6 +95,11 @@ def test_merge_action_only_bundles(tmp_path: Path, init_git_repo) -> None:
         again = merge_action_only_bundles({}, [str(tmp_path)], {"k": str(tmp_path)})
     assert tmp_path.resolve() in again
 
+    # A supplied kept list is used as-is: no second ignore filtering.
+    with patch("repo_ops_upgrade.discovery._unignored_repos", side_effect=AssertionError):
+        kept = merge_action_only_bundles({}, [str(tmp_path)], None, [(str(tmp_path), frozenset())])
+    assert tmp_path.resolve() in kept
+
 
 def test_scan_actions_empty_repo(tmp_path: Path) -> None:
     from repo_ops_upgrade.actions import scan_actions
