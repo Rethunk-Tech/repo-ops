@@ -33,13 +33,13 @@ def test_actions_worker_oserror_becomes_fail_entry(
         MagicMock(side_effect=OSError("simulated disk error")),
     )
 
-    # Must NOT raise; exit code must be 1 (fail entry → actionable work → plan exit 1).
+    # Must NOT raise; exit code must be 3 (plan failure).
     rc = run_mod._run_upgrade_body(
         apply=False,
         args=upgrade_args(),
         roots=[str(tmp_path)],
     )
-    assert rc == 1, "expected exit 1 from fail entry, not a raised exception"
+    assert rc == 3, "expected exit 3 from fail entry, not a raised exception"
     assert len(bundle.actions) == 1
     fail_entry = bundle.actions[0]
     assert fail_entry.status == "fail"
@@ -78,7 +78,7 @@ def test_actions_worker_exception_preserves_other_bundles(
         args=upgrade_args(),
         roots=[str(tmp_path)],
     )
-    assert rc == 1
+    assert rc == 3
     # repo_a: fail entry from the exception
     assert len(bundle_a.actions) == 1
     assert bundle_a.actions[0].status == "fail"
