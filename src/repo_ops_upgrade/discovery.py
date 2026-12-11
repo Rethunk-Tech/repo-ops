@@ -450,7 +450,7 @@ def discover_workspaces_in_root(
                 mdir,
                 "py",
                 "requirements.in not found; cannot compute upgrades"
-                " (generated requirements.txt only)",
+                " (add a requirements.in, or exclude this path)",
             )
             return
         elif (mdir / "Pipfile.lock").exists():
