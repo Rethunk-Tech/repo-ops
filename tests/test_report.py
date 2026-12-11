@@ -514,3 +514,25 @@ def test_report_without_a_runs_directory_exits_1(tmp_path: Path, monkeypatch, ca
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "empty-state"))
     assert main_report([]) == 1
     assert "no runs directory" in capsys.readouterr().err
+
+
+def test_report_digests_a_gates_run(tmp_path: Path, monkeypatch: Any, capsys: Any) -> None:
+    state = tmp_path / "state"
+    monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    gates = {
+        "mode": "gates",
+        "exit_code": 1,
+        "repos": [
+            {"label": "good", "status": "ok", "failed": [], "logs": []},
+            {"label": "bad", "status": "fail", "failed": ["test"], "logs": ["/l/test.log"]},
+            {"label": "broke", "status": "error", "failed": [], "logs": [], "detail": "no gate"},
+        ],
+    }
+    _write_run_report(state, "20260102T000000.000000Z-gates", gates)
+
+    assert main_report([]) == 0
+    out = capsys.readouterr().out
+    assert "FAIL bad  test  /l/test.log" in out
+    assert "ERROR broke  no gate" in out
+    assert "good" not in out
+    assert "nothing failed" not in out

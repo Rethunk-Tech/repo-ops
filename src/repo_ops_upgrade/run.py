@@ -382,7 +382,23 @@ def _failed_commits(payload: object) -> list[dict]:
     return [c for c in commits or [] if isinstance(c, dict) and c.get("status") == "failed"]
 
 
+def _gates_digest_lines(payload: dict) -> list[str]:
+    lines = []
+    for repo in payload.get("repos") or []:
+        status = str(repo.get("status", ""))
+        if status not in ("fail", "error"):
+            continue
+        failed = ", ".join(repo.get("failed") or []) or first_error_line(repo.get("detail"))
+        logs = " ".join(repo.get("logs") or [])
+        lines.append(
+            f"{status.upper()} {repo.get('label') or repo.get('repo')}  {failed}  {logs}".rstrip()
+        )
+    return lines
+
+
 def _digest_lines_from_payload(payload: object) -> list[str]:
+    if isinstance(payload, dict) and payload.get("mode") == "gates":
+        return _gates_digest_lines(payload)
     lines = []
     for c in _failed_commits(payload):
         err = first_error_line(c.get("detail"))
