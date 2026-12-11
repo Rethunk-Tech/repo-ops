@@ -180,13 +180,19 @@ def main_owned(argv: list[str] | None = None) -> int:
         patterns = merge_exclude_patterns(None, load_global_config().get("exclude"))
         paths = [Path(p) for p in args.paths]
         excluded = {p for p in paths if repo_matches_exclude(str(p), str(p), patterns)}
-        skipped = foreign_repos([p for p in paths if p not in excluded])
+        not_checkout = {p for p in paths if p not in excluded and not (p / ".git").exists()}
+        skipped = foreign_repos([p for p in paths if p not in excluded | not_checkout])
     except ConfigError as exc:
         print(f"repo-ops owned: {exc}", file=sys.stderr)
         return 2
     verdicts: dict[str, dict[str, object]] = {}
     for path in paths:
-        reason = "excluded" if path in excluded else skipped.get(path, "").split(":")[0] or None
+        if path in excluded:
+            reason: str | None = "excluded"
+        elif path in not_checkout:
+            reason = "not a checkout"
+        else:
+            reason = skipped.get(path, "").split(":")[0] or None
         verdicts[str(path)] = {"owned": reason is None, "reason": reason}
     if args.json:
         print(json.dumps(verdicts))

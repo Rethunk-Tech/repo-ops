@@ -198,6 +198,24 @@ def test_owned_cli_prints_one_line_per_path(tmp_path: Path, monkeypatch, capsys)
     ]
 
 
+def test_owned_cli_missing_or_non_git_path_is_not_a_checkout(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    (tmp_path / "repo-ops").mkdir()
+    (tmp_path / "repo-ops" / "config.toml").write_text('owned_orgs = ["Rethunk-Tech"]\n')
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    gone = tmp_path / "gone"
+
+    assert main_owned([str(plain), str(gone), "--json"]) == 0
+
+    assert json.loads(capsys.readouterr().out) == {
+        str(plain): {"owned": False, "reason": "not a checkout"},
+        str(gone): {"owned": False, "reason": "not a checkout"},
+    }
+
+
 def test_insteadof_alias_origin_resolves(tmp_path: Path, monkeypatch) -> None:
     from repo_ops_core.git import _remote_urls, github_remote
 
