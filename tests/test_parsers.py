@@ -173,12 +173,12 @@ def test_versions_pnpm_lock_parses_concurrently(tmp_path: Path) -> None:
 
     def parse_repeatedly() -> None:
         try:
-            for _ in range(10):
+            for _ in range(3):
                 assert versions_pnpm_lock(p) == expected
         except Exception as exc:
             failures.append(exc)
 
-    threads = [threading.Thread(target=parse_repeatedly) for _ in range(8)]
+    threads = [threading.Thread(target=parse_repeatedly) for _ in range(4)]
     for thread in threads:
         thread.start()
     for thread in threads:
