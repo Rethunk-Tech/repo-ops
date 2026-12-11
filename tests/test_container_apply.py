@@ -383,6 +383,68 @@ def test_verify_container_checks_the_helm_tag_apply_rewrote(
     resolve.assert_called_once_with("supabase/gotrue", "v2.2.0")
 
 
+@pytest.mark.parametrize("status", [401, 404])
+def test_helm_apply_verifies_only_bumped_image(
+    tmp_path: Path, make_container_workspace: Any, status: int
+) -> None:
+    import urllib.error
+
+    from _http_doubles import make_http_error, make_http_response
+
+    from repo_ops_container.container import check_container, verify_container
+    from repo_ops_models import OwnedEdit
+    from repo_ops_upgrade.registry import check_workspace
+
+    (tmp_path / "Chart.yaml").write_text("apiVersion: v2\nname: x\nversion: 1.0.0\n")
+    values = tmp_path / "values.yaml"
+    before = (
+        b"app:\n"
+        b"    image:\n"
+        b"        repository: registry.test/app\n"
+        b'        tag: "1.0.0"\n'
+        b"walg:\n"
+        b"    enabled: false\n"
+        b"    image:\n"
+        b"        repository: registry.test/missing\n"
+        b'        tag: "v3.0.8"\n'
+    )
+    values.write_bytes(before)
+    manifests: list[str] = []
+
+    def open_registry(url: str, **kwargs: Any) -> Any:
+        if url.endswith("/v2/"):
+            return make_http_response(b"{}")
+        if "/missing/" in url:
+            if "/manifests/" in url:
+                manifests.append(url)
+            raise make_http_error(status, url=url)
+        if "/tags/list" in url:
+            return make_http_response(b'{"tags":["1.0.0","1.1.0"]}')
+        if "/manifests/" in url:
+            manifests.append(url)
+            return make_http_response(b"{}", headers={"Docker-Content-Digest": "sha256:abc"})
+        raise urllib.error.URLError(url)
+
+    ws = make_container_workspace(tmp_path)
+    with (
+        patch.dict("os.environ", {"DOCKER_CONFIG": str(tmp_path)}),
+        patch.dict("repo_ops_container.container._tag_lists", {}, clear=True),
+        patch("repo_ops_container.container.open_url", side_effect=open_registry),
+        patch.dict("repo_ops_upgrade.registry.CHECKERS", {"container": check_container}),
+    ):
+        plan = check_workspace(ws)
+        assert plan.status == "ok"
+        assert any(c.to == "[report-only] registry query failed" for c in plan.changes)
+        apply_container(ws)
+        after = values.read_bytes()
+        edits = {"values.yaml": OwnedEdit(before=before, from_head=True, applied=after)}
+        assert verify_container(edits) is None
+
+    assert b'"1.1.0"' in after
+    assert b'"v3.0.8"' in after
+    assert manifests == ["https://registry.test/v2/app/manifests/1.1.0"]
+
+
 def test_workflow_services_and_container_images_check_and_apply(
     tmp_path: Path, make_container_workspace: Any
 ) -> None:

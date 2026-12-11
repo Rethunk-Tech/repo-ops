@@ -1735,7 +1735,32 @@ def _refs_on_changed_lines(
     elif helm:
         from repo_ops_core.filesystem import round_trip_yaml
 
-        parsed = [ref for _, ref in _helm_image_blocks(round_trip_yaml().load(after_text))]
+        def image_refs(text: str) -> dict[tuple[Any, ...], dict[str, Any]]:
+            doc = round_trip_yaml().load(text)
+            paths: dict[int, tuple[Any, ...]] = {}
+
+            def walk(node: Any, path: tuple[Any, ...]) -> None:
+                paths[id(node)] = path
+                if isinstance(node, dict):
+                    for key, value in node.items():
+                        walk(value, (*path, key))
+                elif isinstance(node, list):
+                    for index, value in enumerate(node):
+                        walk(value, (*path, index))
+
+            walk(doc, ())
+            return {paths[id(node)]: ref for node, ref in _helm_image_blocks(doc)}
+
+        after_refs = image_refs(after_text)
+        if before is None:
+            return list(after_refs.values())
+        before_refs = image_refs(before.decode("utf-8", errors="replace"))
+        return [
+            ref
+            for path, ref in after_refs.items()
+            if path not in before_refs
+            or any(before_refs[path][key] != ref[key] for key in ("image", "tag", "sha"))
+        ]
     elif compose:
         parsed = _parse_compose_images(after_text)
     else:
