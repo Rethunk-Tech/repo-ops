@@ -19,11 +19,18 @@ from repo_ops_core.git import remote_urls
 _SCP_RE = re.compile(r"^(?:[^@/\s]+@)?([^:/\s]+):(?!//)(.+)$")
 
 
+class _MissingConfig(ConfigError):
+    def __init__(self, path: Path) -> None:
+        super().__init__(path, "owned_orgs is not set")
+        self.args = (f'missing {path}: add owned_orgs = ["<org>"] to that file',)
+
+
 def owned_orgs() -> set[str]:
     """Lowercase allow-list from global config ``owned_orgs``; no key, no owned org."""
     configured = load_global_config().get("owned_orgs")
     if configured is None:
-        raise ConfigError(global_config_path(), "owned_orgs is not set")
+        path = global_config_path()
+        raise ConfigError(path, "owned_orgs is not set") if path.exists() else _MissingConfig(path)
     return {str(o).lower() for o in configured}
 
 

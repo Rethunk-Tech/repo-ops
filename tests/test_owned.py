@@ -216,6 +216,15 @@ def test_owned_cli_missing_or_non_git_path_is_not_a_checkout(
     }
 
 
+def test_missing_global_config_says_missing_with_remedy(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "none"))
+    assert main_owned([str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert "missing" in err and 'owned_orgs = ["<org>"]' in err
+
+
 def test_insteadof_alias_origin_resolves(tmp_path: Path, monkeypatch) -> None:
     from repo_ops_core.git import _remote_urls, github_remote
 
