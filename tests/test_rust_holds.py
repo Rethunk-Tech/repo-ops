@@ -15,7 +15,7 @@ from repo_ops_rust.rust import (
     cargo_manifests,
 )
 
-_REGISTRY_CONNECTION = "repo_ops_core.http.open_url"
+_REGISTRY_CONNECTION = "repo_ops_rust.rust.open_url"
 _CRATE = "serde"
 
 
@@ -35,84 +35,68 @@ def test_cargo_manifests_ignore_root_manifest_symlink_escape(tmp_path: Path) -> 
     assert cargo_manifests(repo) == []
 
 
-def _fake_open(responses, *, status=200, requests=None):
+def _fake_open(body, *, status=200, requests=None):
     def fake_open(url, *, timeout, headers, allowed_host):
-        assert allowed_host == "crates.io"
+        assert allowed_host == "index.crates.io"
         assert timeout > 0
         if requests is not None:
-            requests.append(("GET", url.removeprefix("https://crates.io"), headers))
-        document = responses.pop(0)
+            requests.append((url, headers))
         if status != 200:
             raise HTTPError(url, status, "err", None, None)
-        return io.BytesIO(json.dumps(document).encode("utf-8"))
+        return io.BytesIO(body.encode("utf-8"))
 
     return fake_open
 
 
-def test_cargo_registry_versions_follows_seek_pagination() -> None:
-    responses = [
-        {
-            "versions": [
-                {"num": "1.5.7", "yanked": False},
-                {"num": "1.5.6", "yanked": True},
-            ],
-            "meta": {
-                "next_page": "?per_page=100&seek=WyIxLjUuNiIsMTIzXQ==",
-            },
-        },
-        {
-            "versions": [{"num": "1.5.5", "yanked": False}],
-            "meta": {"next_page": None},
-        },
-    ]
-    requests: list[tuple[str, str, dict[str, str]]] = []
-    fake = _fake_open(responses, requests=requests)
+def _lines(*entries) -> str:
+    return "\n".join(json.dumps(e) for e in entries) + "\n"
 
-    with patch(_REGISTRY_CONNECTION, side_effect=fake):
+
+def test_cargo_registry_versions_parses_index_and_skips_yanked() -> None:
+    requests: list = []
+    body = _lines(
+        {"vers": "1.5.7", "yanked": False},
+        {"vers": "1.5.6", "yanked": True},
+        {"vers": "1.5.5"},
+    )
+    with patch(_REGISTRY_CONNECTION, side_effect=_fake_open(body, requests=requests)):
         versions = _cargo_registry_versions(_CRATE)
 
-    assert [method for method, _, _ in requests] == ["GET", "GET"]
-    assert requests[0][1] == "/api/v1/crates/serde/versions?per_page=100"
-    assert requests[1][1] == (
-        "/api/v1/crates/serde/versions?per_page=100&seek=WyIxLjUuNiIsMTIzXQ=="
-    )
-    assert "?page=" not in requests[0][1]
-    assert "?page=" not in requests[1][1]
-    assert requests[0][2]["User-Agent"] == "repo-ops"
+    assert requests[0][0] == "https://index.crates.io/se/rd/serde"
+    assert requests[0][1]["User-Agent"] == "repo-ops"
     assert set(versions) == {"1.5.7", "1.5.5"}
     # A second lookup is served from the process cache: no new connection.
     assert _cargo_registry_versions(_CRATE) == versions
-    assert len(requests) == 2
+    assert len(requests) == 1
 
 
 def test_cargo_registry_versions_failure_is_not_cached() -> None:
-    requests: list[tuple[str, str, dict[str, str]]] = []
+    requests: list = []
     with (
-        patch(_REGISTRY_CONNECTION, side_effect=_fake_open([{}], status=500, requests=requests)),
+        patch(_REGISTRY_CONNECTION, side_effect=_fake_open("", status=500, requests=requests)),
         pytest.raises(RuntimeError, match="HTTP 500"),
     ):
         _cargo_registry_versions(_CRATE)
-    ok = [{"versions": [{"num": "1.0.0"}], "meta": {"next_page": None}}]
+    ok = _lines({"vers": "1.0.0"})
     with patch(_REGISTRY_CONNECTION, side_effect=_fake_open(ok, requests=requests)):
         assert _cargo_registry_versions(_CRATE) == ("1.0.0",)
     assert len(requests) == 2
 
 
 @pytest.mark.parametrize(
-    ("status", "document", "message"),
+    ("status", "body", "message"),
     [
-        (500, {}, "HTTP 500"),
-        (200, [], "invalid data"),
-        (200, {"versions": None}, "no versions"),
-        (
-            200,
-            {"versions": [{"num": "1.0.0"}], "meta": {"next_page": "page=2"}},
-            "invalid pagination",
-        ),
+        (500, "", "HTTP 500"),
+        (200, "[]\n", "invalid data"),
+        (200, '{"vers": "1.0.0"}\n{oops\n', "invalid data"),
+        (200, "", "no versions"),
+        (200, _lines({"vers": "1.0.0", "yanked": True}), "no versions"),
     ],
 )
-def test_cargo_registry_versions_rejects_bad_responses(status: int, document, message: str) -> None:
-    fake = _fake_open([document], status=status)
+def test_cargo_registry_versions_rejects_bad_responses(
+    status: int, body: str, message: str
+) -> None:
+    fake = _fake_open(body, status=status)
     with patch(_REGISTRY_CONNECTION, side_effect=fake), pytest.raises(RuntimeError, match=message):
         _cargo_registry_versions(_CRATE)
 
