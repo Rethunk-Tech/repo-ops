@@ -42,6 +42,20 @@ jobs:
             sudo ln -sf /etc/apparmor.d/bwrap-userns-restrict /etc/apparmor.d/disable/
             sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
           fi
+      - name: rgit
+        # Post-apply commits shell out to rgit, and the tests run the real binary: a release
+        # pinned by checksum.
+        env:
+          RGIT_VERSION: 4.0.0
+          RGIT_SHA256: b7c10f36bb9e486737b1a18a9f95fb29b9dec18a3bde9a60c271ca25ae299528
+        run: |
+          dir="$RUNNER_TEMP/rgit"
+          mkdir -p "$dir"
+          curl -fsSL --max-time 60 --retry 5 --retry-all-errors -o "$dir/rgit" \
+            "https://github.com/Rethunk-Tech/rethunk-git-cli/releases/download/v${RGIT_VERSION}/rgit-v${RGIT_VERSION}-linux-amd64"
+          echo "$RGIT_SHA256  $dir/rgit" | sha256sum -c -
+          chmod +x "$dir/rgit"
+          echo "$dir" >> "$GITHUB_PATH"
       - name: Run tests
         run: uv run pytest -q -m "not integration" --cov --cov-report=term-missing
       - name: Build installable wheel and sdist
