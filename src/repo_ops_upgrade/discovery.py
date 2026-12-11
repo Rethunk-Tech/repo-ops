@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from repo_ops_container.container import _DOCKERFILE_RE, _is_compose_name
+from repo_ops_container.container import is_container_file_name
 from repo_ops_core.discovery import discover_repos
 from repo_ops_core.filesystem import is_workspace_member, read_toml_file
 from repo_ops_core.git import git_repo_for, repo_label, run_git
