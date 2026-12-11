@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from repo_ops_container.container import is_container_workspace
+from repo_ops_container.container import _DOCKERFILE_RE, _is_compose_name
 from repo_ops_core.discovery import discover_repos
 from repo_ops_core.filesystem import is_workspace_member, read_toml_file
 from repo_ops_core.git import git_repo_for, repo_label, run_git
@@ -416,8 +416,9 @@ def discover_workspaces_in_root(
         nuget_roots.append(mdir)
         _register_workspace(mdir, "dotnet", "nuget", record_skip=record_skip, found=found)
 
-    def consider_container(mdir: Path) -> None:
-        if not is_container_workspace(mdir):
+    def consider_container(mdir: Path, names: set[str]) -> None:
+        # The walk already holds the directory's filenames: no second scandir.
+        if not any(_DOCKERFILE_RE.match(n) or _is_compose_name(n) for n in names):
             return
         _register_workspace(mdir, "container", "container", record_skip=record_skip, found=found)
 
@@ -536,7 +537,7 @@ def discover_workspaces_in_root(
             consider_deno(mdir)
         if is_nuget_root(names):
             consider_nuget(mdir)
-        consider_container(mdir)
+        consider_container(mdir, names)
         # Mark every visited dir, not only ones that yielded a workspace, so a
         # nested repo's overlapping walk does not rescan skip-only dirs.
         seen_paths.add(key)

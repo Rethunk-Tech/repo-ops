@@ -170,3 +170,11 @@ def test_discover_deno_not_inside_git_is_skipped(tmp_path: Path) -> None:
     deno_skips = [s for s in diags.skipped if s["ecosystem"] == "deno"]
     assert deno_skips, "deno manifest outside git must be recorded as skip"
     assert "git" in deno_skips[0]["reason"].lower()
+
+
+def test_container_workspace_found_from_walk_filenames(tmp_path: Path, init_git_repo) -> None:
+    repo = tmp_path / "org" / "svc"
+    init_git_repo(repo)
+    (repo / "Dockerfile").write_text("FROM scratch\n")
+    found = discover_all([str(tmp_path)])
+    assert [ws.ecosystem for ws in found] == ["container"]
