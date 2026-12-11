@@ -54,3 +54,24 @@ def test_run_verbose_success_only_echoes_command(
     captured = capsys.readouterr()
     assert "  $ " in captured.err
     assert "! exit" not in captured.err
+
+
+def test_once_cached_runs_once_for_racing_threads() -> None:
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    calls: list[int] = []
+    first_call_started = threading.Event()
+
+    @process.once_cached
+    def fact() -> int:
+        calls.append(1)
+        first_call_started.set()
+        threading.Event().wait(0.2)  # widen the window other workers arrive in
+        return 7
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [pool.submit(fact) for _ in range(4)]
+        assert {f.result() for f in futures} == {7}
+    assert len(calls) == 1
+    fact.cache_clear()  # type: ignore[attr-defined]

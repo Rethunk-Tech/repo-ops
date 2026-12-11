@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import functools
 import hashlib
 import json
 import logging
@@ -30,7 +29,7 @@ from repo_ops_core.filesystem import (
 from repo_ops_core.gh import run_gh, run_gh_checked
 from repo_ops_core.git import github_owner_repo, github_remote, run_git
 from repo_ops_core.holds import HoldRule, clamp_failed, resolve_package_hold, target_within_hold
-from repo_ops_core.process import run
+from repo_ops_core.process import once_cached, run
 from repo_ops_core.version_utils import is_prerelease, semver_tuple, version_satisfies_ceiling
 from repo_ops_core.walk import git_ignored_dirs, iter_scanned_dirs
 from repo_ops_models import ActionBump
@@ -546,7 +545,7 @@ def _actionlint_config_bytes(repo: Path) -> bytes:
     return b""
 
 
-@functools.cache
+@once_cached
 def _get_actionlint_version() -> str:
     """Return the ``actionlint --version`` string, cached in-process."""
     try:

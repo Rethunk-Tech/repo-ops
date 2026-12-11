@@ -11,12 +11,33 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from repo_ops_core.filesystem import xdg_base
 from repo_ops_core.git import git_repo_for
 
 VERBOSE = False
+
+
+def once_cached[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
+    """``functools.cache`` that holds a lock while the first call runs.
+
+    Plain ``functools.cache`` lets every pool worker that arrives before the first
+    call returns repeat it; for a spawn or a download that is the cost being cached.
+    """
+    cached = functools.cache(fn)
+    lock = threading.RLock()
+
+    @functools.wraps(fn)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        with lock:
+            return cached(*args, **kwargs)
+
+    wrapper.cache_clear = cached.cache_clear  # type: ignore[attr-defined]
+    return wrapper
+
 
 LOG_LEVEL_NAMES = frozenset({"debug", "info", "warning", "error"})
 
@@ -204,7 +225,7 @@ _ENV_CACHE_VARS = (
 )
 
 
-@functools.cache
+@once_cached
 def _gate_isolate_env() -> dict[str, str]:
     """The toolchain caches gate's --isolate keeps visible (`gate isolate-env`); without gate, the cache env vars already set."""
     data: object = {}
@@ -512,7 +533,7 @@ def _gate_limits(root: Path) -> dict[str, object]:
     return doc if isinstance(doc, dict) else {}
 
 
-@functools.cache
+@once_cached
 def _uv_tool_dir() -> str:
     """``uv tool dir`` (fixed for the process), or '' when uv cannot say."""
     try:
@@ -524,7 +545,7 @@ def _uv_tool_dir() -> str:
     return proc.stdout if proc.returncode == 0 else ""
 
 
-@functools.cache
+@once_cached
 def _no_expand_flag() -> list[str]:
     """``--expand-environment=no`` where systemd-run has it (254+), so ``${VAR}`` in an argument stays literal."""
     try:
