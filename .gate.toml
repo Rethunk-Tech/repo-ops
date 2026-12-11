@@ -1,11 +1,11 @@
 # Dependency hygiene: imports must resolve from declared dependencies, and
-# declared dependencies must be imported. Detection cannot infer this one, so
-# it is declared here.
+# declared dependencies must be imported. Named deptry so it replaces the
+# convention gate, which scans ".".
 #
 # The scan root is src/ rather than "." — that is what makes the repo's own
 # repo_ops_* packages resolve as first-party. See [tool.deptry] in
 # pyproject.toml.
-[gates.deps]
+[gates.deptry]
 run = "uv run deptry src"
 
 # Coverage floor is `fail_under` in pyproject.toml; CI runs the same command.
