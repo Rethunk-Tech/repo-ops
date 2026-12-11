@@ -121,3 +121,17 @@ def test_unpushed_commits_counts_local_only_commits(tmp_path: Path) -> None:
         check=True,
     )
     assert unpushed_commits(repo) == 1
+
+
+def test_scan_lists_orgs_concurrently(tmp_path: Path) -> None:
+    import threading
+
+    a = _clone(tmp_path / "a", "https://github.com/Acme/a")
+    b = _clone(tmp_path / "b", "https://github.com/Other/b")
+    both_listing = threading.Barrier(2, timeout=30)
+
+    def lister(org: str) -> set[str] | None:
+        both_listing.wait()  # passes only when both orgs are listed at once
+        return {"other/b"}
+
+    assert list(scan_archived([a, b], lister).archived) == [b]

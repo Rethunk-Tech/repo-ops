@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -54,8 +55,11 @@ def scan_archived(repos: list[Path], lister: ArchiveLister = gh_archived_lister)
         slug = github_owner_repo(remote) if remote else None
         if slug:
             by_org.setdefault(slug.split("/", 1)[0], []).append((repo, slug.lower()))
+    # gh round trips are network-bound: list every org at once.
+    with ThreadPoolExecutor(max_workers=max(1, len(by_org))) as pool:
+        listed = dict(zip(by_org, pool.map(lister, by_org), strict=True))
     for org, members in by_org.items():
-        archived = lister(org)
+        archived = listed[org]
         if archived is None:
             scan.unchecked_orgs.append(org)
             continue
