@@ -121,6 +121,7 @@ def process_workspace(
     repo_started_dirty: bool | None = None,
     emit_progress: bool = True,
     repo_workspaces: Sequence[Workspace] = (),
+    check_foreign: bool = True,
 ) -> WorkspaceResult:
     _t0 = time.monotonic()
     out = _process_workspace_body(
@@ -131,6 +132,7 @@ def process_workspace(
         on_verify_fail=on_verify_fail,
         repo_started_dirty=repo_started_dirty,
         repo_workspaces=repo_workspaces,
+        check_foreign=check_foreign,
     )
     elapsed = time.monotonic() - _t0
     out.elapsed_s = elapsed
@@ -335,6 +337,7 @@ def _process_workspace_body(
     repo_started_dirty: bool | None = None,
     biome_held: bool = False,
     repo_workspaces: Sequence[Workspace] = (),
+    check_foreign: bool = True,
 ) -> WorkspaceResult:
     ws = result.workspace
     if should_exclude(str(ws.path)):
@@ -383,7 +386,7 @@ def _process_workspace_body(
                 return result
             result.adopted_dirty = frozenset(adopted)
             adopted_hashes = adopted
-        elif result.started_dirty:
+        elif result.started_dirty and check_foreign:
             # A named root runs even when dirty, but the verify would gate
             # someone's in-progress edit and a failure would strand the bump.
             foreign = _foreign_dirty_paths(ws, repo_workspaces)

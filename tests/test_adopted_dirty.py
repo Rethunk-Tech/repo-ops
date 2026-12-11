@@ -214,7 +214,7 @@ def test_detached_head_is_a_dirty_skip_in_a_sweep_and_a_refusal_when_named(
     assert (repo / "package.json").read_text() == '{"dependencies":{"turbo":"1.0.0"}}\n'
 
 
-def _process_named(repo: Path) -> WorkspaceResult:
+def _process_named(repo: Path, *, check_foreign: bool = True) -> WorkspaceResult:
     ws = Workspace(path=repo, ecosystem="node", manager="bun", git_repo=repo, label="r")
     with (
         patch.object(orchestration, "should_exclude", return_value=False),
@@ -227,7 +227,16 @@ def _process_named(repo: Path) -> WorkspaceResult:
             allow_dirty=True,
             on_verify_fail="keep",
             emit_progress=False,
+            check_foreign=check_foreign,
         )
+
+
+def test_named_root_later_workspace_ignores_dirt_an_earlier_one_wrote(repo: Path) -> None:
+    (repo / "src" / "index.js").write_text("export const x = 2;\n")
+
+    out = _process_named(repo, check_foreign=False)
+
+    assert out.status == "ok", out.error
 
 
 def test_named_root_refuses_foreign_tracked_dirt_before_writing(repo: Path) -> None:

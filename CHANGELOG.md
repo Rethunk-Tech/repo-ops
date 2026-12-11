@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A named dirty checkout judges foreign tracked dirt on its first workspace only, so a sibling's own go.work bump no longer fails the rest.
+
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 - Verify installs once: the locked `uv sync` stands in for gate's frozen install, and later gate passes set `GATE_NO_INSTALL=1`.
 - `--skip-fresh` skips a repo only when gate's own reuse verdict (fingerprint and gate set included) says its stored pass is reusable, not on tree freshness alone.
