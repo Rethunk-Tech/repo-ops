@@ -78,6 +78,11 @@ def _has_actionable_work(bundles: dict[Path, RepoBundle]) -> bool:
     return False
 
 
+def _failure_exit_code(apply: bool) -> int:
+    """Plan keeps 1 for drift, so its failures exit 3; apply failures stay 1."""
+    return 1 if apply else 3
+
+
 def _resolve_exit_code(
     bundles: dict[Path, RepoBundle],
     *,
@@ -85,7 +90,7 @@ def _resolve_exit_code(
     has_actionable_work: bool,
 ) -> int:
     if report.count_failures(bundles) > 0:
-        return 1
+        return _failure_exit_code(apply)
     if not apply and has_actionable_work:
         return 1
     return 0
@@ -555,19 +560,25 @@ def _run_upgrade_body(
         done = {p.git_repo.resolve() for p in commit_only}
         found = [w for w in found if w.git_repo.resolve() not in done]
     manager_filter = getattr(args, "manager_filter", None)
-    found = orchestration.filter_workspaces(
-        found,
-        args.eco_filter,
-        manager_filter if isinstance(manager_filter, str) else None,
-    )
+    if not isinstance(manager_filter, str):
+        manager_filter = None
+    found = orchestration.filter_workspaces(found, args.eco_filter, manager_filter)
 
     bundles = workspace_discovery.group_by_repo(found, roots)
-    if args.eco_filter in (None, "actions"):
+    if args.eco_filter in (None, "actions") and manager_filter is None:
         bundles = workspace_discovery.merge_action_only_bundles(
             bundles, roots, diagnostics.repos, diagnostics.kept_repos
         )
 
     foreign_skipped = _drop_foreign(bundles)
+    named = {str(Path(r).resolve()) for r in roots}
+    foreign_refused = False if fleet else bool(named & set(foreign_skipped))
+    if foreign_refused:
+        print(
+            "repo-ops: named root skipped: not our org or a fork: "
+            + ", ".join(sorted(named & set(foreign_skipped))),
+            file=sys.stderr,
+        )
     archive_refused = _drop_archived(
         bundles, named_roots={Path(r).resolve() for r in roots}, fleet=fleet
     )
@@ -805,7 +816,7 @@ def _run_upgrade_body(
     # The cache is shared across threads; we copy-in before each slow API
     # call and merge-in after under lock to avoid dict mutation races.
     run_tag_cache: dict[str, dict | None] = {}
-    if args.eco_filter in (None, "actions"):
+    if args.eco_filter in (None, "actions") and manager_filter is None:
         actions.reset_failed_lookups()
         actions.load_tag_cache_into(run_tag_cache)
         lint_cache_path = actions._actionlint_cache_path()
@@ -900,7 +911,12 @@ def _run_upgrade_body(
     # Runs BEFORE pointer_hints so that staged gitlinks are visible to the
     # hint scan and are committed by the post-apply commit phase.
     submodule_gitlink_map: dict[Path, set[str]] = {}
-    if apply and submodule_links and args.eco_filter in (None, "submodules"):
+    if (
+        apply
+        and submodule_links
+        and args.eco_filter in (None, "submodules")
+        and manager_filter is None
+    ):
         try:
             _sub_bumps = submodules.apply_submodule_tag_advances(
                 submodule_links,
@@ -952,8 +968,16 @@ def _run_upgrade_body(
     )
     lookups_failed = actions.failed_lookup_count()
     pins_failed = toolchains.failed_pin_count()
-    if archive_refused or lock_refused or config_failed or lookups_failed or pins_failed:
-        exit_code = 1
+    fail_code = _failure_exit_code(apply)
+    if (
+        archive_refused
+        or foreign_refused
+        or lock_refused
+        or config_failed
+        or lookups_failed
+        or pins_failed
+    ):
+        exit_code = fail_code
 
     report.print_human_report(bundles, dry_run=not apply)
     if submodules_json:

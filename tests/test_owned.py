@@ -261,3 +261,19 @@ def test_submodule_phase_skips_a_foreign_parent_before_any_git_call(
         )
     assert [link.parent for link in kept] == [ours]
     lock.assert_called_once_with(ours)
+
+
+def test_plan_of_a_foreign_named_root_exits_nonzero(
+    tmp_path: Path, monkeypatch, capsys, root_npm_repo
+) -> None:
+    from repo_ops._register import register_all
+    from repo_ops_upgrade.run import main_plan
+
+    repo = tmp_path / "foreign"
+    root_npm_repo(repo)
+    _repo(repo, "git@github.com:Acme/foreign.git")
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    register_all()
+
+    assert main_plan([str(repo)]) == 3
+    assert "named root skipped" in capsys.readouterr().err

@@ -132,10 +132,11 @@ def test_apply_submodule_tag_advances_invoked_via_run(
     )
 
 
+@pytest.mark.parametrize("scope", [["--filter", "node"], ["--manager", "npm"]])
 def test_apply_filter_node_skips_actions_and_submodules(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, init_git_repo, make_submodule_link
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, init_git_repo, make_submodule_link, scope
 ) -> None:
-    """``apply --filter node`` must not rewrite Actions pins or checkout submodule tags."""
+    """``apply --filter node`` and ``--manager npm`` must not rewrite Actions pins or checkout submodule tags."""
     import repo_ops_upgrade.discovery as disc
     import repo_ops_upgrade.run as run_mod
 
@@ -169,7 +170,7 @@ def test_apply_filter_node_skips_actions_and_submodules(
     import contextlib
 
     with contextlib.suppress(SystemExit):
-        run_mod.run_upgrade(apply=True, argv=["--filter", "node", str(root)])
+        run_mod.run_upgrade(apply=True, argv=[*scope, str(root)])
 
     assert merge_calls == []
     assert scan_calls == []

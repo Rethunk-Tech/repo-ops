@@ -70,7 +70,7 @@ def test_bad_repo_config_is_a_failed_entry_in_report_json(
     subprocess.run(["git", "-C", str(repo), "commit", "-qm", "pkg"], check=True)
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
 
-    assert main_plan([str(repo)]) == 1
+    assert main_plan([str(repo)]) == 3
 
     (report_file,) = (tmp_path / "state" / "repo-ops" / "runs").glob("*-plan/report.json")
     report = json.loads(report_file.read_text())

@@ -110,7 +110,7 @@ def test_has_actionable_work(
         ("ok", True, 0),
         ("ok", False, 0),
         ("fail", True, 1),
-        ("fail", False, 1),
+        ("fail", False, 3),
         ("changes", False, 1),
         ("changes", True, 0),
     ],
