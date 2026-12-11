@@ -325,14 +325,20 @@ def apply_codegen(ws: Workspace, ctx: dict[str, Any]) -> ApplyResult:
     return False, f"{ws.manager} run codegen (failed: {last_err})"
 
 
+# Each sandboxed ``--version`` spawn is costly and a plan asks the same
+# workspace several times; ``_bun_upgrade`` is the only thing that changes it.
+_PM_RUNTIME_VERSIONS: dict[tuple[str, Path], str | None] = {}
+
+
 def _pm_runtime_version(name: str, ws: Workspace) -> str | None:
-    argv = pm_version_argv(name)
-    if not argv:
-        return None
-    proc = run(argv, ws.path, timeout=30)
-    if proc.returncode != 0:
-        return None
-    return proc.stdout.strip().lstrip("v")
+    key = (name, ws.path)
+    if key not in _PM_RUNTIME_VERSIONS:
+        argv = pm_version_argv(name)
+        proc = run(argv, ws.path, timeout=30) if argv else None
+        _PM_RUNTIME_VERSIONS[key] = (
+            proc.stdout.strip().lstrip("v") if proc and proc.returncode == 0 else None
+        )
+    return _PM_RUNTIME_VERSIONS[key]
 
 
 # The npm package ``yarn`` is Yarn Classic, so Berry's releases come from
@@ -396,6 +402,7 @@ def _bun_upgrade(ws: Workspace, target: str) -> None:
     if before is None or semver_tuple(before) >= semver_tuple(target):
         return
     proc = run(["bun", "upgrade"], ws.path, timeout=TIMEOUT_APPLY)
+    _PM_RUNTIME_VERSIONS.clear()
     after = _pm_runtime_version("bun", ws) or "?"
     print(f"bun upgrade: {before} → {after}", file=sys.stderr, flush=True)
     if proc.returncode != 0:

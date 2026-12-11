@@ -304,3 +304,25 @@ def test_pm_pin_files_omit_a_missing_workspace_manifest(tmp_path: Path, make_wor
         )
         == []
     )
+
+
+def test_bun_manifest_paths_skip_git_ignored_dirs(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / ".gitignore").write_text("tmp/\n")
+    _manifest(tmp_path / "package.json", "1.4.2")
+    _manifest(tmp_path / "tmp" / "copy" / "package.json", "1.4.2")
+    remediations._bun_manifest_paths.cache_clear()
+
+    assert remediations._bun_manifest_paths(tmp_path) == (tmp_path / "package.json",)
+
+
+def test_pm_runtime_version_is_cached_per_workspace(
+    tmp_path: Path, make_proc, make_workspace
+) -> None:
+    ws = make_workspace(tmp_path, ecosystem="node", manager="bun", label="test")
+    remediations._PM_RUNTIME_VERSIONS.clear()
+    with patch.object(remediations, "run", return_value=make_proc(stdout="v1.4.2\n")) as run:
+        assert remediations._pm_runtime_version("bun", ws) == "1.4.2"
+        assert remediations._pm_runtime_version("bun", ws) == "1.4.2"
+    assert run.call_count == 1
+    remediations._PM_RUNTIME_VERSIONS.clear()
