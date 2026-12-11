@@ -432,3 +432,13 @@ def test_commit_tags_reads_every_sha_in_one_grep(tmp_path: Path) -> None:
         git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", tag)
         shas.append(git("rev-parse", "HEAD"))
     assert actions_mod._commit_gh_actions_tags(tmp_path, shas) == {"v1.30", "v1.31"}
+
+
+def test_pinned_unproven_tags_reuses_given_file_lists(tmp_path: Path) -> None:
+    actions_mod._reset_canary_sweep()
+    wf = tmp_path / "ci.yml"
+    wf.write_text(f"- uses: {_GH}/x@{_OLD}  # v9.9\n", encoding="utf-8")
+    with patch("repo_ops_upgrade.actions.discover_workflow_files") as discover:
+        pinned = actions_mod._pinned_unproven_tags([tmp_path], {tmp_path: ([wf], [])})
+    assert pinned == {tmp_path: "v9.9"}
+    discover.assert_not_called()

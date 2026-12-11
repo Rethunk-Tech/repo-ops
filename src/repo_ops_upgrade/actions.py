@@ -329,9 +329,12 @@ def _maybe_prove_gh_actions_tag(repo: Path, tag: str) -> None:
             _save_proven_tags(_proven_tags() | green)
 
 
-def _tree_gh_actions_tags(repo: Path) -> set[str]:
+def _tree_gh_actions_tags(
+    repo: Path, files: tuple[list[Path], list[Path]] | None = None
+) -> set[str]:
+    workflows, action_files = files or (discover_workflow_files(repo), discover_action_files(repo))
     tags: set[str] = set()
-    for wf in discover_workflow_files(repo) + discover_action_files(repo):
+    for wf in workflows + action_files:
         try:
             text = wf.read_text(encoding="utf-8")
         except OSError:
@@ -340,13 +343,17 @@ def _tree_gh_actions_tags(repo: Path) -> set[str]:
     return tags
 
 
-def _pinned_unproven_tags(repos: list[Path]) -> dict[Path, str]:
+def _pinned_unproven_tags(
+    repos: list[Path], files: dict[Path, tuple[list[Path], list[Path]]] | None = None
+) -> dict[Path, str]:
     proven = _proven_tags()
     floor = max((_tag_version(t) for t in proven), default=())
     pinned: dict[Path, str] = {}
     for repo in repos:
         fresh = [
-            t for t in _tree_gh_actions_tags(repo) if t not in proven and _tag_version(t) > floor
+            t
+            for t in _tree_gh_actions_tags(repo, (files or {}).get(repo))
+            if t not in proven and _tag_version(t) > floor
         ]
         if fresh:
             pinned[repo] = max(fresh, key=_tag_version)
@@ -1166,6 +1173,7 @@ def scan_actions(
     tag_cache: dict[str, dict | None] | None = None,
     exclude_patterns: list[str] | None = None,
     lint_cache: dict[str, dict] | None = None,
+    files: tuple[list[Path], list[Path]] | None = None,
 ) -> tuple[list[ActionBump], int]:
     """Scan GitHub Actions workflow and composite-action files for bump recommendations.
 
@@ -1187,11 +1195,18 @@ def scan_actions(
     lint_cache:
         Shared actionlint result cache; the caller loads and saves it. When
         omitted, this call loads and saves the cache file itself.
+    files:
+        The repo's ``(workflow files, composite-action files)`` when the caller
+        already discovered them; omitted, this call discovers them.
     """
     if not shutil.which("actionlint"):
         print("WARN: actionlint not on PATH; skipping action validation", file=sys.stderr)
-    workflows = _filter_excluded(discover_workflow_files(repo), repo, exclude_patterns)
-    action_files = _filter_excluded(discover_action_files(repo), repo, exclude_patterns)
+    found_workflows, found_actions = files or (
+        discover_workflow_files(repo),
+        discover_action_files(repo),
+    )
+    workflows = _filter_excluded(found_workflows, repo, exclude_patterns)
+    action_files = _filter_excluded(found_actions, repo, exclude_patterns)
     targets: list[tuple[Path, bool]] = [(w, True) for w in workflows] + [
         (a, False) for a in action_files
     ]

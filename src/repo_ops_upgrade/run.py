@@ -792,6 +792,7 @@ def _run_upgrade_body(
         lint_cache = actions._load_lint_cache(lint_cache_path)
         actions._reset_canary_sweep()
         _tag_cache_lock = threading.Lock()
+        _repo_action_files: dict[Path, tuple[list[Path], list[Path]]] = {}
 
         def _scan_one_bundle_actions(bundle: RepoBundle) -> None:
             # Fleet dirty-skip leaves the checkout untouched; do not apply
@@ -815,6 +816,7 @@ def _run_upgrade_body(
                     tag_cache=local_cache,
                     exclude_patterns=repo_exclude or None,
                     lint_cache=lint_cache,
+                    files=_repo_action_files.get(bundle.git_repo),
                 )
             except Exception as exc:
                 # Isolate: a non-WorkflowParseError (e.g. OSError writing a
@@ -846,9 +848,10 @@ def _run_upgrade_body(
         _gh_actions_repos: list[Path] = []
         for _bundle in bundles.values():
             _repo_uses_gh = False
-            for _wf in actions.discover_workflow_files(
-                _bundle.git_repo
-            ) + actions.discover_action_files(_bundle.git_repo):
+            _wfs = actions.discover_workflow_files(_bundle.git_repo)
+            _acts = actions.discover_action_files(_bundle.git_repo)
+            _repo_action_files[_bundle.git_repo] = (_wfs, _acts)
+            for _wf in _wfs + _acts:
                 with contextlib.suppress(OSError):
                     _names = actions.skim_workflow_uses(_wf)
                     _all_uses.extend(_names)
@@ -864,7 +867,7 @@ def _run_upgrade_body(
                 _gh_actions_repos.append(_bundle.git_repo)
         if _all_uses:
             actions.prefetch_tag_info(_all_uses, run_tag_cache)
-        _pinned_unproven = actions._pinned_unproven_tags(_gh_actions_repos)
+        _pinned_unproven = actions._pinned_unproven_tags(_gh_actions_repos, _repo_action_files)
         actions._designate_canary(_gh_actions_repos, fleet=not args.roots, pinned=_pinned_unproven)
         actions._prove_latest_gh_actions_tag(_gh_actions_repos, _pinned_unproven)
 
