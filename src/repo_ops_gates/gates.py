@@ -280,11 +280,21 @@ def _print_report(results: list[GateResult], *, elapsed: float) -> None:
         print(f"  slowest: {rendered}")
 
 
+GATES_EPILOG = """\
+exit codes: 0 no repo failed, 1 a repo's gate failed or errored, 2 gate not on
+PATH or bad config.
+Writes $XDG_STATE_HOME/repo-ops/runs/<utc>-gates/{log,report.json}; both paths
+are the last line printed. Reference: docs/usage.md.
+"""
+
+
 def build_gates_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="repo-ops gates",
         description="Run each repo's own gate across the fleet and report failures.",
         allow_abbrev=False,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=GATES_EPILOG,
     )
     add_scan_arguments(parser)
     parser.add_argument(

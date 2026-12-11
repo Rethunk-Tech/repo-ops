@@ -12,7 +12,7 @@ With no `root`, every command scans the default roots (the lines of `bosun roots
 | Files committed | — | only files apply touched; if apply touched a file you had edited, nothing is committed and the report says `left uncommitted: your edits in <files>` |
 | Verify fails | reverted and retried once on its own after the sweep | changes kept for inspection |
 
-Each apply holds a lock in the checkout's git dir until it has committed; a repo another apply holds is skipped, and refusing a named root exits 1.
+Each apply holds a lock in the checkout's git dir until it has committed; a repo another apply holds is skipped, and refusing a named root exits 1 (3 for `plan`).
 
 `--exclude PAT` (substring or glob, matched against a repo's label and path) is unioned with the config `exclude` lists, so a flag can never pull a permanently excluded repo back in. A named root is never excluded. Scan roots must be existing directories. A named root is canonicalized (``Path.resolve``), so a symlink root is followed to its target; the inner ``find`` walk does not follow nested directory symlinks.
 
@@ -162,7 +162,7 @@ A workspace that depends on `expo` gets holds from the installed `expo/bundledNa
 
 ## report
 
-`repo-ops report [RUN]` prints one line per failed, skipped or held package from that run's `report.json`, with only the first error line. RUN is a run directory, a `report.json` path, or a run id; the newest run is used when omitted. Read-only: it does not plan or apply.
+`repo-ops report [RUN]` prints one line per failed, skipped or held package from that run's `report.json`, with only the first error line; for a `gates` run, one `FAIL` or `ERROR` line per repo with its failed gates and log paths. `repo-ops report --list` prints every run id, newest first, with its mode and exit code. RUN is a run directory, a `report.json` path, or a run id; the newest run is used when omitted. Read-only: it does not plan or apply.
 
 ## owned
 
@@ -174,10 +174,11 @@ Lists open Dependabot PRs in repos with a GitHub remote (via `gh`) and marks eac
 
 ## Exit codes
 
-| Command | 0 | 1 |
-| --- | --- | --- |
-| `plan` | nothing to do | drift, remediations or Actions changes exist |
-| `apply` | no workspace failed (dirty skips are fine) | any workspace failed, or a named root was refused (archived, or held by another apply) |
-| `report` | report.json read | no matching run or report.json |
-| `dependabot` | success | `gh` unavailable or another error |
-| `gates` | no repo failed | a repo's gate failed or errored |
+| Command | 0 | 1 | 2 | 3 |
+| --- | --- | --- | --- | --- |
+| `plan` | nothing to do | drift, remediations or Actions changes exist | bad config or arguments | the plan failed: a workspace check, Actions tag or toolchain pin lookup, or `.repo-ops.toml` failed, or a named root was refused (archived, not our org, fork, or held by another apply); `report.json` `summary.failure_count` names the failures |
+| `apply` | no workspace failed (dirty skips are fine) | any workspace failed, a commit failed, a lookup failed, or a named root was refused (archived, not our org, fork, or held by another apply) | bad config or arguments | unused |
+| `gates` | no repo failed | a repo's gate failed or errored | `gate` not on `PATH`, or bad config | unused |
+| `dependabot` | success (including the default dry run) | `gh` unavailable, another error, or a close failed | bad config | unused |
+| `owned` | verdicts printed | unused | bad config | unused |
+| `report` | report.json read, or `--list` printed | no matching run or report.json | bad arguments | unused |

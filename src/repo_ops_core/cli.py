@@ -45,7 +45,8 @@ MANAGER_FILTER_CHOICES = (
     "nuget",
 )
 PLAN_EPILOG = """\
-exit codes: 0 nothing to do, 1 drift exists.
+exit codes: 0 nothing to do, 1 drift exists, 2 bad config, 3 plan failed
+(a check or lookup failed, or a named root was refused).
 Writes $XDG_STATE_HOME/repo-ops/runs/<utc>-plan/{log,report.json}; both paths
 are the last line printed. Reference: docs/usage.md.
 """
@@ -58,7 +59,8 @@ roots:
            edits), refused when other tracked files are dirty;
            failed verify keeps the changes
 
-exit codes: 0 no workspace failed, 1 any workspace failed.
+exit codes: 0 no workspace failed, 1 any workspace, commit or lookup failed or a
+named root was refused, 2 bad config.
 Writes $XDG_STATE_HOME/repo-ops/runs/<utc>-apply/{log,report.json}; both paths
 are the last line printed. Reference: docs/usage.md.
 """

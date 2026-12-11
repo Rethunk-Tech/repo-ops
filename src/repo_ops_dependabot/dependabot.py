@@ -1004,7 +1004,8 @@ def build_dependabot_parser() -> argparse.ArgumentParser:
         epilog="""\
 exit codes:
   0  success (including the default dry run)
-  1  unexpected error (gh unavailable, etc.)
+  1  unexpected error (gh unavailable, etc.) or a close failed
+  2  bad config
 
 precision:
   High-confidence: lockfile parser (npm/yarn/pnpm/bun/uv.lock/poetry.lock/

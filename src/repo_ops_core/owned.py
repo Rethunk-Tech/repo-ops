@@ -171,6 +171,7 @@ def build_owned_parser() -> argparse.ArgumentParser:
         prog="repo-ops owned",
         description="Say which checkouts a sweep would touch: ours, or skipped as excluded, "
         "not our org or a fork. Reads the same config as plan and apply.",
+        epilog="exit codes: 0 verdicts printed, 2 bad config. Reference: docs/usage.md.",
     )
     parser.add_argument("paths", nargs="+", help="Checkout roots to judge")
     parser.add_argument(
