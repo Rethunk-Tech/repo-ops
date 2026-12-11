@@ -379,12 +379,19 @@ def _latest_gate(pin: _Input, line: str) -> str | None:
     return version
 
 
+@functools.lru_cache(maxsize=256)
+def _workflow_lines(path: Path, mtime_ns: int, size: int) -> list[str]:
+    """Workflow text shared by a repo's workspaces; the stat key drops it once apply rewrites it."""
+    return path.read_text(encoding="utf-8", errors="replace").splitlines()
+
+
 def _workflow_inputs(ws: Workspace) -> list[_Input]:
     tools = _INPUT_TOOLS_BY_ECOSYSTEM.get(ws.ecosystem, ())
     found: list[_Input] = []
     for wf in discover_workflow_files(ws.git_repo):
         try:
-            lines = wf.read_text(encoding="utf-8", errors="replace").splitlines()
+            st = wf.stat()
+            lines = _workflow_lines(wf, st.st_mtime_ns, st.st_size)
         except OSError:
             continue
         if tools:

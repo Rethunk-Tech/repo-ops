@@ -15,6 +15,7 @@ Keys:
 
 from __future__ import annotations
 
+import functools
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -81,6 +82,7 @@ def global_config_path() -> Path:
     return xdg_base("XDG_CONFIG_HOME", ".config") / "repo-ops" / "config.toml"
 
 
+@functools.cache
 def load_global_config() -> dict[str, Any]:
     """Load the global config (``{}`` when absent)."""
     return _read_strict(global_config_path())

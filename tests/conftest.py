@@ -297,6 +297,16 @@ def _fresh_process_facts() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
+def _fresh_global_config() -> Iterator[None]:
+    """The global config is read once per process; each test starts from its own XDG dir."""
+    from repo_ops_core.config import load_global_config
+
+    load_global_config.cache_clear()
+    yield
+    load_global_config.cache_clear()
+
+
+@pytest.fixture(autouse=True)
 def _fresh_tag_lists() -> Iterator[None]:
     from repo_ops_container import container
 
