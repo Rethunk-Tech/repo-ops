@@ -55,6 +55,8 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
+from ruamel.yaml.comments import CommentedMap
+
 from repo_ops_core.filesystem import guarded_write, is_under_root, read_json_file
 from repo_ops_core.git import git_repo_for
 from repo_ops_core.holds import HoldRule, clamp_failed, resolve_package_hold
@@ -437,7 +439,7 @@ def _helm_image_blocks(doc: Any) -> list[tuple[Any, dict[str, Any]]]:
     found: list[tuple[Any, dict[str, Any]]] = []
 
     def walk(node: Any) -> None:
-        if isinstance(node, dict):
+        if isinstance(node, CommentedMap):
             repo, tag = node.get("repository"), node.get("tag")
             reg, digest = node.get("registry"), node.get("digest")
             if isinstance(repo, str) and isinstance(tag, str) and repo and tag:
