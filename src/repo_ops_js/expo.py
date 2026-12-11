@@ -113,7 +113,7 @@ def _read_expo_app(
         meta = read_json_file(base / "node_modules" / "expo" / "package.json")
         bundled = read_json_file(base / "node_modules" / "expo" / "bundledNativeModules.json")
         if meta and isinstance(meta.get("version"), str) and bundled is not None:
-            return pkg, declared, meta["version"], {str(k): str(v) for k, v in bundled.items()}
+            return pkg, declared, meta["version"], {k: str(v) for k, v in bundled.items()}
     return None
 
 

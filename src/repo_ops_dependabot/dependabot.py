@@ -839,7 +839,7 @@ def _scan_repo(repo: str, roots: list[str], do_close: bool) -> RepoResult | None
                 all_ok = all(
                     row.superseded is True and not row.low_confidence for row in pr.group_rows
                 )
-                pr.superseded = bool(all_ok)
+                pr.superseded = all_ok
         else:
             # Single-package PR
             pr.bump = _parse_bump(pr.title)

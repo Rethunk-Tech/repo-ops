@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from pathlib import Path
 
 from ruamel.yaml import YAML
@@ -82,7 +82,7 @@ def _extraction_root() -> str | None:
 
 
 @contextlib.contextmanager
-def _yarn_extraction_slot() -> Iterator[None]:
+def _yarn_extraction_slot() -> Generator[None]:
     """Hold one extraction slot for the duration of an isolated-copy yarn run.
 
     The semaphore is created on first use with the fixed cap

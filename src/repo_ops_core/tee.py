@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 import re
 import sys
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import IO
@@ -56,7 +56,7 @@ class _TeeIO:
 
 
 @contextmanager
-def tee_stdout_stderr(log_path: Path) -> Iterator[None]:
+def tee_stdout_stderr(log_path: Path) -> Generator[None]:
     """Mirror sys.stdout and sys.stderr to log_path for the context duration."""
     log_path = Path(log_path)
     log_path.parent.mkdir(parents=True, exist_ok=True)
