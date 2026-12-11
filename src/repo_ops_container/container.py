@@ -1641,11 +1641,18 @@ def _format_image_ref(image: str, tag: str | None, sha: str | None) -> str:
 
 
 def _refs_on_changed_lines(
-    before: bytes | None, after: bytes, *, compose: bool
+    before: bytes | None, after: bytes, *, compose: bool, helm: bool = False
 ) -> list[dict[str, Any]]:
     """Image refs on lines the apply rewrite changed (or every ref in a new file)."""
     after_text = after.decode("utf-8", errors="replace")
-    parsed = _parse_compose_images(after_text) if compose else _parse_from_lines(after_text)
+    if helm:
+        from repo_ops_core.filesystem import round_trip_yaml
+
+        parsed = [ref for _, ref in _helm_image_blocks(round_trip_yaml().load(after_text))]
+    elif compose:
+        parsed = _parse_compose_images(after_text)
+    else:
+        parsed = _parse_from_lines(after_text)
     by_line = {int(ref["line_no"]): ref for ref in parsed}
     after_lines = after_text.splitlines()
     if before is None:
@@ -1682,10 +1689,11 @@ def verify_container(owned_edits: dict[str, OwnedEdit]) -> str | None:
         if edit.applied is None:
             continue
         name = Path(rel).name
-        if not (_DOCKERFILE_RE.match(name) or _is_compose_name(name)):
-            continue
         compose = _is_compose_name(name)
-        for ref in _refs_on_changed_lines(edit.before, edit.applied, compose=compose):
+        helm = _is_helm_values_name(name) and not compose
+        if not (helm or compose or _DOCKERFILE_RE.match(name)):
+            continue
+        for ref in _refs_on_changed_lines(edit.before, edit.applied, compose=compose, helm=helm):
             image = str(ref["image"])
             tag = ref["tag"]
             sha = ref["sha"]

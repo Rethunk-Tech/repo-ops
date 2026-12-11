@@ -365,3 +365,19 @@ def test_helm_values_beside_chart_check_and_apply(
 
     assert names == {"supabase/gotrue:v2.1.0"}
     assert values.read_text() == before.replace('"v2.1.0"', '"v2.2.0"')
+
+
+def test_verify_container_checks_the_helm_tag_apply_rewrote(
+    tmp_path: Path, make_container_workspace: Any
+) -> None:
+    from repo_ops_container.container import verify_container
+    from repo_ops_models import OwnedEdit
+
+    before = b'auth:\n  image:\n    repository: supabase/gotrue\n    tag: "v2.1.0"\n'
+    after = before.replace(b"v2.1.0", b"v2.2.0")
+    edits = {"values.yaml": OwnedEdit(before=before, from_head=True, applied=after)}
+    with patch(
+        "repo_ops_container.container._resolve_manifest_digest", return_value=("", "boom")
+    ) as resolve:
+        assert verify_container(edits) == "supabase/gotrue:v2.2.0: boom"
+    resolve.assert_called_once_with("supabase/gotrue", "v2.2.0")

@@ -418,7 +418,7 @@ def discover_workspaces_in_root(
 
     def consider_container(mdir: Path, names: set[str]) -> None:
         # The walk already holds the directory's filenames: no second scandir.
-        if not any(_DOCKERFILE_RE.match(n) or _is_compose_name(n) for n in names):
+        if not any(is_container_file_name(n, names) for n in names):
             return
         _register_workspace(mdir, "container", "container", record_skip=record_skip, found=found)
 
