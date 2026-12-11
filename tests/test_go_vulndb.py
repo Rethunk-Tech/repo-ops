@@ -176,3 +176,29 @@ def test_apply_leaves_a_clean_module_off_an_affected_latest(tmp_path: Path, make
             )
             == []
         )
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("github.com/a/b", ("github.com/a/b/v2", 2)),
+        ("github.com/a/b/v86", ("github.com/a/b/v87", 87)),
+        ("gopkg.in/yaml.v3", ("gopkg.in/yaml.v4", 4)),
+        ("gopkg.in/yaml.v1", ("gopkg.in/yaml.v2", 2)),
+        ("gopkg.in/pkg", ("gopkg.in/pkg.v1", 1)),
+    ],
+)
+def test_next_major_path(path: str, expected: tuple[str, int]) -> None:
+    from repo_ops_go.go import _next_major_path
+
+    assert _next_major_path(path) == expected
+
+
+@pytest.mark.integration
+def test_newer_major_real_proxy() -> None:
+    from repo_ops_go.go import _newer_major_latest
+
+    found = _newer_major_latest("github.com/stripe/stripe-go/v70")
+    assert found is not None
+    assert found[1] == 71
+    assert _newer_major_latest("github.com/Rethunk-Tech/no-such-module-xyz") is None

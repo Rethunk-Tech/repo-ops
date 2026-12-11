@@ -83,7 +83,7 @@ def workspace_member(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Workspa
 
 
 def test_check_reports_update_masked_by_enclosing_go_work(workspace_member: Workspace) -> None:
-    assert Change(_DEP, "v1.0.0", "v1.1.0") in check_go(workspace_member)
+    assert Change(_DEP, "v1.0.0", "v1.1.0") in check_go(workspace_member)[0]
 
 
 def test_apply_bumps_own_gomod_under_enclosing_go_work(workspace_member: Workspace) -> None:

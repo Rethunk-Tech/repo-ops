@@ -54,7 +54,7 @@ def test_go_work_directive_mismatch_is_planned_not_fatal() -> None:
         # Registration is what makes check_go plan the go.work directive sync.
         register_go_work_dir(member, root)
 
-        assert check_go(ws) == [Change("go.work go directive", "1.21", "1.24")]
+        assert check_go(ws)[0] == [Change("go.work go directive", "1.21", "1.24")]
 
 
 @pytest.mark.skipif(_GO is None, reason="go not on PATH")

@@ -17,7 +17,7 @@ Dependency maintenance for local git checkouts
 ## Highlights
 
 - One command: `repo-ops apply` updates, verifies and commits every checkout.
-- Newest release everywhere, across ranges and majors, with per-package [holds](docs/usage.md#holds).
+- Newest release everywhere, across ranges and majors (Go reports newer majors but does not cross them), with per-package [holds](docs/usage.md#holds).
 - Verifies with each repo's own gates; a fleet failure is reverted, not committed.
 
 ## Quick start

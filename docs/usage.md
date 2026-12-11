@@ -28,7 +28,7 @@ Every run writes `$XDG_STATE_HOME/repo-ops/runs/<utc>-<pid>-<cmd>/log` and `repo
 
 ### What moves
 
-Every dependency moves to its newest release, across semver ranges and majors. Each package manager first runs its own update, then a targeted bump for anything still behind; a targeted bump is kept only when the workspace still installs and the version actually advances, otherwise the snapshot is restored.
+Every dependency moves to its newest release, across semver ranges and, except for Go, majors. Go reports a newer major (`newer major vN`, from proxy.golang.org) in plan output and `behind_latest` but never crosses it. Each package manager first runs its own update, then a targeted bump for anything still behind; a targeted bump is kept only when the workspace still installs and the version actually advances, otherwise the snapshot is restored.
 
 | Ecosystem | Update |
 | --- | --- |

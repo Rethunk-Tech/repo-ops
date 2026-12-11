@@ -25,6 +25,7 @@ from repo_ops_core.holds import (
     resolve_package_hold,
     target_within_hold,
 )
+from repo_ops_core.http import get_json
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import (
     hold_ceiling_spec,
@@ -558,7 +559,69 @@ def _explicit_go_get_targets(ws: Workspace) -> list[str]:
     return [spec for spec in specs if _valid_go_get_target(spec)]
 
 
-def check_go(ws: Workspace) -> list[Change]:
+_PROXY = "https://proxy.golang.org"
+_MAJOR_SUFFIX = re.compile(r"^(?P<base>.+?)(?:/v(?P<slash>[2-9]|[1-9]\d+)|\.v(?P<dot>\d+))$")
+
+
+def _next_major_path(path: str) -> tuple[str, int]:
+    """The module path of the next major and its number; v0/v1 paths carry no suffix.
+
+    gopkg.in paths always carry a ``.vN`` suffix, any other path ``/vN`` from v2 on.
+    """
+    m = _MAJOR_SUFFIX.match(path)
+    if path.startswith("gopkg.in/"):
+        if m and m["dot"] is not None:
+            n = int(m["dot"]) + 1
+            return f"{m['base']}.v{n}", n
+        return f"{path}.v1", 1
+    if m and m["slash"] is not None:
+        n = int(m["slash"]) + 1
+        return f"{m['base']}/v{n}", n
+    return f"{path}/v2", 2
+
+
+def _escape_proxy_path(path: str) -> str:
+    return re.sub(r"[A-Z]", lambda c: "!" + c.group().lower(), path)
+
+
+@functools.cache
+def _newer_major_latest(path: str) -> tuple[str, int] | None:
+    """``(latest version, major)`` when the proxy serves the next major path, else None."""
+    next_path, major = _next_major_path(path)
+    url = f"{_PROXY}/{_escape_proxy_path(next_path)}/@latest"
+    try:
+        doc = get_json(url, timeout=TIMEOUT_CHECK, allowed_host="proxy.golang.org")
+    except (OSError, ValueError):
+        return None
+    version = doc.get("Version") if isinstance(doc, dict) else None
+    return (version, major) if isinstance(version, str) else None
+
+
+def _newer_major_rows(ws: Workspace) -> list[Change]:
+    """Report-only ``behind_latest`` rows: apply never crosses a Go major path."""
+    proc = _go(["mod", "edit", "-json"], ws.path, timeout=TIMEOUT_CHECK)
+    if proc.returncode != 0:
+        return []
+    try:
+        doc = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        return []
+    rows: list[Change] = []
+    for r in (doc.get("Require") if isinstance(doc, dict) else None) or []:
+        if not isinstance(r, dict) or r.get("Indirect") or not isinstance(r.get("Path"), str):
+            continue
+        found = _newer_major_latest(r["Path"])
+        if found:
+            rows.append(
+                Change(
+                    r["Path"], str(r.get("Version") or "?"), f"newer major v{found[1]} ({found[0]})"
+                )
+            )
+    return rows
+
+
+def check_go(ws: Workspace) -> tuple[list[Change], list[Change]]:
+    """``(changes, behind_latest)``; behind_latest lists direct modules with a newer major."""
     dep_changes = _filter_held_go_changes(ws, _changes_from_go_list_json(ws))
 
     # Prepend go.work directive sync changes (textual parse, no subprocess).
@@ -566,7 +629,7 @@ def check_go(ws: Workspace) -> list[Change]:
     work_changes: list[Change] = []
     if go_work_dir is not None:
         work_changes = _plan_go_work_directive_changes(go_work_dir)
-    return work_changes + dep_changes
+    return work_changes + dep_changes, _newer_major_rows(ws)
 
 
 def _apply_go_work_directive(ws: Workspace) -> None:
