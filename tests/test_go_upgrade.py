@@ -264,3 +264,24 @@ def test_changes_skip_upgrade_that_pulls_held_module_over_ceiling(tmp_path, make
     ):
         assert _changes_from_go_list_json(ws) == []
         assert _explicit_go_get_targets(ws) == []
+
+
+def test_newer_major_rows_probe_direct_requires_in_go_mod_order(tmp_path, make_workspace) -> None:
+    from repo_ops_go import go
+
+    requires = [
+        {"Path": "example.com/a", "Version": "v1.0.0"},
+        {"Path": "example.com/b", "Version": "v1.0.0", "Indirect": True},
+        {"Path": "example.com/c", "Version": "v1.0.0"},
+    ]
+    latest = {"example.com/a": ("v2.1.0", 2), "example.com/c": None}
+    with (
+        patch.object(go, "_go", return_value=completed_proc(0, json.dumps({"Require": requires}))),
+        patch.object(go, "_newer_major_latest", side_effect=latest.__getitem__) as probe,
+    ):
+        rows = go._newer_major_rows(
+            make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
+        )
+
+    assert [(c.name, c.to) for c in rows] == [("example.com/a", "newer major v2 (v2.1.0)")]
+    assert probe.call_count == 2

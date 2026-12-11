@@ -8,6 +8,7 @@ import logging
 import re
 import subprocess
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from repo_ops_core.constants import (
@@ -26,6 +27,7 @@ from repo_ops_core.holds import (
     target_within_hold,
 )
 from repo_ops_core.http import get_json
+from repo_ops_core.parallel import run_bounded_pool
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import (
     hold_ceiling_spec,
@@ -584,6 +586,9 @@ def _escape_proxy_path(path: str) -> str:
     return re.sub(r"[A-Z]", lambda c: "!" + c.group().lower(), path)
 
 
+_PROBE_WORKERS = 8
+
+
 @functools.cache
 def _newer_major_latest(path: str) -> tuple[str, int] | None:
     """``(latest version, major)`` when the proxy serves the next major path, else None."""
@@ -606,11 +611,23 @@ def _newer_major_rows(ws: Workspace) -> list[Change]:
         doc = json.loads(proc.stdout)
     except json.JSONDecodeError:
         return []
+    direct = [
+        r
+        for r in (doc.get("Require") if isinstance(doc, dict) else None) or []
+        if isinstance(r, dict) and not r.get("Indirect") and isinstance(r.get("Path"), str)
+    ]
+    with ThreadPoolExecutor(max_workers=_PROBE_WORKERS) as pool:
+        probed = run_bounded_pool(
+            pool,
+            direct,
+            lambda r: (r, _newer_major_latest(r["Path"])),
+            max_in_flight=_PROBE_WORKERS,
+        )
+    # The pool yields in completion order; go.mod order keeps the report stable.
+    found_by_path = {r["Path"]: found for r, found in probed}
     rows: list[Change] = []
-    for r in (doc.get("Require") if isinstance(doc, dict) else None) or []:
-        if not isinstance(r, dict) or r.get("Indirect") or not isinstance(r.get("Path"), str):
-            continue
-        found = _newer_major_latest(r["Path"])
+    for r in direct:
+        found = found_by_path[r["Path"]]
         if found:
             rows.append(
                 Change(
