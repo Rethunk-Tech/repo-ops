@@ -22,7 +22,7 @@ from repo_ops_core.filesystem import (
 from repo_ops_core.http import open_url
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import normalize_version, semver_tuple
-from repo_ops_core.walk import iter_scanned_dirs
+from repo_ops_core.walk import git_ignored_dirs, iter_scanned_dirs
 from repo_ops_js.workspaces import (
     parse_package_manager,
     pm_exec_prefix,
@@ -416,7 +416,7 @@ def _bun_manifest_paths(root: Path) -> tuple[Path, ...]:
     """
     return tuple(
         directory / "package.json"
-        for directory, names in iter_scanned_dirs(root)
+        for directory, names in iter_scanned_dirs(root, prune=git_ignored_dirs(root))
         if "package.json" in names
     )
 
