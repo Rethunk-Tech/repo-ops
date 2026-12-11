@@ -59,12 +59,13 @@ import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from repo_ops_container.container import _parse_image_refs, find_container_files
 from repo_ops_core import owned
-from repo_ops_core.cli import add_scan_arguments, resolve_scan_roots, wire_verbose
+from repo_ops_core.cli import add_scan_arguments, default_jobs, resolve_scan_roots, wire_verbose
 from repo_ops_core.config import ConfigError, load_global_config, load_repo_config
 from repo_ops_core.discovery import discover_repos
 from repo_ops_core.exclude import filter_repo_paths, merge_exclude_patterns
@@ -72,8 +73,9 @@ from repo_ops_core.gh import run_gh_checked
 from repo_ops_core.git import github_owner_repo as _owner_repo
 from repo_ops_core.git import github_remote as _github_remote
 from repo_ops_core.git import is_git_dirty, repo_label, run_git
+from repo_ops_core.parallel import run_bounded_pool
 from repo_ops_core.version_utils import pep440_precedence, semver_tuple
-from repo_ops_core.walk import iter_scanned_dirs
+from repo_ops_core.walk import git_ignored_dirs, iter_scanned_dirs
 from repo_ops_lockfiles.parsers import (
     parse_go_mod_requires,
     split_name_version,
@@ -305,18 +307,18 @@ def _find_files(root: Path, filename: str, scanned=None):
             yield dirpath / filename
 
 
-def _iter_lockfile_entries(root: Path, filename: str, parser):
+def _iter_lockfile_entries(root: Path, filename: str, parser, scanned=None):
     """Yield raw ``name@version`` entries from every *filename* under *root*.
 
     Parse failures on an individual lockfile are swallowed so one malformed
     file doesn't block the rest of a monorepo scan.
     """
-    for lockfile in _find_files(root, filename):
+    for lockfile in _find_files(root, filename, scanned):
         with contextlib.suppress(Exception):
             yield from parser(lockfile)
 
 
-def _lockfile_scan(repo: str) -> tuple[dict[str, str], set[str]]:
+def _lockfile_scan(repo: str, scanned=None) -> tuple[dict[str, str], set[str]]:
     """Parse every lockfile under *repo* once; return ``(resolved, versions)``.
 
     *resolved* maps package name (lowercased) to the highest resolved version
@@ -336,7 +338,7 @@ def _lockfile_scan(repo: str) -> tuple[dict[str, str], set[str]]:
             resolved[key] = ver
 
     for filename, parser in _lockfile_entry_parsers():
-        for entry in _iter_lockfile_entries(root, filename, parser):
+        for entry in _iter_lockfile_entries(root, filename, parser, scanned):
             versions.add(entry)
             if "@" in entry:
                 pkg, ver = split_name_version(entry)
@@ -345,7 +347,7 @@ def _lockfile_scan(repo: str) -> tuple[dict[str, str], set[str]]:
 
     # deno.lock entries carry an npm:/jsr: prefix; a jsr-scoped package also
     # registers under its unscoped name since Dependabot's PR title uses it.
-    for lockfile in _find_files(root, "deno.lock"):
+    for lockfile in _find_files(root, "deno.lock", scanned):
         with contextlib.suppress(Exception):
             for entry in versions_deno_lock(lockfile):
                 prefix = ""
@@ -358,7 +360,7 @@ def _lockfile_scan(repo: str) -> tuple[dict[str, str], set[str]]:
                         if prefix == "jsr" and pkg.startswith("@"):
                             _update(pkg[1:], ver)
 
-    versions.update(f"{name}@{ver}" for name, ver in _cargo_lock_entries(root))
+    versions.update(f"{name}@{ver}" for name, ver in _cargo_lock_entries(root, scanned))
     return resolved, versions
 
 
@@ -423,7 +425,7 @@ def _read_actions_pins(directory: Path, filenames: set[str], result: dict[str, s
                 result[action] = ver
 
 
-def _manifest_versions(repo: str) -> dict[str, str]:
+def _manifest_versions(repo: str, scanned=None) -> dict[str, str]:
     """Scan go.mod, Cargo.lock, Dockerfiles and Actions `uses:` pins for declared versions.
 
     Returns {package_name: version} for packages explicitly declared in manifests.
@@ -431,7 +433,8 @@ def _manifest_versions(repo: str) -> dict[str, str]:
     """
     root = Path(repo)
     result: dict[str, str] = {}
-    scanned = list(iter_scanned_dirs(root))
+    if scanned is None:
+        scanned = list(iter_scanned_dirs(root))
 
     # Go: parse go.mod "require" lines. A vendored module's go.mod declares the
     # dependency's own requirements, not this repo's; treating those as current
@@ -733,6 +736,148 @@ def _close_blocker(repo: str, default_branch: str | None) -> str:
     return ""
 
 
+def _scan_repo(repo: str, roots: list[str], do_close: bool) -> RepoResult | None:
+    """Check one repo's Dependabot PRs; None for a repo that is not on github.com."""
+    remote_url = _github_remote(repo)
+    if not remote_url:
+        return None  # not a github.com repo
+    owner_repo_str = _owner_repo(remote_url)
+    if not owner_repo_str:
+        return None
+
+    label = repo_label(repo, roots)
+    rr = RepoResult(label=label, path=repo, remote=owner_repo_str)
+
+    pr_dicts, gh_err = _gh_list_dependabot_prs(owner_repo_str)
+    if gh_err:
+        rr.gh_error = gh_err
+        return rr
+    if not pr_dicts:
+        return rr
+
+    # Pre-compute lockfile/manifest versions for this repo once
+    scanned = list(iter_scanned_dirs(Path(repo), prune=git_ignored_dirs(Path(repo))))
+    lockfile_resolved_map, lockfile_vers = _lockfile_scan(repo, scanned)
+    manifest_vers = _manifest_versions(repo, scanned)
+
+    # Resolve the default branch name for close comments.  None when
+    # resolution fails — never assume "main" (wrong on master/trunk repos).
+    default_branch: str | None = None
+    proc = run_git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD", timeout=5)
+    if proc.returncode == 0 and proc.stdout.strip():
+        default_branch = proc.stdout.strip().removeprefix("origin/")
+
+    for pr_dict in pr_dicts:
+        pr = DependabotPR(
+            number=int(str(pr_dict.get("number", 0))),
+            title=str(pr_dict.get("title", "")),
+            head_ref=str(pr_dict.get("headRefName", "")),
+            repo_path=repo,
+            repo_label_str=label,
+        )
+        pr.is_security = _is_security_title(pr.title)
+
+        # Supersession compares the default branch's files; a PR into
+        # another base (release/1.x) cannot be judged by them.
+        base = str(pr_dict.get("baseRefName") or "")
+        if default_branch and base and base != default_branch:
+            pr.is_unparseable = True
+            pr.unparseable_reason = f"targets {base}, not {default_branch}"
+            rr.prs.append(pr)
+            continue
+
+        # Detect grouped PR
+        group_m = _GROUP_RE.match(pr.title.strip())
+        if group_m:
+            pr.is_grouped = True
+            body, body_err = _gh_pr_body(owner_repo_str, pr.number)
+            if body_err:
+                pr.is_unparseable = True
+                pr.unparseable_reason = f"body fetch failed: {body_err}"
+            else:
+                parsed_rows = _parse_group_body(body)
+                if parsed_rows is None or len(parsed_rows) == 0:
+                    pr.is_unparseable = True
+                    pr.unparseable_reason = "could not parse update table in PR body"
+                else:
+                    pr.group_rows = parsed_rows
+                    # Check each row
+                    for row in pr.group_rows:
+                        row_bump = BumpInfo(
+                            package=row.package,
+                            from_ver=row.from_ver,
+                            to_ver=row.to_ver,
+                        )
+                        fake_pr = DependabotPR(
+                            number=pr.number,
+                            title=pr.title,
+                            head_ref=pr.head_ref,
+                            repo_path=repo,
+                            repo_label_str=label,
+                            bump=row_bump,
+                        )
+                        sup, cur = _check_superseded(
+                            fake_pr,
+                            lockfile_vers,
+                            manifest_vers,
+                            lockfile_resolved_map,
+                        )
+                        row.superseded = sup
+                        row.current_ver = cur
+                        row.low_confidence = fake_pr.low_confidence
+            # Grouped PR: superseded only when ALL rows high-confidence satisfied
+            if pr.is_unparseable or not pr.group_rows:
+                pr.superseded = None
+            else:
+                all_ok = all(
+                    row.superseded is True and not row.low_confidence for row in pr.group_rows
+                )
+                pr.superseded = bool(all_ok)
+        else:
+            # Single-package PR
+            pr.bump = _parse_bump(pr.title)
+            if pr.bump is None:
+                pr.is_unparseable = True
+                pr.unparseable_reason = "title did not match any known bump pattern"
+                pr.superseded = None
+            else:
+                pr.superseded, pr.current_ver = _check_superseded(
+                    pr, lockfile_vers, manifest_vers, lockfile_resolved_map
+                )
+
+        rr.prs.append(pr)
+
+    blocker = _close_blocker(repo, default_branch) if do_close else ""
+    if do_close:
+        for pr in rr.prs:
+            # Safety: never close unparseable, low-confidence, or not-superseded
+            if pr.is_unparseable:
+                continue
+            if not pr.superseded:
+                continue
+            if pr.low_confidence:
+                continue
+            if blocker:
+                pr.close_error = f"not closed: {blocker}"
+                continue
+            pkg_name = pr.bump.package if pr.bump else "dependency group"
+            current_ver = pr.current_ver or "unknown"
+            branch_clause = (
+                f" on {default_branch}" if default_branch else " (could not resolve default branch)"
+            )
+            if pr.is_grouped:
+                comment = (
+                    f"Superseded by repo-ops: all {len(pr.group_rows)} packages "
+                    f"in this group are at target versions{branch_clause}"
+                )
+            else:
+                comment = f"Superseded by repo-ops: {pkg_name} is at {current_ver}{branch_clause}"
+            err = _gh_close_pr(owner_repo_str, pr.number, comment)
+            pr.close_error = err
+
+    return rr
+
+
 def scan_repos(
     roots: list[str],
     *,
@@ -742,149 +887,14 @@ def scan_repos(
     """Discover repos, list Dependabot PRs, check supersession."""
     if repo_paths is None:
         repo_paths = list(discover_repos(roots).values())
-    results: list[RepoResult] = []
-
-    for repo in sorted(repo_paths):
-        remote_url = _github_remote(repo)
-        if not remote_url:
-            continue  # not a github.com repo
-        owner_repo_str = _owner_repo(remote_url)
-        if not owner_repo_str:
-            continue
-
-        label = repo_label(repo, roots)
-        rr = RepoResult(label=label, path=repo, remote=owner_repo_str)
-        results.append(rr)
-
-        pr_dicts, gh_err = _gh_list_dependabot_prs(owner_repo_str)
-        if gh_err:
-            rr.gh_error = gh_err
-            continue
-
-        # Pre-compute lockfile/manifest versions for this repo once
-        lockfile_resolved_map, lockfile_vers = _lockfile_scan(repo)
-        manifest_vers = _manifest_versions(repo)
-
-        # Resolve the default branch name for close comments.  None when
-        # resolution fails — never assume "main" (wrong on master/trunk repos).
-        default_branch: str | None = None
-        proc = run_git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD", timeout=5)
-        if proc.returncode == 0 and proc.stdout.strip():
-            default_branch = proc.stdout.strip().removeprefix("origin/")
-
-        for pr_dict in pr_dicts:
-            pr = DependabotPR(
-                number=int(str(pr_dict.get("number", 0))),
-                title=str(pr_dict.get("title", "")),
-                head_ref=str(pr_dict.get("headRefName", "")),
-                repo_path=repo,
-                repo_label_str=label,
-            )
-            pr.is_security = _is_security_title(pr.title)
-
-            # Supersession compares the default branch's files; a PR into
-            # another base (release/1.x) cannot be judged by them.
-            base = str(pr_dict.get("baseRefName") or "")
-            if default_branch and base and base != default_branch:
-                pr.is_unparseable = True
-                pr.unparseable_reason = f"targets {base}, not {default_branch}"
-                rr.prs.append(pr)
-                continue
-
-            # Detect grouped PR
-            group_m = _GROUP_RE.match(pr.title.strip())
-            if group_m:
-                pr.is_grouped = True
-                body, body_err = _gh_pr_body(owner_repo_str, pr.number)
-                if body_err:
-                    pr.is_unparseable = True
-                    pr.unparseable_reason = f"body fetch failed: {body_err}"
-                else:
-                    parsed_rows = _parse_group_body(body)
-                    if parsed_rows is None or len(parsed_rows) == 0:
-                        pr.is_unparseable = True
-                        pr.unparseable_reason = "could not parse update table in PR body"
-                    else:
-                        pr.group_rows = parsed_rows
-                        # Check each row
-                        for row in pr.group_rows:
-                            row_bump = BumpInfo(
-                                package=row.package,
-                                from_ver=row.from_ver,
-                                to_ver=row.to_ver,
-                            )
-                            fake_pr = DependabotPR(
-                                number=pr.number,
-                                title=pr.title,
-                                head_ref=pr.head_ref,
-                                repo_path=repo,
-                                repo_label_str=label,
-                                bump=row_bump,
-                            )
-                            sup, cur = _check_superseded(
-                                fake_pr,
-                                lockfile_vers,
-                                manifest_vers,
-                                lockfile_resolved_map,
-                            )
-                            row.superseded = sup
-                            row.current_ver = cur
-                            row.low_confidence = fake_pr.low_confidence
-                # Grouped PR: superseded only when ALL rows high-confidence satisfied
-                if pr.is_unparseable or not pr.group_rows:
-                    pr.superseded = None
-                else:
-                    all_ok = all(
-                        row.superseded is True and not row.low_confidence for row in pr.group_rows
-                    )
-                    pr.superseded = bool(all_ok)
-            else:
-                # Single-package PR
-                pr.bump = _parse_bump(pr.title)
-                if pr.bump is None:
-                    pr.is_unparseable = True
-                    pr.unparseable_reason = "title did not match any known bump pattern"
-                    pr.superseded = None
-                else:
-                    pr.superseded, pr.current_ver = _check_superseded(
-                        pr, lockfile_vers, manifest_vers, lockfile_resolved_map
-                    )
-
-            rr.prs.append(pr)
-
-        blocker = _close_blocker(repo, default_branch) if do_close else ""
-        if do_close:
-            for pr in rr.prs:
-                # Safety: never close unparseable, low-confidence, or not-superseded
-                if pr.is_unparseable:
-                    continue
-                if not pr.superseded:
-                    continue
-                if pr.low_confidence:
-                    continue
-                if blocker:
-                    pr.close_error = f"not closed: {blocker}"
-                    continue
-                pkg_name = pr.bump.package if pr.bump else "dependency group"
-                current_ver = pr.current_ver or "unknown"
-                branch_clause = (
-                    f" on {default_branch}"
-                    if default_branch
-                    else " (could not resolve default branch)"
-                )
-                if pr.is_grouped:
-                    comment = (
-                        f"Superseded by repo-ops: all {len(pr.group_rows)} packages "
-                        f"in this group are at target versions{branch_clause}"
-                    )
-                else:
-                    comment = (
-                        f"Superseded by repo-ops: {pkg_name} is at {current_ver}{branch_clause}"
-                    )
-                err = _gh_close_pr(owner_repo_str, pr.number, comment)
-                pr.close_error = err
-
-    return results
+    with ThreadPoolExecutor(max_workers=default_jobs()) as pool:
+        found = run_bounded_pool(
+            pool,
+            sorted(repo_paths),
+            lambda repo: _scan_repo(repo, roots, do_close),
+            max_in_flight=default_jobs(),
+        )
+    return sorted((rr for rr in found if rr is not None), key=lambda rr: rr.path)
 
 
 # ---------------------------------------------------------------------------

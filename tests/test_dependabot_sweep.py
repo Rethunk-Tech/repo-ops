@@ -844,6 +844,16 @@ def test_dependabot_security_pr_is_flagged(tmp_path: Path) -> None:
         assert prs[0].is_security is True
 
 
+def test_repo_without_dependabot_prs_is_not_scanned(tmp_path: Path) -> None:
+    fake_repo = str(tmp_path)
+    with (
+        _sweep(fake_repo, [], git_result=MagicMock(returncode=0, stdout="origin/main\n")),
+        patch("repo_ops_dependabot.dependabot._lockfile_scan", side_effect=AssertionError),
+    ):
+        results = scan_repos([fake_repo], repo_paths=[fake_repo])
+    assert [r.prs for r in results] == [[]]
+
+
 def test_single_update_group_body_is_parsed_from_its_sentence() -> None:
     body = (
         "Updated UnityEngine.Modules from 6000.5.11 to 6000.6.2.\n\n"
