@@ -483,5 +483,6 @@ def test_act_stamp_pin(
         actions_mod._designate_canary([tmp_path / "alpha"], fleet=False)
         scan_actions(tmp_path / "alpha", apply=True)
     assert (f"{_GH}@{head}" in wf.read_text(encoding="utf-8")) is expect_head
+    assert ("# v1.30" in wf.read_text(encoding="utf-8")) is not expect_head
     # Behind the tag, the unproven newest tag stays held and the proven pin stays put.
     assert (f"{_GH}@{_OLD}" in wf.read_text(encoding="utf-8")) is not expect_head

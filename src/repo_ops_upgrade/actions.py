@@ -1375,6 +1375,8 @@ def scan_actions(
                                     latest=new_sha,
                                     line=uses.line,
                                     comment_rewrite=_comment_rewrite_for(uses.comment, tag),
+                                    # An untagged stamped sha has no release name for the old hint.
+                                    set_comment="# act-stamped" if tag == new_sha else None,
                                 )
                             )
                         continue
