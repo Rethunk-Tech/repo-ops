@@ -393,6 +393,15 @@ def _ref_names_tag(pin: str, comment: str | None, tag: str) -> bool:
     return pin == tag or comment == tag
 
 
+def _act_stamped_head() -> str | None:
+    """The gh-actions commit nomad-hud's act-callers run stamped, when it is a full sha."""
+    try:
+        stamp = (Path.home() / ".cache" / "nomad-hud" / "act-stamp").read_text().strip()
+    except OSError:
+        return None
+    return stamp.lower() if re.fullmatch(r"[0-9a-fA-F]{40}", stamp) else None
+
+
 def _prefer_proven_gh_actions(
     repo: Path, action: str, info: dict, digest: tuple[str, str] | None
 ) -> tuple[str, str] | None:
@@ -402,6 +411,10 @@ def _prefer_proven_gh_actions(
     _note_gh_actions_user(repo)
     if _repo_slug(repo) == _CANARY_SWEEP["canary_slug"]:
         return digest
+    stamped = _act_stamped_head()
+    if stamped and stamped not in info.get("sha_to_tags", {}):
+        # The guard refuses a pin the stamp does not cover; an untagged stamped HEAD is the one it accepts.
+        return (stamped, stamped)
     major = _exact_tag_major(digest[1])
     best: tuple[tuple[int, ...], str, str] | None = None
     for sha, tags in info.get("sha_to_tags", {}).items():
@@ -1308,7 +1321,7 @@ def scan_actions(
                     already_current = sha_matches(pin, new_sha)
                     # A tag list older than the pin (a cache filled before a release) must not move it back.
                     carried = _pin_version(pin, uses.comment, info) if info is not None else None
-                    if carried is not None and carried >= _tag_version(tag):
+                    if carried is not None and tag != new_sha and carried >= _tag_version(tag):
                         already_current = True
                     if already_current:
                         _maybe_prove_gh_actions_tag(repo, tag)

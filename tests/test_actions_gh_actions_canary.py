@@ -47,6 +47,7 @@ def run_for_tags(make_tags_proc: Any) -> Callable[..., Any]:
 @pytest.fixture(autouse=True)
 def _isolate_canary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
+    monkeypatch.setenv("HOME", str(tmp_path / "no-home"))
     actions_mod._reset_canary_sweep()
     yield
     actions_mod._reset_canary_sweep()
@@ -442,3 +443,35 @@ def test_pinned_unproven_tags_reuses_given_file_lists(tmp_path: Path) -> None:
         pinned = actions_mod._pinned_unproven_tags([tmp_path], {tmp_path: ([wf], [])})
     assert pinned == {tmp_path: "v9.9"}
     discover.assert_not_called()
+
+
+def test_non_canary_repo_pins_the_act_stamped_untagged_head_over_an_uncovered_tag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_tags_proc: Any, write_workflow: Any
+) -> None:
+    home = tmp_path / "home"
+    (home / ".cache" / "nomad-hud").mkdir(parents=True)
+    head = "e" * 40
+    (home / ".cache" / "nomad-hud" / "act-stamp").write_text(head + "\n", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    state = tmp_path / "xdg-state" / "repo-ops"
+    state.mkdir(parents=True)
+    (state / "gh-actions-proven.json").write_text(json.dumps({"proven": ["v1.30"]}), "utf-8")
+    new = "dddddddddddddddddddddddddddddddddddddddd"
+
+    def run_tags(cmd: list[str], *_a: object, **_k: object) -> MagicMock:
+        if f"repos/{_GH}/tags" in " ".join(cmd):
+            return make_tags_proc(f"v1.32 {new}", f"v1.30 {_OLD}")
+        return MagicMock(returncode=0, stdout="", stderr="")
+
+    wf = write_workflow(
+        tmp_path / "alpha",
+        f"jobs:\n  ci:\n    steps:\n      - uses: {_GH}@{_OLD}  # v1.30\n",
+    )
+    with (
+        patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
+        actions_run(side_effect=run_tags),
+        patch("repo_ops_upgrade.actions._gate_policy_findings", return_value={}),
+    ):
+        actions_mod._designate_canary([tmp_path / "alpha"], fleet=False)
+        scan_actions(tmp_path / "alpha", apply=True)
+    assert f"{_GH}@{head}" in wf.read_text(encoding="utf-8")
