@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-
+### Fixed
 
 - A non-canary gh-actions bump pins the sha nomad-hud's act run stamped, when it is untagged, instead of an older tag the stamp does not cover.
 - Go `behind_latest` walks successive major paths and reports the highest stable major, not only the next one.
