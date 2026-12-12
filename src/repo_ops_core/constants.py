@@ -27,6 +27,8 @@ SKIP_DIRS = {
     ".svelte-kit",
     ".worktrees",
     "wailsjs",
+    # Go's fixture convention: projects under testdata/ are test inputs, not dependencies to update.
+    "testdata",
 }
 
 EXCLUDE_PATH_FRAGMENTS = (

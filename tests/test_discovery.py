@@ -174,6 +174,15 @@ def test_iter_scanned_dirs_skip_and_nested_repos(tmp_path: Path) -> None:
     assert dirs == {tmp_path.name, "keep"}
 
 
+def test_iter_scanned_dirs_skips_testdata(tmp_path: Path) -> None:
+    """A fixture project under testdata/ (a .NET E2E csproj in mortar) is never updated or gated."""
+    root = tmp_path / "repo"
+    (root / "internal" / "dotnet" / "testdata" / "src" / "E2E").mkdir(parents=True)
+    (root / "internal" / "dotnet" / "testdata" / "src" / "E2E" / "E2E.csproj").write_text("<Project/>")
+    dirs = [mdir for mdir, _ in iter_scanned_dirs(root)]
+    assert not any("testdata" in p.parts for p in dirs)
+
+
 def test_iter_scanned_dirs_skips_wailsjs(tmp_path: Path) -> None:
     """Regression: generated Wails wailsjs/ binding dirs must be pruned by the walker."""
     from repo_ops_core.constants import SKIP_DIRS
