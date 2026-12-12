@@ -27,6 +27,7 @@ from repo_ops_upgrade.verify import verify_node, verify_workspace
 
 _GATE_RUN_TEST = ["gate", "--ndjson", "--timeout", "0", "--force", "--fuzz"]
 _GATE_RECORD = ["gate", "--json", "record"]
+_GATE_LIST_CMD = ["gate", "--json", "--fuzz"]
 _FRESH = json.dumps({"fresh": True, "reason": None})
 
 
@@ -93,7 +94,7 @@ class TestGoVerifyGates:
         assert fake_run.calls == [
             ["go", "mod", "verify"],
             ["go", "mod", "download"],
-            ["gate", "--json"],
+            _GATE_LIST_CMD,
             _GATE_RUN_TEST,
             _GATE_RECORD,
         ]
@@ -195,7 +196,7 @@ class TestRustVerifyGates:
         assert result is None
         assert fake_run.calls == [
             ["cargo", "fetch", "--locked"],
-            ["gate", "--json"],
+            _GATE_LIST_CMD,
             _GATE_RUN_TEST,
             _GATE_RECORD,
         ]
@@ -241,7 +242,7 @@ class TestUvLockThenGate:
         assert result is None
         assert fake_run.calls == [
             ["uv", "sync", "--locked"],
-            ["gate", "--json"],
+            _GATE_LIST_CMD,
             _GATE_RUN_TEST,
             _GATE_RECORD,
         ]
@@ -330,7 +331,7 @@ class TestPythonManagerGates:
             result = verify_workspace(ws)
 
         assert result is None
-        assert fake_run.calls == [lock_cmd, ["gate", "--json"], _GATE_RUN_TEST, _GATE_RECORD]
+        assert fake_run.calls == [lock_cmd, _GATE_LIST_CMD, _GATE_RUN_TEST, _GATE_RECORD]
 
     @pytest.mark.parametrize(("manager", "lock_cmd"), _PYTHON_LOCK_CASES)
     def test_lock_gate_failure_blocks_gate(

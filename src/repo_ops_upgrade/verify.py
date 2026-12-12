@@ -262,7 +262,12 @@ def _gate_verify(
             if proc.returncode != 0:
                 return (proc.stderr or proc.stdout).strip() or f"{' '.join(fetch)} failed"
     listing = _timed_run(
-        ["gate", "--json"], ws.path, timeout=timeout, source=source, network=net, scrub_auth=True
+        ["gate", "--json", *push_gate_flags(ws.path)],
+        ws.path,
+        timeout=timeout,
+        source=source,
+        network=net,
+        scrub_auth=True,
     )
     if listing.returncode != 0 and "timed out after" in listing.stderr:
         return listing.stderr.strip()
