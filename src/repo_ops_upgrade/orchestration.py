@@ -601,6 +601,42 @@ def _process_workspace_body(
     return result
 
 
+def _skipped_before_apply(result: WorkspaceResult) -> bool:
+    """True when *result* never reached apply (exclude, dirty/foreign, detached HEAD)."""
+    err = result.error or ""
+    if result.status == "skip":
+        return err == "excluded path" or DIRTY_SKIP_MARKER in err
+    if result.status == "fail":
+        return err.startswith("dirty:") or err.startswith("detached HEAD")
+    return False
+
+
+def finish_repo_generate(results: list[WorkspaceResult], *, do_verify: bool) -> None:
+    """Run ``[generate].run`` once after the last workspace that reached apply.
+
+    No-op when every workspace returned before apply. Error and changed paths
+    land on that last applied result (verify failure, owned_edits/commit).
+    """
+    last = next((r for r in reversed(results) if not _skipped_before_apply(r)), None)
+    if last is None:
+        return
+    ws = last.workspace
+    generate_error, generate_rels = run_generate(ws.git_repo)
+    for rel in generate_rels:
+        path = ws.git_repo / rel
+        last.owned_edits[rel] = OwnedEdit(
+            before=None,
+            from_head=True,
+            applied=path.read_bytes() if path.is_file() else None,
+        )
+    if generate_rels:
+        last.verify_skipped = False
+        inflight.record(ws.git_repo, {rel: _hash(ws.git_repo, rel) for rel in last.owned_edits})
+    if generate_error and do_verify:
+        last.verify_error = generate_error
+        last.status = "fail"
+
+
 def _written_rel(ws: Workspace, result: WorkspaceResult, logged: set[Path]) -> set[str]:
     """Repo-relative paths apply wrote: its logged writes plus files remediations declared."""
     repo = ws.git_repo.resolve()

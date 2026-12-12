@@ -696,8 +696,7 @@ def _run_upgrade_body(
         repo_before = capture_worktree_state(bundle.git_repo) if rollback_on_veto else None
         expected: WorktreeState | None = None
         started_dirty = is_git_dirty(bundle.git_repo) if apply and allow_dirty else None
-        n = len(bundle.workspaces)
-        for i, wr in enumerate(bundle.workspaces):
+        for wr in bundle.workspaces:
             dirty = started_dirty
             if apply and not allow_dirty:
                 if expected is None:
@@ -712,12 +711,13 @@ def _run_upgrade_body(
                 # A sibling's own uncommitted writes (go.work, a shared lockfile)
                 # are not foreign dirt: only the tree as found is judged.
                 check_foreign=not results,
-                # One [generate].run per git repo, after that repo's last apply.
-                generate=apply and i == n - 1,
+                generate=False,
             )
             results.append(updated)
             if apply and not allow_dirty:
                 expected = capture_worktree_state(bundle.git_repo)
+        if apply:
+            orchestration.finish_repo_generate(results, do_verify=not _cli_flag(args, "no_verify"))
         orchestration._emit_progress_grouped(results)
         if rollback_on_veto and any(r.status == "fail" for r in results):
             _rollback_vetoed_repo(bundle.git_repo, repo_before, results)

@@ -93,6 +93,21 @@ def _two_workspace_repo(tmp_path: Path, init_git_repo, make_workspace, generate_
     return wss, bundles
 
 
+def _process_all(wss, *, generate: bool) -> list[WorkspaceResult]:
+    return [
+        orchestration._process_workspace_body(
+            WorkspaceResult(workspace=ws),
+            do_apply=True,
+            do_verify=True,
+            allow_dirty=False,
+            on_verify_fail="keep",
+            repo_started_dirty=False,
+            generate=generate,
+        )
+        for ws in wss
+    ]
+
+
 def test_generate_runs_once_per_git_repo_and_output_lands_in_commit(
     tmp_path: Path, monkeypatch, init_git_repo, make_workspace
 ) -> None:
@@ -116,18 +131,8 @@ def test_generate_runs_once_per_git_repo_and_output_lands_in_commit(
 
     monkeypatch.setattr(orchestration, "run_generate", _count_generate)
 
-    results = [
-        orchestration._process_workspace_body(
-            WorkspaceResult(workspace=ws),
-            do_apply=True,
-            do_verify=True,
-            allow_dirty=False,
-            on_verify_fail="keep",
-            repo_started_dirty=False,
-            generate=i == len(wss) - 1,
-        )
-        for i, ws in enumerate(wss)
-    ]
+    results = _process_all(wss, generate=False)
+    orchestration.finish_repo_generate(results, do_verify=True)
     assert n_generate["n"] == 1
     assert (tmp_path / "CREDITS").read_text() == "x\n"
     plan = plan_repo_commit(RepoBundle(git_repo=tmp_path, label="demo", workspaces=results))
@@ -173,6 +178,60 @@ def test_generate_failure_fails_the_repo_verify_once(
     failed = [r for r in results if r.verify_error]
     assert len(failed) == 1
     assert "exited 3" in (failed[0].verify_error or "")
+
+
+def test_generate_runs_when_last_workspace_skips_before_apply(
+    tmp_path: Path, monkeypatch, init_git_repo, make_workspace
+) -> None:
+    wss, _bundles = _two_workspace_repo(
+        tmp_path, init_git_repo, make_workspace, "sh -c 'echo x >> CREDITS'"
+    )
+    nested = wss[1].path.resolve()
+    monkeypatch.setattr(orchestration, "should_exclude", lambda p: Path(p).resolve() == nested)
+
+    def _apply(workspace) -> list:
+        (workspace.path / "package.json").write_text('{"name":"changed"}\n')
+        return []
+
+    monkeypatch.setattr(orchestration.ecosystems, "apply_workspace", _apply)
+    monkeypatch.setattr(orchestration, "dispatch_remediations", lambda *_a, **_k: None)
+    monkeypatch.setattr(orchestration.verify_mod, "verify_workspace", lambda *_a, **_k: None)
+    n_generate = {"n": 0}
+    real_generate = orchestration.run_generate
+
+    def _count_generate(repo: Path):
+        n_generate["n"] += 1
+        return real_generate(repo)
+
+    monkeypatch.setattr(orchestration, "run_generate", _count_generate)
+
+    results = _process_all(wss, generate=False)
+    orchestration.finish_repo_generate(results, do_verify=True)
+    assert n_generate["n"] == 1
+    assert (tmp_path / "CREDITS").read_text() == "x\n"
+    plan = plan_repo_commit(RepoBundle(git_repo=tmp_path, label="demo", workspaces=results))
+    assert "CREDITS" in plan.files
+
+
+def test_generate_does_not_run_when_every_workspace_skips(
+    tmp_path: Path, monkeypatch, init_git_repo, make_workspace
+) -> None:
+    wss, _bundles = _two_workspace_repo(
+        tmp_path, init_git_repo, make_workspace, "sh -c 'echo x >> CREDITS'"
+    )
+    monkeypatch.setattr(orchestration, "should_exclude", lambda _p: True)
+    n_generate = {"n": 0}
+
+    def _count_generate(_repo: Path):
+        n_generate["n"] += 1
+        return None, set()
+
+    monkeypatch.setattr(orchestration, "run_generate", _count_generate)
+    results = _process_all(wss, generate=False)
+    orchestration.finish_repo_generate(results, do_verify=True)
+    assert n_generate["n"] == 0
+    assert not (tmp_path / "CREDITS").exists()
+    assert all(r.status == "skip" for r in results)
 
 
 def test_generate_runs_after_bump_and_output_lands_in_commit(
