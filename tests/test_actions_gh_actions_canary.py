@@ -445,8 +445,14 @@ def test_pinned_unproven_tags_reuses_given_file_lists(tmp_path: Path) -> None:
     discover.assert_not_called()
 
 
-def test_non_canary_repo_pins_the_act_stamped_untagged_head_over_an_uncovered_tag(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_tags_proc: Any, write_workflow: Any
+@pytest.mark.parametrize(("status", "expect_head"), [("ahead", True), ("behind", False)])
+def test_act_stamp_pin(
+    status: str,
+    expect_head: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    make_tags_proc: Any,
+    write_workflow: Any,
 ) -> None:
     home = tmp_path / "home"
     (home / ".cache" / "nomad-hud").mkdir(parents=True)
@@ -461,6 +467,8 @@ def test_non_canary_repo_pins_the_act_stamped_untagged_head_over_an_uncovered_ta
     def run_tags(cmd: list[str], *_a: object, **_k: object) -> MagicMock:
         if f"repos/{_GH}/tags" in " ".join(cmd):
             return make_tags_proc(f"v1.32 {new}", f"v1.30 {_OLD}")
+        if "/compare/" in " ".join(cmd):
+            return MagicMock(returncode=0, stdout=status + "\n", stderr="")
         return MagicMock(returncode=0, stdout="", stderr="")
 
     wf = write_workflow(
@@ -474,4 +482,6 @@ def test_non_canary_repo_pins_the_act_stamped_untagged_head_over_an_uncovered_ta
     ):
         actions_mod._designate_canary([tmp_path / "alpha"], fleet=False)
         scan_actions(tmp_path / "alpha", apply=True)
-    assert f"{_GH}@{head}" in wf.read_text(encoding="utf-8")
+    assert (f"{_GH}@{head}" in wf.read_text(encoding="utf-8")) is expect_head
+    # Behind the tag, the unproven newest tag stays held and the proven pin stays put.
+    assert (f"{_GH}@{_OLD}" in wf.read_text(encoding="utf-8")) is not expect_head

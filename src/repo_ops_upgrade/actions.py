@@ -402,6 +402,14 @@ def _act_stamped_head() -> str | None:
     return stamp.lower() if re.fullmatch(r"[0-9a-fA-F]{40}", stamp) else None
 
 
+def _is_ahead_of(base: str, head: str) -> bool:
+    """True when gh-actions *head* is a descendant of *base* (GitHub compare says ``ahead``)."""
+    proc = run_gh(
+        ["api", f"repos/{_GH_ACTIONS_REPO}/compare/{base}...{head}", "--jq", ".status"], timeout=60
+    )
+    return proc is not None and proc.returncode == 0 and proc.stdout.strip() == "ahead"
+
+
 def _prefer_proven_gh_actions(
     repo: Path, action: str, info: dict, digest: tuple[str, str] | None
 ) -> tuple[str, str] | None:
@@ -412,7 +420,7 @@ def _prefer_proven_gh_actions(
     if _repo_slug(repo) == _CANARY_SWEEP["canary_slug"]:
         return digest
     stamped = _act_stamped_head()
-    if stamped and stamped not in info.get("sha_to_tags", {}):
+    if stamped and stamped not in info.get("sha_to_tags", {}) and _is_ahead_of(digest[0], stamped):
         # The guard refuses a pin the stamp does not cover; an untagged stamped HEAD is the one it accepts.
         return (stamped, stamped)
     major = _exact_tag_major(digest[1])
