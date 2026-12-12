@@ -106,6 +106,8 @@ def _timeout_failure(timeout: int, source: str) -> str:
 def _verify_env(env: dict[str, str] | None, runtime_dir: str) -> dict[str, str]:
     """Env for a verify subprocess: no session bus or display, private runtime dir."""
     merged = dict(os.environ)
+    # Whether gate installs is this verify's call (`installed`, a later pass), never an outer gate's.
+    merged.pop("GATE_NO_INSTALL", None)
     if env is not None:
         merged.update(env)
     for key in ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"):
