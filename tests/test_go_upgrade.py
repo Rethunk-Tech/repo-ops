@@ -285,3 +285,57 @@ def test_newer_major_rows_probe_direct_requires_in_go_mod_order(tmp_path, make_w
 
     assert [(c.name, c.to) for c in rows] == [("example.com/a", "newer major v2 (v2.1.0)")]
     assert probe.call_count == 2
+
+
+class _ProxyListBody:
+    def __init__(self, body: str) -> None:
+        self._body = body.encode()
+
+    def read(self) -> bytes:
+        return self._body
+
+    def __enter__(self) -> _ProxyListBody:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        return None
+
+
+def test_newer_major_latest_skips_major_with_only_prereleases() -> None:
+    from repo_ops_go import go
+
+    go._newer_major_latest.cache_clear()
+    docs = {
+        "https://proxy.golang.org/example.com/mod/v2/@latest": {"Version": "v2.0.0-beta.2"},
+    }
+    lists = {
+        "https://proxy.golang.org/example.com/mod/v2/@v/list": "v2.0.0-alpha.1\nv2.0.0-beta.2\n"
+    }
+    try:
+        with (
+            patch.object(go, "get_json", side_effect=lambda url, **_: docs[url]),
+            patch.object(go, "open_url", side_effect=lambda url, **_: _ProxyListBody(lists[url])),
+        ):
+            assert go._newer_major_latest("example.com/mod") is None
+    finally:
+        go._newer_major_latest.cache_clear()
+
+
+def test_newer_major_latest_names_stable_when_latest_is_prerelease() -> None:
+    from repo_ops_go import go
+
+    go._newer_major_latest.cache_clear()
+    docs = {
+        "https://proxy.golang.org/example.com/mod/v2/@latest": {"Version": "v2.1.0-rc.1"},
+    }
+    lists = {
+        "https://proxy.golang.org/example.com/mod/v2/@v/list": "v2.0.0\nv2.1.0-rc.1\n",
+    }
+    try:
+        with (
+            patch.object(go, "get_json", side_effect=lambda url, **_: docs[url]),
+            patch.object(go, "open_url", side_effect=lambda url, **_: _ProxyListBody(lists[url])),
+        ):
+            assert go._newer_major_latest("example.com/mod") == ("v2.0.0", 2)
+    finally:
+        go._newer_major_latest.cache_clear()

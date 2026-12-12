@@ -26,7 +26,7 @@ from repo_ops_core.holds import (
     resolve_package_hold,
     target_within_hold,
 )
-from repo_ops_core.http import get_json
+from repo_ops_core.http import get_json, open_url
 from repo_ops_core.parallel import run_bounded_pool
 from repo_ops_core.process import run
 from repo_ops_core.version_utils import (
@@ -589,17 +589,39 @@ def _escape_proxy_path(path: str) -> str:
 _PROBE_WORKERS = 8
 
 
-@functools.cache
-def _newer_major_latest(path: str) -> tuple[str, int] | None:
-    """``(latest version, major)`` when the proxy serves the next major path, else None."""
-    next_path, major = _next_major_path(path)
-    url = f"{_PROXY}/{_escape_proxy_path(next_path)}/@latest"
+def _proxy_latest(path: str) -> str | None:
+    url = f"{_PROXY}/{_escape_proxy_path(path)}/@latest"
     try:
         doc = get_json(url, timeout=TIMEOUT_CHECK, allowed_host="proxy.golang.org")
     except (OSError, ValueError):
         return None
     version = doc.get("Version") if isinstance(doc, dict) else None
-    return (version, major) if isinstance(version, str) else None
+    return version if isinstance(version, str) else None
+
+
+def _proxy_stable_versions(path: str) -> list[str]:
+    url = f"{_PROXY}/{_escape_proxy_path(path)}/@v/list"
+    try:
+        with open_url(url, timeout=TIMEOUT_CHECK, allowed_host="proxy.golang.org") as response:
+            body = response.read().decode("utf-8")
+    except (OSError, ValueError):
+        return []
+    return [v for line in body.splitlines() if (v := line.strip()) and not is_prerelease(v)]
+
+
+@functools.cache
+def _newer_major_latest(path: str) -> tuple[str, int] | None:
+    """``(latest stable version, major)`` when the next major path has a non-prerelease, else None."""
+    next_path, major = _next_major_path(path)
+    latest = _proxy_latest(next_path)
+    if latest is None:
+        return None
+    if not is_prerelease(latest):
+        return (latest, major)
+    stables = _proxy_stable_versions(next_path)
+    if not stables:
+        return None
+    return (max(stables, key=semver_precedence), major)
 
 
 def _newer_major_rows(ws: Workspace) -> list[Change]:
