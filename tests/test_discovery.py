@@ -178,7 +178,9 @@ def test_iter_scanned_dirs_skips_testdata(tmp_path: Path) -> None:
     """A fixture project under testdata/ (a .NET E2E csproj in mortar) is never updated or gated."""
     root = tmp_path / "repo"
     (root / "internal" / "dotnet" / "testdata" / "src" / "E2E").mkdir(parents=True)
-    (root / "internal" / "dotnet" / "testdata" / "src" / "E2E" / "E2E.csproj").write_text("<Project/>")
+    (root / "internal" / "dotnet" / "testdata" / "src" / "E2E" / "E2E.csproj").write_text(
+        "<Project/>"
+    )
     dirs = [mdir for mdir, _ in iter_scanned_dirs(root)]
     assert not any("testdata" in p.parts for p in dirs)
 
