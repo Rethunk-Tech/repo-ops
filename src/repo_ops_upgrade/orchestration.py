@@ -129,7 +129,6 @@ def process_workspace(
     emit_progress: bool = True,
     repo_workspaces: Sequence[Workspace] = (),
     check_foreign: bool = True,
-    generate: bool = True,
 ) -> WorkspaceResult:
     _t0 = time.monotonic()
     out = _process_workspace_body(
@@ -141,7 +140,6 @@ def process_workspace(
         repo_started_dirty=repo_started_dirty,
         repo_workspaces=repo_workspaces,
         check_foreign=check_foreign,
-        generate=generate,
     )
     elapsed = time.monotonic() - _t0
     out.elapsed_s = elapsed
@@ -365,7 +363,6 @@ def _process_workspace_body(
     biome_held: bool = False,
     repo_workspaces: Sequence[Workspace] = (),
     check_foreign: bool = True,
-    generate: bool = True,
 ) -> WorkspaceResult:
     ws = result.workspace
     if should_exclude(str(ws.path)):
@@ -376,8 +373,6 @@ def _process_workspace_body(
     before_snap: dict[Path, bytes] | None = None
     before_tree = None
     adopted_hashes: dict[str, str] = {}
-    generate_error: str | None = None
-    generate_rels: set[str] = set()
     if do_apply:
         # Snapshotted once per bundle by the caller when repo_started_dirty is
         # given, rather than re-checked live here — an earlier sibling workspace
@@ -443,8 +438,6 @@ def _process_workspace_body(
                 result.changes, result.behind_latest, *apply_toolchains(ws, planned_pins)
             )
             sync_soup_versions(ws.git_repo, result.changes, [ws.path, ws.git_repo], ws.manager)
-            if generate:
-                generate_error, generate_rels = run_generate(ws.git_repo)
             if ws.ecosystem == "node":
                 result.overrides_audit = overrides_audit(ws.path, ws.manager)
         except Exception as exc:  # any parse crash must still reach the rollback record
@@ -455,7 +448,7 @@ def _process_workspace_body(
                 before_snap,
                 before_tree,
                 capture_worktree_state(ws.git_repo),
-                _written_rel(ws, result, end_write_log()) | generate_rels,
+                _written_rel(ws, result, end_write_log()),
                 result.foreign,
             )
             inflight.record(
@@ -480,7 +473,7 @@ def _process_workspace_body(
             before_snap,
             before_tree,
             applied_tree,
-            _written_rel(ws, result, end_write_log()) | generate_rels,
+            _written_rel(ws, result, end_write_log()),
             result.foreign,
         )
     if allow_dirty and check_foreign:
@@ -504,7 +497,6 @@ def _process_workspace_body(
         and before_tree is not None
         and applied_tree == before_tree
         and not result.owned_edits
-        and not generate_error
     )
     if wrote_nothing:
         result.verify_skipped = True
@@ -514,7 +506,7 @@ def _process_workspace_body(
         inflight.record(ws.git_repo, {rel: _hash(ws.git_repo, rel) for rel in result.owned_edits})
     if do_apply and do_verify and result.status != "fail" and not wrote_nothing:
         try:
-            verr = generate_error or verify_mod.verify_workspace(ws, owned_edits=result.owned_edits)
+            verr = verify_mod.verify_workspace(ws, owned_edits=result.owned_edits)
         except Exception as exc:
             # A verify that cannot finish (e.g. a gate timeout) is a failed
             # verify, and must reach the revert below like any other.
@@ -632,9 +624,16 @@ def finish_repo_generate(results: list[WorkspaceResult], *, do_verify: bool) -> 
     if generate_rels:
         last.verify_skipped = False
         inflight.record(ws.git_repo, {rel: _hash(ws.git_repo, rel) for rel in last.owned_edits})
-    if generate_error and do_verify:
-        last.verify_error = generate_error
-        last.status = "fail"
+    if do_verify:
+        verr = generate_error
+        if not verr and generate_rels:
+            try:
+                verr = verify_mod.verify_workspace(ws, owned_edits=last.owned_edits)
+            except Exception as exc:
+                verr = str(exc)
+        if verr:
+            last.verify_error = verr
+            last.status = "fail"
 
 
 def _written_rel(ws: Workspace, result: WorkspaceResult, logged: set[Path]) -> set[str]:
