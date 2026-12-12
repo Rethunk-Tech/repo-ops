@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+from _run_stubs import stub_discovery
 
 from repo_ops_core.constants import TIMEOUT_VERIFY
 from repo_ops_models import RepoBundle, WorkspaceResult
 from repo_ops_upgrade import generate as generate_mod
 from repo_ops_upgrade import orchestration
+from repo_ops_upgrade import run as run_mod
 from repo_ops_upgrade.generate import run_generate
 from repo_ops_upgrade.post_apply_commit import plan_repo_commit
 
@@ -68,17 +69,118 @@ def test_generate_spawn_errors_are_verify_errors(
     assert detail.startswith(prefix)
 
 
+def _two_workspace_repo(tmp_path: Path, init_git_repo, make_workspace, generate_run: str):
+    init_git_repo(tmp_path, commit=True, filename="package.json", content="{}\n")
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    (nested / "package.json").write_text("{}\n")
+    (tmp_path / ".repo-ops.toml").write_text("[generate]\nrun = " + json.dumps(generate_run) + "\n")
+    subprocess.run(
+        ["git", "add", "nested/package.json", ".repo-ops.toml"], cwd=tmp_path, check=True
+    )
+    subprocess.run(["git", "commit", "-qm", "nested+generate"], cwd=tmp_path, check=True)
+    wss = [
+        make_workspace(tmp_path, label="root"),
+        make_workspace(nested, git_repo=tmp_path, label="nested"),
+    ]
+    bundles = {
+        tmp_path: RepoBundle(
+            git_repo=tmp_path,
+            label="demo",
+            workspaces=[WorkspaceResult(workspace=w) for w in wss],
+        )
+    }
+    return wss, bundles
+
+
+def test_generate_runs_once_per_git_repo_and_output_lands_in_commit(
+    tmp_path: Path, monkeypatch, init_git_repo, make_workspace
+) -> None:
+    wss, _bundles = _two_workspace_repo(
+        tmp_path, init_git_repo, make_workspace, "sh -c 'echo x >> CREDITS'"
+    )
+
+    def _apply(workspace) -> list:
+        (workspace.path / "package.json").write_text('{"name":"changed"}\n')
+        return []
+
+    monkeypatch.setattr(orchestration.ecosystems, "apply_workspace", _apply)
+    monkeypatch.setattr(orchestration, "dispatch_remediations", lambda *_a, **_k: None)
+    monkeypatch.setattr(orchestration.verify_mod, "verify_workspace", lambda *_a, **_k: None)
+    n_generate = {"n": 0}
+    real_generate = orchestration.run_generate
+
+    def _count_generate(repo: Path):
+        n_generate["n"] += 1
+        return real_generate(repo)
+
+    monkeypatch.setattr(orchestration, "run_generate", _count_generate)
+
+    results = [
+        orchestration._process_workspace_body(
+            WorkspaceResult(workspace=ws),
+            do_apply=True,
+            do_verify=True,
+            allow_dirty=False,
+            on_verify_fail="keep",
+            repo_started_dirty=False,
+            generate=i == len(wss) - 1,
+        )
+        for i, ws in enumerate(wss)
+    ]
+    assert n_generate["n"] == 1
+    assert (tmp_path / "CREDITS").read_text() == "x\n"
+    plan = plan_repo_commit(RepoBundle(git_repo=tmp_path, label="demo", workspaces=results))
+    assert "CREDITS" in plan.files
+
+
+def test_generate_failure_fails_the_repo_verify_once(
+    tmp_path: Path, monkeypatch, init_git_repo, make_workspace, upgrade_args
+) -> None:
+    wss, bundles = _two_workspace_repo(
+        tmp_path, init_git_repo, make_workspace, "sh -c 'echo boom; exit 3'"
+    )
+
+    def _apply(workspace) -> list:
+        (workspace.path / "package.json").write_text('{"name":"changed"}\n')
+        return []
+
+    stub_discovery(monkeypatch, wss, bundles)
+    monkeypatch.setattr(orchestration.ecosystems, "apply_workspace", _apply)
+    monkeypatch.setattr(orchestration, "dispatch_remediations", lambda *_a, **_k: None)
+    monkeypatch.setattr(orchestration.verify_mod, "verify_workspace", lambda *_a, **_k: None)
+    n_generate = {"n": 0}
+    real_generate = orchestration.run_generate
+
+    def _count_generate(repo: Path):
+        n_generate["n"] += 1
+        return real_generate(repo)
+
+    monkeypatch.setattr(orchestration, "run_generate", _count_generate)
+    monkeypatch.setattr(run_mod, "reinstall_from_lockfile", lambda *a, **kw: True)
+    monkeypatch.setattr(
+        run_mod.post_apply_commit, "run_post_apply_commits", lambda b, **kw: ([], 0)
+    )
+
+    rc = run_mod._run_upgrade_body(
+        apply=True,
+        args=upgrade_args(no_verify=False, no_commit=True),
+        roots=[str(tmp_path)],
+    )
+    assert rc != 0
+    assert n_generate["n"] == 1
+    results = bundles[tmp_path].workspaces
+    failed = [r for r in results if r.verify_error]
+    assert len(failed) == 1
+    assert "exited 3" in (failed[0].verify_error or "")
+
+
 def test_generate_runs_after_bump_and_output_lands_in_commit(
     tmp_path: Path, monkeypatch, init_git_repo, make_workspace
 ) -> None:
     init_git_repo(tmp_path, commit=True, filename="package.json", content="{}\n")
-    (tmp_path / "gen.py").write_text(
-        "from pathlib import Path\nPath('CREDITS').write_text('ok\\n')\n"
-    )
-    (tmp_path / ".repo-ops.toml").write_text(
-        "[generate]\nrun = " + json.dumps(f"{sys.executable} gen.py") + "\n"
-    )
-    subprocess.run(["git", "add", "gen.py", ".repo-ops.toml"], cwd=tmp_path, check=True)
+    (tmp_path / ".repo-ops.toml").write_text("[generate]\nrun = \"sh -c 'echo ok > CREDITS'\"\n")
+    subprocess.run(["git", "add", ".repo-ops.toml"], cwd=tmp_path, check=True)
     subprocess.run(["git", "commit", "-qm", "generate"], cwd=tmp_path, check=True)
 
     def _apply(workspace) -> list:
@@ -94,8 +196,9 @@ def test_generate_runs_after_bump_and_output_lands_in_commit(
         do_apply=True,
         do_verify=True,
         allow_dirty=False,
-        on_verify_fail="report",
+        on_verify_fail="keep",
     )
+    assert result.error is None, result.error
     assert (tmp_path / "CREDITS").read_text() == "ok\n"
     plan = plan_repo_commit(RepoBundle(git_repo=tmp_path, label="demo", workspaces=[result]))
     assert "CREDITS" in plan.files

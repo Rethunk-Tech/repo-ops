@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Apply runs `[generate].run` once per git repo after the last workspace applies, not once per workspace.
 - Named apply reruns adopt and verify matching kept edits, and preserve their inflight records after a failed verify.
 - Helm values verification checks only changed image pins, ignoring untouched pins reformatted by apply.
 - Post-apply commits name `rgit` when it is missing from PATH, instead of a bare `FileNotFoundError`.

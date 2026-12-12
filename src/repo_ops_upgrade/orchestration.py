@@ -129,6 +129,7 @@ def process_workspace(
     emit_progress: bool = True,
     repo_workspaces: Sequence[Workspace] = (),
     check_foreign: bool = True,
+    generate: bool = True,
 ) -> WorkspaceResult:
     _t0 = time.monotonic()
     out = _process_workspace_body(
@@ -140,6 +141,7 @@ def process_workspace(
         repo_started_dirty=repo_started_dirty,
         repo_workspaces=repo_workspaces,
         check_foreign=check_foreign,
+        generate=generate,
     )
     elapsed = time.monotonic() - _t0
     out.elapsed_s = elapsed
@@ -363,6 +365,7 @@ def _process_workspace_body(
     biome_held: bool = False,
     repo_workspaces: Sequence[Workspace] = (),
     check_foreign: bool = True,
+    generate: bool = True,
 ) -> WorkspaceResult:
     ws = result.workspace
     if should_exclude(str(ws.path)):
@@ -440,7 +443,8 @@ def _process_workspace_body(
                 result.changes, result.behind_latest, *apply_toolchains(ws, planned_pins)
             )
             sync_soup_versions(ws.git_repo, result.changes, [ws.path, ws.git_repo], ws.manager)
-            generate_error, generate_rels = run_generate(ws.git_repo)
+            if generate:
+                generate_error, generate_rels = run_generate(ws.git_repo)
             if ws.ecosystem == "node":
                 result.overrides_audit = overrides_audit(ws.path, ws.manager)
         except Exception as exc:  # any parse crash must still reach the rollback record

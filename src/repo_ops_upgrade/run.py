@@ -657,6 +657,7 @@ def _run_upgrade_body(
         emit_progress: bool = True,
         repo_workspaces: Sequence[Workspace] = (),
         check_foreign: bool = True,
+        generate: bool = True,
     ) -> WorkspaceResult:
         # Guard the worker body: a raising worker must surface as a FAILED
         # workspace, not get silently dropped from results and reported clean
@@ -673,6 +674,7 @@ def _run_upgrade_body(
                 emit_progress=emit_progress,
                 repo_workspaces=repo_workspaces,
                 check_foreign=check_foreign,
+                generate=generate,
             )
         except Exception as exc:
             wr.status = "fail"
@@ -694,7 +696,8 @@ def _run_upgrade_body(
         repo_before = capture_worktree_state(bundle.git_repo) if rollback_on_veto else None
         expected: WorktreeState | None = None
         started_dirty = is_git_dirty(bundle.git_repo) if apply and allow_dirty else None
-        for wr in bundle.workspaces:
+        n = len(bundle.workspaces)
+        for i, wr in enumerate(bundle.workspaces):
             dirty = started_dirty
             if apply and not allow_dirty:
                 if expected is None:
@@ -709,6 +712,8 @@ def _run_upgrade_body(
                 # A sibling's own uncommitted writes (go.work, a shared lockfile)
                 # are not foreign dirt: only the tree as found is judged.
                 check_foreign=not results,
+                # One [generate].run per git repo, after that repo's last apply.
+                generate=apply and i == n - 1,
             )
             results.append(updated)
             if apply and not allow_dirty:
