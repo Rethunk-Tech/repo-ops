@@ -372,9 +372,10 @@ def _host_tmp_reads(cwd: str, path_env: str) -> list[str]:
     reads = [
         p for p in path_env.split(os.pathsep) if p and tmp in Path(p).parents and Path(p).is_dir()
     ]
-    cwd_path = Path(cwd)
-    if tmp in cwd_path.parents:
-        reads.append(str(tmp / cwd_path.relative_to(tmp).parts[0]))
+    # The interpreter and this package (a checkout under /tmp, e.g. a land worktree) must survive for nested runs.
+    for path in (Path(cwd), Path(sys.prefix), Path(__file__).resolve()):
+        if tmp in path.parents:
+            reads.append(str(tmp / path.relative_to(tmp).parts[0]))
     return list(dict.fromkeys(reads))
 
 
