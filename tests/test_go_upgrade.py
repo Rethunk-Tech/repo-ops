@@ -301,6 +301,18 @@ class _ProxyListBody:
         return None
 
 
+def _proxy_docs(url: str, docs: dict[str, object]) -> object:
+    if url not in docs:
+        raise ValueError("missing")
+    return docs[url]
+
+
+def _proxy_lists(url: str, lists: dict[str, str]) -> _ProxyListBody:
+    if url not in lists:
+        raise ValueError("missing")
+    return _ProxyListBody(lists[url])
+
+
 def test_newer_major_latest_skips_major_with_only_prereleases() -> None:
     from repo_ops_go import go
 
@@ -313,8 +325,8 @@ def test_newer_major_latest_skips_major_with_only_prereleases() -> None:
     }
     try:
         with (
-            patch.object(go, "get_json", side_effect=lambda url, **_: docs[url]),
-            patch.object(go, "open_url", side_effect=lambda url, **_: _ProxyListBody(lists[url])),
+            patch.object(go, "get_json", side_effect=lambda url, **_: _proxy_docs(url, docs)),
+            patch.object(go, "open_url", side_effect=lambda url, **_: _proxy_lists(url, lists)),
         ):
             assert go._newer_major_latest("example.com/mod") is None
     finally:
@@ -333,9 +345,62 @@ def test_newer_major_latest_names_stable_when_latest_is_prerelease() -> None:
     }
     try:
         with (
-            patch.object(go, "get_json", side_effect=lambda url, **_: docs[url]),
-            patch.object(go, "open_url", side_effect=lambda url, **_: _ProxyListBody(lists[url])),
+            patch.object(go, "get_json", side_effect=lambda url, **_: _proxy_docs(url, docs)),
+            patch.object(go, "open_url", side_effect=lambda url, **_: _proxy_lists(url, lists)),
         ):
             assert go._newer_major_latest("example.com/mod") == ("v2.0.0", 2)
+    finally:
+        go._newer_major_latest.cache_clear()
+
+
+def test_newer_major_latest_walks_to_highest_stable_major() -> None:
+    from repo_ops_go import go
+
+    go._newer_major_latest.cache_clear()
+    docs = {
+        "https://proxy.golang.org/example.com/mod/v2/@latest": {"Version": "v2.1.0"},
+        "https://proxy.golang.org/example.com/mod/v3/@latest": {"Version": "v3.4.1"},
+    }
+    try:
+        with (
+            patch.object(go, "get_json", side_effect=lambda url, **_: _proxy_docs(url, docs)),
+            patch.object(go, "open_url", side_effect=lambda url, **_: _proxy_lists(url, {})),
+        ):
+            assert go._newer_major_latest("example.com/mod") == ("v3.4.1", 3)
+    finally:
+        go._newer_major_latest.cache_clear()
+
+
+def test_newer_major_latest_skips_prerelease_only_higher_major() -> None:
+    from repo_ops_go import go
+
+    go._newer_major_latest.cache_clear()
+    docs = {
+        "https://proxy.golang.org/example.com/mod/v2/@latest": {"Version": "v2.1.0"},
+        "https://proxy.golang.org/example.com/mod/v3/@latest": {"Version": "v3.0.0-rc.1"},
+    }
+    lists = {
+        "https://proxy.golang.org/example.com/mod/v3/@v/list": "v3.0.0-alpha.1\nv3.0.0-rc.1\n",
+    }
+    try:
+        with (
+            patch.object(go, "get_json", side_effect=lambda url, **_: _proxy_docs(url, docs)),
+            patch.object(go, "open_url", side_effect=lambda url, **_: _proxy_lists(url, lists)),
+        ):
+            assert go._newer_major_latest("example.com/mod") == ("v2.1.0", 2)
+    finally:
+        go._newer_major_latest.cache_clear()
+
+
+def test_newer_major_latest_missing_next_major() -> None:
+    from repo_ops_go import go
+
+    go._newer_major_latest.cache_clear()
+    try:
+        with (
+            patch.object(go, "get_json", side_effect=ValueError("missing")),
+            patch.object(go, "open_url", side_effect=ValueError("missing")),
+        ):
+            assert go._newer_major_latest("example.com/mod") is None
     finally:
         go._newer_major_latest.cache_clear()

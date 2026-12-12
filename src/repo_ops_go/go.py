@@ -587,6 +587,7 @@ def _escape_proxy_path(path: str) -> str:
 
 
 _PROBE_WORKERS = 8
+_MAX_MAJOR_WALK = 20
 
 
 def _proxy_latest(path: str) -> str | None:
@@ -611,17 +612,22 @@ def _proxy_stable_versions(path: str) -> list[str]:
 
 @functools.cache
 def _newer_major_latest(path: str) -> tuple[str, int] | None:
-    """``(latest stable version, major)`` when the next major path has a non-prerelease, else None."""
-    next_path, major = _next_major_path(path)
-    latest = _proxy_latest(next_path)
-    if latest is None:
-        return None
-    if not is_prerelease(latest):
-        return (latest, major)
-    stables = _proxy_stable_versions(next_path)
-    if not stables:
-        return None
-    return (max(stables, key=semver_precedence), major)
+    """Highest successive major with a stable version; stops at the first missing proxy path."""
+    best: tuple[str, int] | None = None
+    current = path
+    for _ in range(_MAX_MAJOR_WALK):
+        next_path, major = _next_major_path(current)
+        latest = _proxy_latest(next_path)
+        if latest is None:
+            break
+        if not is_prerelease(latest):
+            best = (latest, major)
+        else:
+            stables = _proxy_stable_versions(next_path)
+            if stables:
+                best = (max(stables, key=semver_precedence), major)
+        current = next_path
+    return best
 
 
 def _newer_major_rows(ws: Workspace) -> list[Change]:

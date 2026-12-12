@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Go `behind_latest` walks successive major paths and reports the highest stable major, not only the next one.
 - Go `behind_latest` no longer treats a newer major as available when that major has only pre-release versions.
 - Verify generated changes before allowing their repo's commit.
 - Apply runs `[generate].run` once per git repo after the last workspace that reached apply, even when a later workspace is skipped.

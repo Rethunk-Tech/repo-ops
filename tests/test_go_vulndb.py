@@ -200,5 +200,5 @@ def test_newer_major_real_proxy() -> None:
 
     found = _newer_major_latest("github.com/stripe/stripe-go/v70")
     assert found is not None
-    assert found[1] == 71
+    assert found[1] > 70
     assert _newer_major_latest("github.com/Rethunk-Tech/no-such-module-xyz") is None
