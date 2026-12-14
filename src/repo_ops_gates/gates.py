@@ -30,7 +30,7 @@ from repo_ops_core.parallel import run_bounded_pool
 from repo_ops_core.process import isolate_user_config, run
 from repo_ops_core.tee import tee_stdout_stderr
 from repo_ops_core.text import first_error_line
-from repo_ops_gates.record import is_failed_gate, push_gate_flags
+from repo_ops_gates.record import is_failed_gate, push_gate_flags, trust_flags
 from repo_ops_upgrade.discovery import _unignored_repos
 
 TIMEOUT_LIST = 60
@@ -82,7 +82,11 @@ def _gate_listing(repo: Path, *, e2e: bool) -> tuple[list[str], str, int]:
     an opt-in fuzz gate is neither run nor counted. A listing that is not schema 1
     with a ``gates`` array raises; an empty array is a repo with no gate.
     """
-    proc = run(["gate", *(["--e2e"] if e2e else []), "--json"], repo, timeout=TIMEOUT_LIST)
+    proc = run(
+        ["gate", *trust_flags(repo), *(["--e2e"] if e2e else []), "--json"],
+        repo,
+        timeout=TIMEOUT_LIST,
+    )
     if proc.returncode != 0:
         raise ValueError(proc.stderr.strip() or f"gate --json exited {proc.returncode}")
     try:
@@ -128,7 +132,11 @@ def _matching_record(root: str) -> tuple[dict[str, object] | None, str | None]:
     if not root:
         return None, "missing"
     try:
-        proc = run(["gate", "--timeout", "0", "--json", "record"], root, timeout=TIMEOUT_LIST)
+        proc = run(
+            ["gate", *trust_flags(Path(root)), "--timeout", "0", "--json", "record"],
+            root,
+            timeout=TIMEOUT_LIST,
+        )
         view = json.loads(proc.stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return None, "stale"

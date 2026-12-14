@@ -57,7 +57,7 @@ from repo_ops_core.constants import GO_MODULE_MODE_ENV, TIMEOUT_VERIFY
 from repo_ops_core.filesystem import cache_dir
 from repo_ops_core.process import run
 from repo_ops_core.walk import iter_scanned_dirs
-from repo_ops_gates.record import ndjson_failures, push_gate_flags
+from repo_ops_gates.record import ndjson_failures, push_gate_flags, trust_flags
 from repo_ops_js.workspaces import pm_ignore_scripts_env, pm_run_prefix, with_ignore_scripts
 from repo_ops_lockfiles.constants import NODE_MANAGERS
 from repo_ops_models import OwnedEdit, Workspace
@@ -222,7 +222,22 @@ def _nuget_restores(root: Path) -> list[list[str]]:
 
 # The offline restore cannot query advisories (NU1900 is an error under warnings-as-errors);
 # the online prefetch restore keeps NuGetAudit on, so the audit stays a real online check.
+# It also changes the restore's dgspec, so a project with floating versions
+# (``5.4.*``) cannot use it: its real restore must query the feed, so its gates run online.
 _NUGET_OFFLINE_ENV = {"NuGetAudit": "false"}
+_FLOATING_VERSION = re.compile(r"""Version\s*=\s*["'][^"']*\*""")
+
+
+def _has_floating_nuget_versions(root: Path) -> bool:
+    for d, files in iter_scanned_dirs(root):
+        for f in files:
+            if fnmatch(f, "*.props") or any(fnmatch(f, pat) for pat in _DOTNET_PROJECTS):
+                try:
+                    if _FLOATING_VERSION.search((d / f).read_text(errors="replace")):
+                        return True
+                except OSError:
+                    continue
+    return False
 
 
 def _prefetch_commands(ws: Workspace) -> list[list[str]]:
@@ -308,7 +323,9 @@ def _gate_verify(
         scan = _needing(names, needs, online_set)
         offline = [n for n in names if n not in scan]
         passes = [(n, online) for n, online in ((offline, False), (scan, True)) if n]
+    floating = ws.manager == "nuget" and _has_floating_nuget_versions(ws.path)
     for index, (pass_names, online) in enumerate(passes):
+        online = online or floating
         pass_env = _NUGET_OFFLINE_ENV if ws.manager == "nuget" and not online else {}
         if installed or index > 0:
             pass_env = {**pass_env, "GATE_NO_INSTALL": "1"}
@@ -336,7 +353,7 @@ def _gate_verify(
     # Every pass exiting 0 is not the whole gate: a role skipped for a missing tool
     # leaves the merged record partial, so the verdict is gate's, read from the record.
     record = _timed_run(
-        ["gate", "--json", "record"],
+        ["gate", *trust_flags(ws.path), "--json", "record"],
         ws.path,
         timeout=timeout,
         source=source,

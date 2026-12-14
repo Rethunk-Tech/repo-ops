@@ -7,7 +7,16 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from repo_ops_core.owned import adopted_repos, origin_slug
 from repo_ops_core.process import run
+
+
+def trust_flags(repo: Path) -> list[str]:
+    """``--trust`` for an adopted repo: gate refuses a foreign origin without a ``.gate.toml``.
+
+    Only repos the operator listed in ``adopted`` get it; an unknown foreign repo stays refused.
+    """
+    return ["--trust"] if origin_slug(repo) in adopted_repos() else []
 
 
 def push_gate_flags(repo: Path) -> list[str]:
@@ -24,7 +33,11 @@ def push_gate_flags(repo: Path) -> list[str]:
         ).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         hook = ""
-    return ["--fuzz", *(["--isolate"] if hook and Path(hook).is_file() else [])]
+    return [
+        *trust_flags(repo),
+        "--fuzz",
+        *(["--isolate"] if hook and Path(hook).is_file() else []),
+    ]
 
 
 # Status words that mean the gate did not pass. A fail-fast ``cancelled`` gate is

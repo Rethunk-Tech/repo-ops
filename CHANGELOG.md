@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Verify passes `--trust` to gate for a repo listed in `adopted`, so an adopted foreign-org repo without a `.gate.toml` is no longer refused; unlisted foreign repos still are.
+- A NuGet project with floating versions (`5.4.*`) runs its verify gates online with the audit on: the offline `NuGetAudit=false` changed the restore's dgspec and forced a feed query that failed with NU1301.
 - Apply runs `[generate].run` before each workspace's verify, so a gate that checks generated files no longer reverts every bump; the changed paths are owned edits of that workspace.
 - A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - A non-canary gh-actions bump pins the sha nomad-hud's act run stamped, when it is untagged, instead of an older tag the stamp does not cover.

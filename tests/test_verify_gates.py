@@ -989,6 +989,40 @@ def test_nuget_restore_prefetch_precedes_offline_gates(
     assert offline is not None and offline["NuGetAudit"] == "false"
 
 
+def test_floating_nuget_versions_run_the_gates_online_with_audit_on(
+    tmp_path: Path, make_workspace, gate_on_path: None
+) -> None:
+    ws = make_workspace(tmp_path, manager="nuget", ecosystem="dotnet", label="demo")
+    (tmp_path / "App.csproj").write_text(
+        '<Project><ItemGroup><PackageReference Include="X" Version="5.4.*" /></ItemGroup></Project>'
+    )
+    seen: list[tuple[dict[str, str] | None, bool]] = []
+
+    def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
+        if "--force" in cmd:
+            seen.append((kw.get("env"), kw["network"]))
+        return _ok(stdout=_FRESH if cmd == _GATE_RECORD else _GATE_LIST)
+
+    with patch("repo_ops_upgrade.verify.run", side_effect=fake_run):
+        assert verify_workspace(ws) is None
+
+    assert seen
+    for env, network in seen:
+        assert network is True
+        assert (env or {}).get("NuGetAudit") != "false"
+
+
+def test_trust_flag_only_for_adopted_repos(tmp_path: Path, monkeypatch) -> None:
+    from repo_ops_gates import record
+
+    monkeypatch.setattr(record, "origin_slug", lambda _r: "lethalcompanymodding/lobbyguard")
+    monkeypatch.setattr(record, "adopted_repos", lambda: {"lethalcompanymodding/lobbyguard"})
+    assert record.trust_flags(tmp_path) == ["--trust"]
+    assert "--trust" in record.push_gate_flags(tmp_path)
+    monkeypatch.setattr(record, "adopted_repos", lambda: set())
+    assert record.trust_flags(tmp_path) == []
+
+
 def test_nuget_restore_without_a_solution_restores_each_project(tmp_path: Path) -> None:
     from repo_ops_upgrade.verify import _nuget_restores
 
