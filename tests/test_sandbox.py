@@ -513,3 +513,13 @@ def test_scrubbed_run_reads_nuget_config_without_its_credentials(
     assert proc.returncode == 0, proc.stderr
     assert "https://f/v3/index.json" in proc.stdout
     assert "hunter2" not in proc.stdout
+
+
+def test_run_disables_session_bus_and_reaps_background_daemons(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+    # The orphan holds stdout open: without a pid namespace run() would wait out its 300 s sleep.
+    proc = run(
+        ["sh", "-c", 'echo "$DBUS_SESSION_BUS_ADDRESS"; sleep 300 &'], cwd=tmp_path, timeout=60
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout == "disabled:\n"

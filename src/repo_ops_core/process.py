@@ -481,6 +481,13 @@ def _sandboxed_argv(
         "--tmpfs",
         "/etc/ssh/ssh_config.d",
         "--die-with-parent",
+        # Everything the command forks dies with it, so no daemon outlives its systemd scope.
+        "--unshare-pid",
+        # The host bus socket is not bound: "disabled:" stops libdbus/GDBus autolaunching a private
+        # dbus-daemon (and gnome-keyring) that nothing would reap.
+        "--setenv",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "disabled:",
     ]
     if not network:
         argv.append("--unshare-net")

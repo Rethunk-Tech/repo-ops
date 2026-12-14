@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - A non-canary gh-actions bump pins the sha nomad-hud's act run stamped, when it is untagged, instead of an older tag the stamp does not cover.
 - Go `behind_latest` walks successive major paths and reports the highest stable major, not only the next one.
 - Go `behind_latest` no longer treats a newer major as available when that major has only pre-release versions.
@@ -59,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - bun workspaces: a root apply that bumps member `package.json` files now commits those manifests with the lockfile instead of leaving them dirty.
@@ -88,6 +90,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - `apply` no longer treats a hand-edited manifest as a killed run's leftovers. It records the hash of every file it writes in `<git-dir>/repo-ops-inflight.json` and adopts only dirty files that still match, so an operator's edit is skipped as dirty, never reverted, and an untracked `go.sum` is never deleted. A run that wrote nothing no longer commits, and a path edited after apply is left uncommitted.
@@ -105,6 +108,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - The release workflow starts again: it failed at startup since 0.26.0's workflow change because the verify job was granted no permissions. Releases attach the built wheel and sdist again, with build provenance.
@@ -134,6 +138,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - A failed `gh` lookup of action tags (rate limit, auth, network) is no longer cached as "no tags" for six hours. Failed lookups are counted in the summary and the run exits 1 instead of printing "0 bumps".
@@ -161,6 +166,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - `sweep` skips clones of archived repositories.
@@ -178,6 +184,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - `apply` skips package lifecycle scripts and refuses Corepack URL locators.
@@ -222,6 +229,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - `apply` commits only owned edits, vetoes on action fail, restores a 600s
@@ -258,6 +266,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - Actions scanning only ever read `.github/workflows/*.yml`, so a `uses:` pin
@@ -289,6 +298,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - Digest-pinned container images never left their original tag. `check_container`
@@ -342,6 +352,7 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Auto-commits could sweep up whatever was already staged.** The commit now names its paths, so an operator's staged work stays out of repo-ops' commit.
@@ -385,6 +396,7 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`inventory` missed most of the repositories it was pointed at.** Project rows came from a fixed `root/org/project` directory walk that never looked for `.git`, so what counted as a project depended entirely on how deep a checkout happened to sit. On a host-nested tree (`<root>/<host>/<org>/<repo>`) an entire GitHub org collapsed into a single row that absorbed every manifest beneath it; checkouts nested deeper — submodules, in-tree packages — had no row at all; dot-named repositories such as `.github` were skipped as hidden directories; and plain directories that were not repositories became rows, including `node_modules`, because `SKIP_DIRS` was never applied at that level. Against the reference fleet the report went from 19 rows to 119. Rows are now git checkouts found by the same discovery `pushed` and `audit` already used, and each row's manifest walk prunes the nested checkouts that have rows of their own, so a superproject is no longer credited with its submodules' dependencies. `--flat` is unaffected.
@@ -404,6 +416,7 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`audit --fix` could not pin an exact advisory-safe version for uv projects.** `apply_remediations` had dedicated branches for node, rust, deno and go, but `py-uv` fell through to the generic path — `uv lock --upgrade` followed by `uv sync`, a broad resolver-driven bump that may leave the vulnerable transitive dependency under-fixed while dragging every other dependency along with it. The targeted applier existed but was never wired to a call site; it now issues `uv add <package>==<version>` like the other ecosystems.
@@ -435,6 +448,7 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`discover_repos` could never find a git submodule:** the underlying `find -type d -name .git` predicate structurally cannot match a submodule's `.git`, which is always a regular *file* (a gitlink pointing at `.git/modules/<name>`), never a directory. Every submodule in a monorepo was silently invisible to every scan/apply — `--submodules` only annotates parent-pointer-commit metadata and was never wired into repo discovery itself. `find` now matches `.git` as either a directory or a file. Verified against `Rethunk-Tech/Bastion`: repo count for the `actions` filter went from 3 (the top-level repo plus two submodules that happened to be reachable some other way) to the real 19.
@@ -456,6 +470,7 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Hold `ecosystem` filter silently matched nothing for JS workspaces:** `[[hold]]` rules documented `ecosystem = "js"`, but discovery labels every npm/yarn/pnpm/bun workspace `node`, so the filter matched no workspace, `resolve_hold` returned `None`, and the package was bumped past its `max_version` with no output at all. `resolve_hold` now normalizes `js`/`javascript` to `node` and `python` to `py`; an `ecosystem` value matching no known ecosystem or manager warns once on stderr rather than failing closed in silence.
@@ -493,6 +508,7 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Every bun `apply` logged a bogus `WARN corepack prepare bun@x.y.z --activate failed:` line:** `corepack_prepare` ran for all Node managers, but Corepack ships shims only for npm, pnpm, and yarn — a bun `packageManager` pin is an outright `Unsupported package manager specification` Usage Error. Corepack is now skipped entirely for managers it does not support (bun today), including the `corepack enable` call; npm/pnpm/yarn still prepare exactly as before. Purely log noise: the upgrade itself always used the real `bun` on PATH. A genuine prepare/enable failure now also falls back to stdout when stderr is empty, so the warn carries Corepack's actual message instead of trailing off blank (Corepack prints Usage Errors on stdout).
@@ -505,6 +521,7 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`--yarn-targeted-bump` / `--bun-targeted-bump` never got a chance to run against a resolutions/overrides-blocked package (#121 follow-up):** yarn's and bun's ghost-bump guard fired immediately after the first bulk update pass and raised, failing the whole workspace before the per-package targeted-bump retry loop ever executed — so enabling targeted-bump did not actually help the exact case it exists for. The initial guard now defers a blocked target to the targeted-bump retry (which can also release an unheld pin, see above) instead of hard-failing; a target still unresolved after that best-effort retry is reported via the normal `behind_latest` path, same as any other targeted-bump miss. `guards.assert_targets_resolved` is unchanged for callers with no fallback (targeted-bump disabled) — a ghost bump there still raises loudly, as it should.
@@ -517,6 +534,7 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`workflow_roundtrip_text` reformatted block-sequence indentation on a no-op load+dump:** the ruamel.yaml round-trip loader used for workflow-YAML drift checks wasn't configured with GitHub Actions' conventional sequence indent style (dash offset two spaces past the parent key), so a no-op load+dump reindented every `- item` line in a file using that style — caught by this repo's own `ci.yml` after an unrelated Action-pin bump. The actual `--actions-*` pin-rewrite path was never affected (it already used byte-preserving targeted line edits, not a full re-dump).
@@ -529,6 +547,7 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`verify` fast-path silently skipped the type-check gate for `pyrefly`-only repos (#155):** `verify.py`'s dev-deps heuristic only recognized `mypy`; repos already standardized on `pyrefly` (bakeoff, repo-ops itself, Albinogeek/Personal/tools, sagaforge, paper-trail) got no type-check gate at all instead of a failure. Added a matching `pyrefly` branch (`uv run pyrefly check .`), checked after `mypy` so a repo carrying both keeps the `mypy` gate.
@@ -542,6 +561,7 @@ repo-ops is now an apply-first tool. Across 362 recorded invocations the operato
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`apply --commit` remediation-written files dropped from root-workspace commits (#154):** a root-scanned workspace's applied remediation (e.g. `biome_schema` rewriting `biome.json`'s `$schema` URL after a `@biomejs/biome` bump) is now staged alongside the lockfile — previously it was silently dropped, since the basename-only root match only ever considered the package manager's own manifest/lockfile. `upgrade_scoped_paths()` now unions in each applied remediation hook's own declared `files`, so this also covers future remediations that write a root-level file outside the manager's manifest/lockfile.
@@ -552,6 +572,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`apply` sibling-workspace dirty-skip false positive (#152):** the dirty-worktree check is now snapshotted once per repo bundle before any of its workspaces are processed, instead of re-checked live before each workspace — an earlier workspace's own already-applied (not yet committed) changes in the same repo/run no longer make every later sibling workspace look dirty and get skipped outright.
@@ -569,6 +590,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`container-refresh-sha` multi-stage digest drift (#151):** every `FROM ...@sha256:...` occurrence is now checked and refreshed independently instead of deduping by image:tag — a stage that already carries the current digest no longer shadows a sibling stage with a stale one, and apply patches every line with an outdated ref (registry digest lookups remain deduped per image:tag).
@@ -595,6 +617,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Hatch plan/apply alignment:** without `uv.lock` and without `--migrate-to-uv-lock`, check no longer reports actionable drift (apply was already a no-op).
@@ -615,6 +638,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`apply`/`plan` `--json`/`--json-out` no longer drops co-located non-container workspaces:** result reconciliation keyed only by path, so a Dockerfile next to `package.json` (or any other manifest) overwrote the earlier ecosystem's result with the container one. Keys are now `(path, manager)`. (#146)
@@ -640,6 +664,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **npm/pnpm behind-latest hints are targeted-bump-aware**, matching yarn (#131 parity): once the targeted-bump flag was passed, the hint reports the fallback was attempted instead of re-suggesting a flag or claiming "no latest mode" applies; bun joins the same map.
@@ -660,6 +685,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`audit --fix` now actually patches bun workspaces:** bun had no advisory-safe-version override mechanism (unlike npm/pnpm/yarn) and no per-package remediation extraction from `bun audit --json`, so `--fix` silently no-opped for bun-managed repos while reporting success.
@@ -712,6 +738,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **actionlint shellcheck warnings no longer fail the run:** actionlint findings were treated as a single binary pass/fail on the process exit code, so a cosmetic shellcheck warning (e.g. `SC2034:warning` "unused variable") was promoted to a fatal entry under `Failures:` and forced exit code 1. Findings are now classified per-severity — only error-class findings (native actionlint errors, shellcheck `:error:`) under `lint_level=block` are fatal; warning/info/style shellcheck findings (and all of `lint_level=warn`) become non-fatal `warn` rows and pin bumps proceed. Unrecognized output stays fatal (conservative default).
@@ -731,6 +758,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Yarn extraction concurrency cap (`--yarn-jobs` / `REPO_OPS_YARN_MAX_CONCURRENCY`, default 2):** the workspace `--jobs` pool could launch one Yarn Berry isolated-copy extraction per worker, each unpacking its cache into `/tmp` — on large monorepos this exhausted the disk (`ENOSPC`) and failed otherwise-valid yarn checks. Concurrent yarn extractions are now bounded by a process-wide semaphore, independently of `--jobs`, so non-yarn ecosystems keep full parallelism.
@@ -752,6 +780,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Codebase audit batch** (correctness fixes across all ecosystems): config TOML loads on Python 3.10 (`tomli` fallback); the no-`tomllib` warning fires once; first-run state cache is thread-safe under the worker pool; common-dir dedup keeps the first-seen path; `install-skill --dry-run` exits 0 on an existing target; `verify.skip=true` no longer marks a workspace failed; per-repo `verify.timeout` is honored for hatch/pip-tools/poetry/`go mod verify`; remediations are skipped when an apply already failed; commit scoping never sweeps a pre-dirty workflow; the commit-skip reason carries the real verify error.
@@ -788,6 +817,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **yarn ghost bumps now detected:** `apply_yarn` resolves intended targets (resolutions-stripped probe) and runs the shared ghost-bump guard after apply — a `resolutions` pin blocking an upgrade now fails the workspace instead of silently reaching commit. Plug'n'Play workspaces honestly skip the guard with a note. (#121)
@@ -816,6 +846,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Actions-only commits no longer sweep pre-existing dirty files:** the post-apply commit stages only paths this run actually modified (workspace lockfiles/manifests from results plus explicitly bumped workflow paths) — a pre-dirty `yarn.lock` stays dirty instead of riding along in a `chore(ci)` commit. Also fixed sibling-directory prefix matching (`packages/foo` vs `packages/foobar`). (#116)
@@ -838,6 +869,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **yarn conservative mode actually upgrades now:** default (non-latest) mode ran bare `yarn up`, a Yarn 4 no-op that resolves and installs but upgrades nothing — every run reported `0 upgrade(s)` on yarn workspaces while plain in-range bumps sat unapplied and Dependabot kept filing PRs repo-ops should have superseded. Conservative mode now runs `yarn up -R '*'` (re-resolve within existing ranges, ranges untouched); latest mode keeps behind-latest reporting and targeted bumps on top. (#114)
@@ -865,6 +897,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Actions-only repos now commit under `--commit`:** `_bundle_apply_ok` bailed with "no workspaces" before considering action bumps, so a repo with workflows but no package manifest applied action bumps to the worktree but never committed them. (#107)
@@ -916,6 +949,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **`set_version.py` show mode** now exits 1 when any manifest version is unparseable, completing the exit-code contract #98 added to the set/bump paths (the show path silently exited 0). (#100)
@@ -937,6 +971,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Actions pin update (read-only / vanished workflow file):** `update_workflow_pins` now wraps its YAML load *and* write in `OSError` handling, raising `WorkflowParseError` like `parse_workflow_uses` already did, so a read-only or mid-scan-deleted `.github/workflows/*.yml` is recorded as a failed bump instead of an uncaught `PermissionError`/`OSError` aborting the entire actions run. (#77)
@@ -967,6 +1002,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Workspace-member matching (sibling bleed):** uv/yarn/npm and Cargo workspace-member matching is now separator-bound, so a member pattern targeting `packages/foo` no longer also claims the sibling `packages/foobar`, and a bare `apps` pattern no longer claims `apps-legacy`. Previously a `startswith` prefix test with no path-boundary check silently folded sibling workspaces into a member and dropped them from the outdated scan. Fixed in place in all three checkers (`path_is_uv_workspace_child`, `path_is_yarn_workspace_child`, the upgrade `discovery` matcher). (#59)
@@ -1000,6 +1036,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Discovery:** Bare default-root `plan`/`apply` now discovers package-manifest workspaces (npm/yarn/pnpm/bun, Go, Python, Rust) at any depth below a root, not just at a fixed `<root>/<org>/<proj>` layout. The non-flat walker previously hardcoded a two-level descent, so checkouts laid out as `/usr/local/src/com.github/<org>/<repo>` (or flat roots like `~/Projects`) silently yielded **zero** workspaces while Actions drift still surfaced — a false sense of completeness. Package discovery now reuses the same depth-agnostic git-repo walk that drives Actions discovery, so both ecosystems cover the same repos. Also surfaces repos nested one level deeper (e.g. `<org>/Bastion/<repo>`) whose dependency drift was previously invisible at every root depth. (#23)
@@ -1042,6 +1079,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **CLI:** Bare subcommands (e.g. `repo-ops plan` with no path args) no longer fail with `root does not exist: <cwd>/plan`. The dispatcher forwarded `None` instead of the empty remainder list, so the handler's argparse fell back to `sys.argv[1:]` and re-consumed the subcommand token as a positional root. Bare subcommands now correctly scan `DEFAULT_ROOTS`.
@@ -1070,6 +1108,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Security / plan isolation:** Allowlist `packageManager` values; skip Corepack during plan check; Hatch plan checks use a temporary venv; `install-skill` rejects unsafe `--dest` paths; discovery validates cwd and scan roots; default `find` omits `-L` follow symlinks.
@@ -1104,6 +1143,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Bun plan:** Prefer JSON `outdated` output and filter table junk from stdout parsing ([#12](https://github.com/Rethunk-Tech/repo-ops/issues/12)).
@@ -1117,6 +1157,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Go mvs apply:** use `go get -u -t all` instead of `go get -u ./...` / `go get -t -u ./...` so transitives and indirects update in one step.
@@ -1129,6 +1170,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Bun apply:** run `bun update <pkg>@<version>` from `check_bun` results instead of `bun update --latest`, which rewrote lockfile roots to the literal `"latest"` specifier (#8).
@@ -1137,6 +1179,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **Go plan/apply:** parse `go list -m -u -json` stdout with a streaming JSON decoder so pretty-printed multi-line module objects work (previously treated output as JSONL and failed every Go root).
@@ -1145,6 +1188,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - **GitHub Actions apply:** replace workflow pins only on matched `uses:` lines so shorter tags are not applied as substrings of longer pins (#5).
@@ -1163,6 +1207,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - `repo-ops plan` / `apply` with `--json`: discovery SKIP/WARN lines no longer print during the scan; they appear in JSON `skipped` / `warnings` arrays so stdout stays a single JSON document.
@@ -1193,6 +1238,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - CLI tables: shared column padding so headers align with data (`repos-inventory`, `repos-pushed`).
@@ -1202,6 +1248,7 @@ Note: `v0.20.1` was tagged but its release build failed the `ruff format --check
 
 ### Fixed
 
+- A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - Node verify installs once: its immutable install stands in for gate's frozen install.
 
 - Discovery: find `.git` directories without pruning them away (fixes `repos-pushed` and shared repo discovery).
