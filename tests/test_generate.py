@@ -107,7 +107,7 @@ def _process_all(wss) -> list[WorkspaceResult]:
     ]
 
 
-def test_generate_runs_once_per_git_repo_and_output_lands_in_commit(
+def test_generate_runs_per_workspace_and_output_lands_in_commit(
     tmp_path: Path, monkeypatch, init_git_repo, make_workspace
 ) -> None:
     wss, _bundles = _two_workspace_repo(
@@ -132,13 +132,13 @@ def test_generate_runs_once_per_git_repo_and_output_lands_in_commit(
 
     results = _process_all(wss)
     orchestration.finish_repo_generate(results, do_verify=True)
-    assert n_generate["n"] == 1
-    assert (tmp_path / "CREDITS").read_text() == "x\n"
+    assert n_generate["n"] == 2  # once per verified workspace; finish adds none
+    assert (tmp_path / "CREDITS").read_text() == "x\nx\n"
     plan = plan_repo_commit(RepoBundle(git_repo=tmp_path, label="demo", workspaces=results))
     assert "CREDITS" in plan.files
 
 
-def test_generate_failure_fails_the_repo_verify_once(
+def test_generate_failure_fails_each_workspace_verify(
     tmp_path: Path, monkeypatch, init_git_repo, make_workspace, upgrade_args
 ) -> None:
     wss, bundles = _two_workspace_repo(
@@ -172,10 +172,10 @@ def test_generate_failure_fails_the_repo_verify_once(
         roots=[str(tmp_path)],
     )
     assert rc != 0
-    assert n_generate["n"] == 1
+    assert n_generate["n"] == 2
     results = bundles[tmp_path].workspaces
     failed = [r for r in results if r.verify_error]
-    assert len(failed) == 1
+    assert len(failed) == 2
     assert "exited 3" in (failed[0].verify_error or "")
 
 
@@ -278,7 +278,8 @@ def test_generated_output_is_verified_before_commit(
     def _verify(workspace, *, owned_edits):
         checked.append((workspace.path, (tmp_path / "CREDITS").exists()))
         if (tmp_path / "CREDITS").exists():
-            assert "CREDITS" in owned_edits
+            # An unchanged regeneration is owned by the workspace that first wrote it.
+            assert "CREDITS" in owned_edits or workspace.path != tmp_path
             return "credits gate failed"
         return None
 
@@ -307,3 +308,33 @@ def test_a_comment_only_generate_run_is_a_no_op(tmp_path: Path, init_git_repo) -
     init_git_repo(tmp_path, commit=True, filename="package.json", content="{}\n")
     (tmp_path / ".repo-ops.toml").write_text('[generate]\nrun = "# noop"\n')
     assert run_generate(tmp_path) == (None, set())
+
+
+def test_generate_runs_before_a_gate_that_checks_generated_files(
+    tmp_path: Path, monkeypatch, init_git_repo, make_workspace
+) -> None:
+    init_git_repo(tmp_path, commit=True, filename="package.json", content="{}\n")
+    (tmp_path / ".repo-ops.toml").write_text("[generate]\nrun = \"sh -c 'echo ok > CREDITS'\"\n")
+    subprocess.run(["git", "add", ".repo-ops.toml"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-qm", "generate"], cwd=tmp_path, check=True)
+
+    def _apply(workspace) -> list:
+        (workspace.path / "package.json").write_text('{"name":"changed"}\n')
+        return []
+
+    def _gate(workspace, *, owned_edits):
+        ok = (tmp_path / "CREDITS").is_file() and "CREDITS" in owned_edits
+        return None if ok else "CREDITS is out of date"
+
+    monkeypatch.setattr(orchestration.ecosystems, "apply_workspace", _apply)
+    monkeypatch.setattr(orchestration, "dispatch_remediations", lambda *_a, **_k: None)
+    monkeypatch.setattr(orchestration.verify_mod, "verify_workspace", _gate)
+    result = orchestration._process_workspace_body(
+        WorkspaceResult(workspace=make_workspace(tmp_path)),
+        do_apply=True,
+        do_verify=True,
+        allow_dirty=False,
+        on_verify_fail="keep",
+    )
+    assert result.verify_error is None
+    assert result.status != "fail"

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Apply runs `[generate].run` before each workspace's verify, so a gate that checks generated files no longer reverts every bump; the changed paths are owned edits of that workspace.
 - A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.
 - A non-canary gh-actions bump pins the sha nomad-hud's act run stamped, when it is untagged, instead of an older tag the stamp does not cover.
 - Go `behind_latest` walks successive major paths and reports the highest stable major, not only the next one.

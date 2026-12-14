@@ -66,6 +66,7 @@ class WorkspaceResult:
     overrides_audit: list[dict[str, str]] = field(default_factory=list)
     remediations: list[dict[str, Any]] = field(default_factory=list)
     verify_skipped: bool = False
+    generated: bool = False
     error: str | None = None
     verify_error: str | None = None
     verify_fail_disposition: str | None = None

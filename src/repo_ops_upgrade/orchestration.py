@@ -506,7 +506,11 @@ def _process_workspace_body(
         inflight.record(ws.git_repo, {rel: _hash(ws.git_repo, rel) for rel in result.owned_edits})
     if do_apply and do_verify and result.status != "fail" and not wrote_nothing:
         try:
-            verr = verify_mod.verify_workspace(ws, owned_edits=result.owned_edits)
+            # The gate may check generated files, so they must be fresh first.
+            verr = _record_generate(result)[0]
+            result.generated = True
+            if not verr:
+                verr = verify_mod.verify_workspace(ws, owned_edits=result.owned_edits)
         except Exception as exc:
             # A verify that cannot finish (e.g. a gate timeout) is a failed
             # verify, and must reach the revert below like any other.
@@ -603,6 +607,23 @@ def _skipped_before_apply(result: WorkspaceResult) -> bool:
     return False
 
 
+def _record_generate(result: WorkspaceResult) -> tuple[str | None, set[str]]:
+    """Run ``[generate].run`` and record the paths it changed as *result*'s owned edits."""
+    ws = result.workspace
+    generate_error, generate_rels = run_generate(ws.git_repo)
+    for rel in generate_rels:
+        path = ws.git_repo / rel
+        result.owned_edits[rel] = OwnedEdit(
+            before=None,
+            from_head=True,
+            applied=path.read_bytes() if path.is_file() else None,
+        )
+    if generate_rels:
+        result.verify_skipped = False
+        inflight.record(ws.git_repo, {rel: _hash(ws.git_repo, rel) for rel in result.owned_edits})
+    return generate_error, generate_rels
+
+
 def finish_repo_generate(results: list[WorkspaceResult], *, do_verify: bool) -> None:
     """Run ``[generate].run`` once after the last workspace that reached apply.
 
@@ -612,18 +633,10 @@ def finish_repo_generate(results: list[WorkspaceResult], *, do_verify: bool) -> 
     last = next((r for r in reversed(results) if not _skipped_before_apply(r)), None)
     if last is None:
         return
+    if last.generated:
+        return
     ws = last.workspace
-    generate_error, generate_rels = run_generate(ws.git_repo)
-    for rel in generate_rels:
-        path = ws.git_repo / rel
-        last.owned_edits[rel] = OwnedEdit(
-            before=None,
-            from_head=True,
-            applied=path.read_bytes() if path.is_file() else None,
-        )
-    if generate_rels:
-        last.verify_skipped = False
-        inflight.record(ws.git_repo, {rel: _hash(ws.git_repo, rel) for rel in last.owned_edits})
+    generate_error, generate_rels = _record_generate(last)
     if do_verify:
         verr = generate_error
         if not verr and generate_rels:
