@@ -7,6 +7,7 @@
 # pyproject.toml.
 [gates.deptry]
 run = "uv run deptry src"
+inert = ["**/*.md", "LICENSE", "docs/**"]
 
 # Coverage floor is `fail_under` in pyproject.toml; CI runs the same command.
 [gates.test]
@@ -21,3 +22,15 @@ run = 'uv build -o "$(mktemp -d)"'
 # Matches verify.yml's pyrefly invocation (explicit path, tests and scripts excluded).
 [gates.typecheck]
 run = "uv run pyrefly check . --project-excludes 'tests/**' 'scripts/**'"
+inert = ["**/*.md", "LICENSE", "docs/**"]
+
+# Detected gates that read only Python and lockfiles. test and build read
+# README.md, LICENSE and docs/ (docs-link tests, wheel metadata), so they rerun.
+[gates.format]
+inert = ["**/*.md", "LICENSE", "docs/**"]
+
+[gates.lint]
+inert = ["**/*.md", "LICENSE", "docs/**"]
+
+[gates.vuln]
+inert = ["**/*.md", "LICENSE", "docs/**"]
