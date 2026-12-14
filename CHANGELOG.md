@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The actions stage bumps owned-org tool pins in workflow run text to the latest release: `go install ...@vX`, SHA pins with a `# vX` comment, and `releases/download/vX` URLs with the sha256 line after them, taken from the release's SHA256SUMS.
+
 ### Fixed
 
 - A sandboxed command runs in its own pid namespace with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so an autolaunched dbus-daemon or gnome-keyring can no longer outlive its systemd scope.

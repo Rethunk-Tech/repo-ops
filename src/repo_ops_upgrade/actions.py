@@ -18,6 +18,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from repo_ops_core import owned
+from repo_ops_core.config import ConfigError
 from repo_ops_core.exclude import workspace_matches_exclude
 from repo_ops_core.filesystem import (
     cache_dir,
@@ -33,6 +35,7 @@ from repo_ops_core.process import once_cached, run
 from repo_ops_core.version_utils import is_prerelease, semver_tuple, version_satisfies_ceiling
 from repo_ops_core.walk import git_ignored_dirs, iter_scanned_dirs
 from repo_ops_models import ActionBump
+from repo_ops_upgrade import tool_pins
 from repo_ops_upgrade.tags import padded_semver as _tag_version
 from repo_ops_upgrade.tags import sha_matches, sha_tags_for
 from repo_ops_upgrade.workflow_uses import (
@@ -1186,6 +1189,13 @@ def _run_actionlint(
     return None
 
 
+def _owned_orgs_or_empty() -> set[str]:
+    try:
+        return owned.owned_orgs()
+    except ConfigError:
+        return set()
+
+
 def scan_actions(
     repo: Path,
     apply: bool,
@@ -1636,6 +1646,8 @@ def scan_actions(
                         detail=str(exc),
                     )
                 )
+
+        bumps.extend(tool_pins.bump_tool_pins(wf, rel, apply=apply, owned=_owned_orgs_or_empty()))
 
         # Allowed-actions policy rows from gate.
         for row in _policy.get(rel, []):
