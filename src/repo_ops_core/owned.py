@@ -141,10 +141,10 @@ def foreign_repos(
         origin = _origin(repo)
         org = _org_of(origin)
         slug = _slug_of(origin)
+        if slug in adopted:
+            continue
         if org is not None and org not in allowed:
             out[repo] = f"not our org: {repo} ({org or 'unrecognised origin'})"
-        elif slug in adopted:
-            continue
         elif "upstream" in remote_urls(repo):
             out[repo] = f"fork: {repo}"
         elif slug and origin and origin[0] == "github.com":

@@ -92,21 +92,24 @@ def test_adopted_fork_is_swept_and_other_foreign_repos_reach_the_summary(
 ) -> None:
     (tmp_path / "cfg" / "repo-ops").mkdir(parents=True)
     (tmp_path / "cfg" / "repo-ops" / "config.toml").write_text(
-        'owned_orgs = ["Rethunk-AI"]\nadopted = ["Rethunk-AI/toml-patch"]\n'
+        'owned_orgs = ["Rethunk-AI"]\nadopted = ["Rethunk-AI/toml-patch", "Community/Mod"]\n'
     )
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
     adopted = _repo(tmp_path / "tp", "git@github.com:Rethunk-AI/toml-patch.git")
     other = _repo(tmp_path / "w", "git@github.com:Rethunk-AI/wails.git")
+    helped = _repo(tmp_path / "m", "git@github.com:Community/Mod.git")
     for fork in (adopted, other):
         subprocess.run(
             ["git", "-C", str(fork), "remote", "add", "upstream", "https://github.com/x/y"],
             check=True,
         )
-    bundles = {r: RepoBundle(git_repo=r, label=r.name, workspaces=[]) for r in (adopted, other)}
+    bundles = {
+        r: RepoBundle(git_repo=r, label=r.name, workspaces=[]) for r in (adopted, other, helped)
+    }
 
     skipped = _drop_foreign(bundles)
 
-    assert list(bundles) == [adopted]
+    assert list(bundles) == [adopted, helped]
     assert skipped == [str(other)]
 
     from repo_ops_upgrade.report import build_run_summary, print_run_footer
