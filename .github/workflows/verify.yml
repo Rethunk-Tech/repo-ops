@@ -52,7 +52,7 @@ jobs:
           dir="$RUNNER_TEMP/rgit"
           mkdir -p "$dir"
           curl -fsSL --max-time 60 --retry 5 --retry-all-errors -o "$dir/rgit" \
-            "https://github.com/Rethunk-Tech/rethunk-git-cli/releases/download/v${RGIT_VERSION}/rgit-v${RGIT_VERSION}-linux-amd64"
+            "https://github.com/Rethunk-Tech/rethunk-git-cli/releases/download/v4.0.0/rgit-v${RGIT_VERSION}-linux-amd64"
           echo "$RGIT_SHA256  $dir/rgit" | sha256sum -c -
           chmod +x "$dir/rgit"
           echo "$dir" >> "$GITHUB_PATH"
