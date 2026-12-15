@@ -20,7 +20,7 @@ _GO_INSTALL_RE = re.compile(
     r"(?P<ref>v\d[\w.+-]*|[0-9a-f]{40})(?P<comment>[ \t]*#[ \t]*v\d[\w.+-]*)?"
 )
 _DOWNLOAD_RE = re.compile(
-    r"github\.com/(?P<slug>[\w.-]+/[\w.-]+)/releases/download/(?P<tag>[^/\s]+)/(?P<asset>[^\s\"']+)"
+    r"github\.com/(?P<slug>[\w.-]+/[\w.-]+)/releases/download/(?P<tag>[\w.+-]+)/(?P<asset>[^\s\"']+)"
 )
 _SHA256_RE = re.compile(r"\b[0-9a-f]{64}\b")
 

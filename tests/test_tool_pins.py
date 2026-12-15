@@ -73,3 +73,19 @@ def test_plan_reports_without_writing(tmp_path: Path, write_workflow: Any) -> No
 
     assert bumps
     assert wf.read_text(encoding="utf-8") == _WORKFLOW
+
+
+def test_variable_tag_download_is_not_a_pin(tmp_path: Path, write_workflow: Any) -> None:
+    write_workflow(
+        tmp_path,
+        f"""on: push
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsSL https://{_G}/releases/download/v${{GATE_VERSION}}/gate-linux-amd64
+""",
+    )
+    with patch("repo_ops_upgrade.tool_pins.run_gh", side_effect=_gh):
+        bumps, _ = scan_actions(tmp_path, apply=False)
+    assert [b for b in bumps if (b.detail or "").startswith("tool pin")] == []
