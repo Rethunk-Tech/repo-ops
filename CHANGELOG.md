@@ -13,7 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A dotnet SDK bump the machine has no installed SDK for is no longer proposed or listed as held; the candidate stops at the newest installed patch in its band.
 
 - Verify passes `--trust` to gate for a repo listed in `adopted`, so an adopted foreign-org repo without a `.gate.toml` is no longer refused; unlisted foreign repos still are.
 - A NuGet project with floating versions (`5.4.*`) runs its verify gates online with the audit on: the offline `NuGetAudit=false` changed the restore's dgspec and forced a feed query that failed with NU1301.
