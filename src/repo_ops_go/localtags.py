@@ -11,6 +11,7 @@ import functools
 import io
 import re
 import subprocess
+import sys
 import tarfile
 import zipfile
 from dataclasses import dataclass
@@ -98,6 +99,14 @@ def local_pins(requires: dict[str, str]) -> list[LocalPin]:
         if found is None or not current:
             continue
         clone = found[1]
+        subdir = "/".join(_MAJOR_RE.sub("", module).split("/")[3:])
+        if subdir:
+            print(
+                f"module {module} lives in a subdirectory ({subdir}): "
+                "local tags are not supported, pin unchanged",
+                file=sys.stderr,
+            )
+            continue
         mod = run_git(clone, "show", "HEAD:go.mod", timeout=GIT_TIMEOUT)
         m = _MODULE_LINE.search(mod.stdout) if mod.returncode == 0 else None
         if not m or m.group(1) != module:

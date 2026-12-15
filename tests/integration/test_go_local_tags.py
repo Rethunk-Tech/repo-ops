@@ -102,3 +102,10 @@ def test_dirty_clone_is_refused(fleet: tuple[Path, Workspace]) -> None:
     finally:
         go.set_local_tags(False)
     assert "v1.0.0" in (ws.path / "go.mod").read_text()
+
+
+def test_subdirectory_module_is_refused(
+    fleet: tuple[Path, Workspace], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert localtags.local_pins({"github.com/acme/leaf/sub": "v1.0.0"}) == []
+    assert "lives in a subdirectory (sub): local tags are not supported" in capsys.readouterr().err
