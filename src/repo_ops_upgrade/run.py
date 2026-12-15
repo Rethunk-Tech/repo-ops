@@ -39,6 +39,7 @@ from repo_ops_core.parallel import run_bounded_pool
 from repo_ops_core.process import isolate_user_config
 from repo_ops_core.tee import tee_stdout_stderr
 from repo_ops_core.text import first_error_line
+from repo_ops_go import go as go_mod
 from repo_ops_models import ActionBump, RepoBundle, Workspace, WorkspaceResult
 from repo_ops_upgrade import (
     actions,
@@ -531,6 +532,7 @@ def _run_upgrade_body(
 ) -> int:
     # Apply commits each verified repo unless told not to; an unverified apply
     # never commits.
+    go_mod.set_local_tags(apply and _cli_flag(args, "local_tags"))
     commit = apply and not _cli_flag(args, "no_commit") and not _cli_flag(args, "no_verify")
     if apply and _cli_flag(args, "no_verify") and not _cli_flag(args, "no_commit"):
         print("[commit skip]: verify was skipped so commit was skipped")
@@ -1045,6 +1047,14 @@ def _run_upgrade_body(
         dry_run=not apply,
     )
     _print_dirty_skip_table(bundles)
+    if taken := go_mod.local_pins_taken():
+        print("---")
+        print("Pins taken from unpushed local tags (Go)")
+        for p in taken:
+            print(f"  {p.module} {p.current} -> {p.tag} @ {p.sha}")
+        print(
+            "Push each tag from exactly that commit; a tag on any other commit makes go.sum wrong."
+        )
     for bundle in bundles.values():
         for wr in bundle.workspaces:
             wr.owned_edits = {}

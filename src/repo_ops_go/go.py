@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import contextvars
 import functools
 import json
 import logging
 import re
 import subprocess
+import sys
+import tempfile
+import threading
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -37,6 +41,7 @@ from repo_ops_core.version_utils import (
     semver_tuple,
     version_satisfies_ceiling,
 )
+from repo_ops_go import localtags
 from repo_ops_go.vulndb import safe_go_target
 from repo_ops_models import Change, Workspace
 
@@ -55,8 +60,29 @@ _GO_DIRECTIVE_RE = re.compile(r"^go\s+(\d+\.\d+(?:\.\d+)?)[ \t]*(?://.*)?$", re.
 _go_work_dirs: dict[Path, Path] = {}
 
 
+# Set for one apply_go run that serves unpushed local tags from a temp file proxy.
+_extra_env: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar(
+    "go_env", default=None
+)
+_use_local_tags = False
+_local_pins_taken: list[localtags.LocalPin] = []
+_taken_lock = threading.Lock()
+
+
+def set_local_tags(enabled: bool) -> None:
+    global _use_local_tags
+    _use_local_tags = enabled
+    _local_pins_taken.clear()
+
+
+def local_pins_taken() -> list[localtags.LocalPin]:
+    return list(_local_pins_taken)
+
+
 def _go(args: list[str], cwd: Path, timeout: float) -> subprocess.CompletedProcess[str]:
-    return run(["go", *args], cwd, timeout=timeout, env=GO_MODULE_MODE_ENV)
+    return run(
+        ["go", *args], cwd, timeout=timeout, env={**GO_MODULE_MODE_ENV, **(_extra_env.get() or {})}
+    )
 
 
 def register_go_work_dir(ws_path: Path, go_work_dir: Path) -> None:
@@ -674,7 +700,11 @@ def check_go(ws: Workspace) -> tuple[list[Change], list[Change]]:
     work_changes: list[Change] = []
     if go_work_dir is not None:
         work_changes = _plan_go_work_directive_changes(go_work_dir)
-    return work_changes + dep_changes, _newer_major_rows(ws)
+    local = [
+        Change(p.module, p.current, f"pin behind local tag {p.tag} (unpushed)")
+        for p in localtags.local_pins(_gomod_requires(ws) or {})
+    ]
+    return work_changes + dep_changes, _newer_major_rows(ws) + local
 
 
 def _apply_go_work_directive(ws: Workspace) -> None:
@@ -709,9 +739,40 @@ def tidy_go_module(ws: Workspace) -> None:
 def apply_go(ws: Workspace) -> None:
     if not guard_tool_writes(ws.git_repo, "go", ws.path / "go.mod", ws.path / "go.sum"):
         return
+    if not _use_local_tags:
+        _apply_go(ws)
+        return
+    accepted = []
+    for pin in localtags.local_pins(_gomod_requires(ws) or {}):
+        why = localtags.refusal(pin)
+        if why:
+            print(
+                f"[local-tags] {ws.label}: not taking {pin.module}@{pin.tag}: {why}",
+                file=sys.stderr,
+            )
+        else:
+            accepted.append(pin)
+    if not accepted:
+        _apply_go(ws)
+        return
+    with tempfile.TemporaryDirectory(prefix="repo-ops-goproxy-") as tmp:
+        token = _extra_env.set(localtags.build_proxy(accepted, Path(tmp)))
+        try:
+            _apply_go(ws, [f"{p.module}@{p.tag}" for p in accepted])
+        finally:
+            _extra_env.reset(token)
+    with _taken_lock:
+        _local_pins_taken.extend(accepted)
+
+
+def _apply_go(ws: Workspace, local_targets: list[str] | None = None) -> None:
     # 1. Sync go.work directive first (prevents downstream go list failures).
     _apply_go_work_directive(ws)
 
+    if local_targets:
+        proc = _go(["get", "--", *local_targets], ws.path, timeout=TIMEOUT_APPLY)
+        if proc.returncode != 0:
+            _raise_classified(proc.stderr, "go get (local tags) failed", ws.path)
     before = _gomod_requires(ws)
     targets = _explicit_go_get_targets(ws)
     for i in range(0, len(targets), _GO_GET_BATCH):

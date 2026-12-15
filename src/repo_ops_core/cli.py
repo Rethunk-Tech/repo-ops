@@ -208,6 +208,12 @@ def build_upgrade_parser(*, apply: bool) -> argparse.ArgumentParser:
             help="Leave changes uncommitted (default: one commit per verified repo; never pushes).",
         )
         parser.add_argument(
+            "--local-tags",
+            action="store_true",
+            help="Go: take fleet pins from a sibling clone's newest unpushed tag via a temporary "
+            "file proxy (only go.mod/go.sum change; the tags must be pushed from those commits).",
+        )
+        parser.add_argument(
             "--no-verify",
             action="store_true",
             help="Skip verification (implies --no-commit).",

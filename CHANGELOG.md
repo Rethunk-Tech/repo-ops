@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Go: `plan` and `report` show `pin behind local tag vX (unpushed)` when a fleet module pin trails the newest tag in the sibling clone that is not on origin.
+- `apply --local-tags` takes those pins through a temporary file proxy (go.mod/go.sum only), refuses a tag not reachable from the clone's HEAD or a dirty clone, and lists each pin with its commit sha.
+
 ### Fixed
 
 - `tool-pins` ignores `releases/download` URLs whose tag is a shell variable (`v${RGIT_VERSION}`) instead of proposing a literal that desyncs the variable.

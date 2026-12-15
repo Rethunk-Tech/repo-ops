@@ -20,7 +20,7 @@ Each apply holds a lock in the checkout's git dir until it has committed; a repo
 
 `plan` reports what `apply` would do and writes nothing, except that Yarn checks run `corepack prepare` in a temporary copy. `apply` makes the changes, runs remediations, verifies each workspace, and commits.
 
-Shared flags: `root ...`, `--exclude PAT`, `--jobs N` (default `max(4, min(8, cpus/4))`), `-v` / `--verbose`, `--filter ECO` (`node|go|rust|py|dotnet|container|actions|submodules`), `--manager MANAGER`. `apply` also takes `--no-commit`, `--no-verify` (which implies `--no-commit`), and `--retry-failed [RUN]`.
+Shared flags: `root ...`, `--exclude PAT`, `--jobs N` (default `max(4, min(8, cpus/4))`), `-v` / `--verbose`, `--filter ECO` (`node|go|rust|py|dotnet|container|actions|submodules`), `--manager MANAGER`. `apply` also takes `--local-tags` (below), `--no-commit`, `--no-verify` (which implies `--no-commit`), and `--retry-failed [RUN]`.
 
 Every run writes `$XDG_STATE_HOME/repo-ops/runs/<utc>-<pid>-<cmd>/log` and `report.json` (the newest 50 runs are kept) and prints both paths last. `apply` then prints one line per failed, skipped or held package (first error line only). The human report lists only repos with something to show; `report.json` has every row plus a `summary` block.
 
@@ -29,6 +29,8 @@ Every run writes `$XDG_STATE_HOME/repo-ops/runs/<utc>-<pid>-<cmd>/log` and `repo
 ### What moves
 
 Every dependency moves to its newest release, across semver ranges and, except for Go, majors. Go reports a newer major (`newer major vN`, from proxy.golang.org) in plan output and `behind_latest` but never crosses it. Each package manager first runs its own update, then a targeted bump for anything still behind; a targeted bump is kept only when the workspace still installs and the version actually advances, otherwise the snapshot is restored.
+
+**Unpushed local tags (Go only).** When a dependent's pin on a module of an owned org is behind the newest stable `vX.Y.Z` tag of that module's sibling clone (found under the scanned roots by origin slug) and the tag is not on origin, `plan` and `report` list `pin behind local tag vX (unpushed)` as a behind-latest row, apart from a pin that is merely behind a pushed release. `apply --local-tags` takes those pins: it serves the tags from a file GOPROXY built in the run's temp dir, runs `go get` and `go mod tidy` with that proxy in the process environment only, and commits go.mod/go.sum like any apply (no `replace`, nothing persisted). It refuses a tag whose commit is not an ancestor of the clone's HEAD, and a clone with uncommitted changes. The run footer lists each pin with its exact commit sha: push each tag from that commit, or go.sum will not match the published module. npm and uv lockfiles carry registry integrity, so this does not apply to them.
 
 | Ecosystem | Update |
 | --- | --- |
