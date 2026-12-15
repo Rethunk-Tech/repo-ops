@@ -7,8 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-14
+
+### Changed
+
+- **BREAKING:** `plan` exits 3 when a plan fails (a failed check or lookup, or a refused named root) and keeps exit 1 for drift only. Migration: scripts that treated any non-zero `plan` exit as drift must treat 1 as drift and 3 as failure.
+
 ### Added
 
+- Container scan: workflow `services:`/`container:` images and Helm values image pins beside `Chart.yaml` are read and checked.
+- `report --list` lists run ids with their mode and exit code.
+- Go modules report a newer major as `behind_latest`.
+- `go install` and `npx`/`bunx` tool pins in workflow run lines are managed.
+- Expo honors exclude ranges that contain the bundled spec.
+- A NuGet SDK bump past every installed SDK reports as held, with its reason.
 - The actions stage bumps owned-org tool pins in workflow run text to the latest release: `go install ...@vX`, SHA pins with a `# vX` comment, and `releases/download/vX` URLs with the sha256 line after them, taken from the release's SHA256SUMS.
 
 ### Fixed
