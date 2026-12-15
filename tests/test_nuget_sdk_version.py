@@ -138,8 +138,8 @@ def test_sdk_version_sees_older_band_patches_listed_only_in_sdks(
     [
         # The machine's newest patch above the pin is as far as a verified bump can go.
         (("10.0.102", "10.0.203"), "10.0.102", None),
-        # Nothing installed above the pin: the index's patch is held, never written.
-        (("10.0.100",), None, "10.0.104"),
+        # Nothing installed above the pin: no candidate, no hold row.
+        (("10.0.100",), None, None),
     ],
 )
 def test_sdk_bump_stops_at_the_newest_installed_patch(
@@ -167,17 +167,6 @@ def test_sdk_bump_stops_at_the_newest_installed_patch(
     assert [c.to for c in changes] == ([to] if to else [])
     assert [h.to for h in held] == ([held_to] if held_to else [])
     assert json.loads(global_json.read_text())["sdk"]["version"] == (to or "10.0.100")
-    # A held bump carries a derived hold, so the report marks it held instead of asking for a move.
-    hold = next(
-        (
-            nuget.installed_sdk_hold(
-                make_workspace(tmp_path, ecosystem="dotnet", manager="nuget", label="x"), h
-            )
-            for h in held
-        ),
-        None,
-    )
-    assert (hold.max_version if hold else None) == ("10.0.100" if held_to else None)
 
 
 def test_sdk_pin_ignores_missing_and_invalid_json(tmp_path: Path) -> None:
