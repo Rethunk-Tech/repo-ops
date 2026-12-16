@@ -659,6 +659,7 @@ def _run_upgrade_body(
         emit_progress: bool = True,
         repo_workspaces: Sequence[Workspace] = (),
         check_foreign: bool = True,
+        deferred_verify: list[Callable[[], WorkspaceResult]] | None = None,
     ) -> WorkspaceResult:
         # Guard the worker body: a raising worker must surface as a FAILED
         # workspace, not get silently dropped from results and reported clean
@@ -675,6 +676,7 @@ def _run_upgrade_body(
                 emit_progress=emit_progress,
                 repo_workspaces=repo_workspaces,
                 check_foreign=check_foreign,
+                deferred_verify=deferred_verify,
             )
         except Exception as exc:
             wr.status = "fail"
@@ -696,6 +698,8 @@ def _run_upgrade_body(
         repo_before = capture_worktree_state(bundle.git_repo) if rollback_on_veto else None
         expected: WorktreeState | None = None
         started_dirty = is_git_dirty(bundle.git_repo) if apply and allow_dirty else None
+        # Verify judges the repo's gate, so it waits until every sibling applied.
+        pending: list[Callable[[], WorkspaceResult]] = []
         for wr in bundle.workspaces:
             dirty = started_dirty
             if apply and not allow_dirty:
@@ -711,10 +715,13 @@ def _run_upgrade_body(
                 # A sibling's own uncommitted writes (go.work, a shared lockfile)
                 # are not foreign dirt: only the tree as found is judged.
                 check_foreign=not results,
+                deferred_verify=pending,
             )
             results.append(updated)
             if apply and not allow_dirty:
                 expected = capture_worktree_state(bundle.git_repo)
+        for verify in pending:
+            verify()
         if apply:
             orchestration.finish_repo_generate(results, do_verify=not _cli_flag(args, "no_verify"))
         orchestration._emit_progress_grouped(results)

@@ -88,3 +88,48 @@ def test_verify_runs_when_the_apply_wrote_a_file(
     result, verified = _run(monkeypatch, ws, writes='{"name":"changed"}\n')
     assert verified == [str(tmp_path)]
     assert result.verify_skipped is False
+
+
+def test_deferred_verify_sees_every_sibling_workspace_applied(
+    tmp_path, monkeypatch, init_git_repo, make_workspace
+):
+    """Verify passes only with both siblings' edits present, so it must wait for both."""
+    init_git_repo(tmp_path, commit=True, filename="a.txt", content="0\n")
+    (tmp_path / "b.txt").write_text("0\n", encoding="utf-8")
+    subprocess.run(["git", "add", "b.txt"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-m", "b"], cwd=tmp_path, check=True)
+    sub_a, sub_b = tmp_path / "a", tmp_path / "b2"
+    sub_a.mkdir()
+    sub_b.mkdir()
+    wss = [make_workspace(sub_a), make_workspace(sub_b)]
+
+    def _apply(workspace: Any) -> list:
+        name = "a.txt" if workspace.path == sub_a else "b.txt"
+        (tmp_path / name).write_text("1\n", encoding="utf-8")
+        return []
+
+    def _verify(_w: Any, **_k: Any) -> str | None:
+        both = all((tmp_path / n).read_text() == "1\n" for n in ("a.txt", "b.txt"))
+        return None if both else "needs both workspaces"
+
+    monkeypatch.setattr(orchestration.ecosystems, "apply_workspace", _apply)
+    monkeypatch.setattr(orchestration, "dispatch_remediations", lambda *a, **k: None)
+    monkeypatch.setattr(orchestration.verify_mod, "verify_workspace", _verify)
+    pending: list = []
+    results = [
+        orchestration._process_workspace_body(
+            WorkspaceResult(workspace=ws),
+            do_apply=True,
+            do_verify=True,
+            allow_dirty=True,
+            on_verify_fail="report",
+            deferred_verify=pending,
+            check_foreign=ws is wss[0],
+        )
+        for ws in wss
+    ]
+    assert len(pending) == 2
+    assert all(r.verify_error is None for r in results)
+    for run in pending:
+        run()
+    assert all(r.status != "fail" and r.verify_error is None for r in results)

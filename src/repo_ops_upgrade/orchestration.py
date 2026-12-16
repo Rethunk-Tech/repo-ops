@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import date
 from itertools import groupby
@@ -129,6 +129,7 @@ def process_workspace(
     emit_progress: bool = True,
     repo_workspaces: Sequence[Workspace] = (),
     check_foreign: bool = True,
+    deferred_verify: list[Callable[[], WorkspaceResult]] | None = None,
 ) -> WorkspaceResult:
     _t0 = time.monotonic()
     out = _process_workspace_body(
@@ -140,6 +141,7 @@ def process_workspace(
         repo_started_dirty=repo_started_dirty,
         repo_workspaces=repo_workspaces,
         check_foreign=check_foreign,
+        deferred_verify=deferred_verify,
     )
     elapsed = time.monotonic() - _t0
     out.elapsed_s = elapsed
@@ -363,6 +365,7 @@ def _process_workspace_body(
     biome_held: bool = False,
     repo_workspaces: Sequence[Workspace] = (),
     check_foreign: bool = True,
+    deferred_verify: list[Callable[[], WorkspaceResult]] | None = None,
 ) -> WorkspaceResult:
     ws = result.workspace
     if should_exclude(str(ws.path)):
@@ -504,7 +507,12 @@ def _process_workspace_body(
         result.adopted_dirty = frozenset()
     elif result.owned_edits:
         inflight.record(ws.git_repo, {rel: _hash(ws.git_repo, rel) for rel in result.owned_edits})
-    if do_apply and do_verify and result.status != "fail" and not wrote_nothing:
+
+    def _verify_applied(refresh: bool = False) -> WorkspaceResult:
+        nonlocal applied_tree
+        if refresh:
+            # Siblings applied since: their edits are not another writer's.
+            applied_tree = capture_worktree_state(ws.git_repo)
         try:
             # The gate may check generated files, so they must be fresh first.
             verr = _record_generate(result)[0]
@@ -593,7 +601,13 @@ def _process_workspace_body(
                         on_verify_fail=on_verify_fail,
                         repo_workspaces=repo_workspaces,
                     )
+        return result
 
+    if do_apply and do_verify and result.status != "fail" and not wrote_nothing:
+        if deferred_verify is not None:
+            deferred_verify.append(lambda: _verify_applied(True))
+            return result
+        return _verify_applied()
     return result
 
 
