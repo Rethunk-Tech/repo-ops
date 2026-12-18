@@ -106,7 +106,9 @@ def _versions_pnpm_lock_regex_fallback(p: Path) -> set[str]:
                 continue
             m = _re_path.match(line)
             if m:
-                out.add(f"{m.group(1)}@{m.group(2)}")
+                token = _pnpm_key_to_name_version(f"/{m.group(1)}/{m.group(2)}", is_path=True)
+                if token:
+                    out.add(token)
                 continue
             m = _re_at.match(line)
             if m:

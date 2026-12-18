@@ -80,6 +80,18 @@ def test_versions_pnpm_lock_malformed_yaml_falls_back_to_line_scan(tmp_path: Pat
     assert versions_pnpm_lock(p) == {"foo@1.2.3", "@scope/bar@2.3.4"}
 
 
+def test_versions_pnpm_lock_malformed_yaml_fallback_v5_peer_suffix(tmp_path: Path) -> None:
+    p = tmp_path / "pnpm-lock.yaml"
+    p.write_text(
+        "packages:\n"
+        "  /lodash/4.17.21:\n"
+        "    resolution: {broken\n"
+        "  /react-dom/18.2.0(peer@18.2.0):\n"
+        "    resolution: {integrity: sha512-abc}\n"
+    )
+    assert versions_pnpm_lock(p) == {"lodash@4.17.21", "react-dom@18.2.0"}
+
+
 def test_versions_pnpm_lock_parses():
     content = """lockfileVersion: '6.0'
 
