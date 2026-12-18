@@ -11,8 +11,8 @@ follow a registry's redirect to another origin.
 
 from __future__ import annotations
 
-import json
 import http.client
+import json
 import threading
 import urllib.parse
 import urllib.request

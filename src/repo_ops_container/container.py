@@ -584,7 +584,7 @@ def _retryable_registry_error(exc: Exception) -> bool:
 
 
 def _registry_backoff() -> None:
-    time.sleep(random.uniform(0.025, 0.075))
+    time.sleep(random.uniform(0.025, 0.075))  # noqa: S311 - jitter, not security
 
 
 def _normalize_docker_image(image: str) -> tuple[str, str]:
