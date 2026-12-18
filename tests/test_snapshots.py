@@ -119,6 +119,23 @@ def test_diff_workspace_snapshots_coarse_pdm_pipenv_deno(tmp_path: Path) -> None
         assert any(c.name == name for c in changes), f"expected coarse change for {name}"
 
 
+@pytest.mark.parametrize(
+    ("name", "manager", "malformed"),
+    [
+        ("package-lock.json", "npm", b'{"packages":{"node_modules/a":null}}'),
+        ("deno.lock", "deno", b'{"specifiers":["bad"]}'),
+        ("deno.lock", "deno", b'{"packages":{"specifiers":["bad"]}}'),
+        ("deno.lock", "deno", b'{"packages":["bad"]}'),
+    ],
+)
+def test_diff_workspace_snapshots_malformed_lockfile(
+    tmp_path: Path, name: str, manager: str, malformed: bytes
+) -> None:
+    path = tmp_path / name
+    changes = diff_workspace_snapshots({path: b"{}"}, {path: malformed}, manager)
+    assert [(c.name, c.from_ver, c.to) for c in changes] == [(name, "changed", "changed")]
+
+
 def test_restore_snapshot_covers_workspace_member_manifest(tmp_path: Path) -> None:
     """A monorepo revert restores member manifests the apply edited, not only the root's."""
     (tmp_path / "package.json").write_text('{"workspaces": ["apps/*"]}')

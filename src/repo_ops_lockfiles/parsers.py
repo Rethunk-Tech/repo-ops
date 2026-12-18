@@ -35,9 +35,9 @@ def versions_npm_lock(p: Path) -> set[str]:
         return set()
     out: set[str] = set()
     pkgs = d.get("packages")
-    if pkgs:
+    if isinstance(pkgs, dict) and pkgs:
         for path, meta in pkgs.items():
-            if not path:
+            if not path or not isinstance(meta, dict):
                 continue
             name = meta.get("name") or path.rsplit("node_modules/", 1)[-1]
             ver = meta.get("version") or "?"
@@ -318,7 +318,8 @@ def versions_deno_lock(p: Path) -> set[str]:
     out: set[str] = set()
 
     # v4/v5 (Deno 2.0+): specifiers at top level
-    for resolved in (d.get("specifiers") or {}).values():
+    specifiers = d.get("specifiers")
+    for resolved in specifiers.values() if isinstance(specifiers, dict) else ():
         if isinstance(resolved, str):
             out.add(resolved)
 
@@ -333,8 +334,11 @@ def versions_deno_lock(p: Path) -> set[str]:
             out.add(f"npm:{npm_key}")
 
     # v3: packages.specifiers maps import-specifier → resolved specifier
-    pkgs = d.get("packages") or {}
-    for resolved in (pkgs.get("specifiers") or {}).values():
+    pkgs = d.get("packages")
+    if not isinstance(pkgs, dict):
+        pkgs = {}
+    specifiers = pkgs.get("specifiers")
+    for resolved in specifiers.values() if isinstance(specifiers, dict) else ():
         if isinstance(resolved, str):
             out.add(resolved)
 
