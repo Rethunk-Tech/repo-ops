@@ -57,3 +57,9 @@ def test_redact_secrets_github_token_prefixes() -> None:
     assert redact_secrets(f"auth {gho}") == "auth ***"
     for prefix in ("ghu_", "ghs_", "ghr_"):
         assert redact_secrets(prefix + "C" * 20) == "***"
+
+
+def test_redact_private_key_blocks() -> None:
+    for kind in ("", "RSA ", "OPENSSH "):
+        key = f"-----BEGIN {kind}PRIVATE KEY-----\nsecret\n-----END {kind}PRIVATE KEY-----"
+        assert redact_secrets(f"before\n{key}\nafter") == "before\n***\nafter"

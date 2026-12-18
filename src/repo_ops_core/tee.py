@@ -12,6 +12,10 @@ from pathlib import Path
 from typing import IO
 
 _SECRET_RES = (
+    re.compile(
+        r"-----BEGIN [^\r\n-]*PRIVATE KEY-----.*?-----END [^\r\n-]*PRIVATE KEY-----",
+        re.DOTALL,
+    ),
     re.compile(r"(?i)(authorization:\s*).+"),
     re.compile(r"(?i)\b(bearer\s+)\S+"),
     re.compile(r"(?i)\b(basic\s+)[A-Za-z0-9+/=]+"),
