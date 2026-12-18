@@ -537,6 +537,26 @@ def test_inflight_forget_drops_the_path(tmp_path: Path, init_git_repo) -> None:
     assert inflight.load(tmp_path) == {"b": "i"}
 
 
+def test_concurrent_inflight_records_keep_distinct_paths(tmp_path: Path, init_git_repo) -> None:
+    init_git_repo(tmp_path, commit=True)
+    entries = {"a": "hash-a", "b": "hash-b"}
+    for path in entries:
+        (tmp_path / path).write_text(f"content for {path}\n")
+
+    start = threading.Barrier(len(entries))
+
+    def record(path: str, digest: str) -> None:
+        start.wait()
+        inflight.record(tmp_path, {path: digest})
+
+    with ThreadPoolExecutor(max_workers=len(entries)) as pool:
+        futures = [pool.submit(record, path, digest) for path, digest in entries.items()]
+        for future in futures:
+            future.result()
+
+    assert inflight.load(tmp_path) == entries
+
+
 def test_restore_deletes_a_file_head_never_had_and_resets_one_it_has(repo: Path) -> None:
     (repo / "new.lock").write_text("created by an earlier run\n")
     (repo / "package.json").write_text('{"dependencies":{"turbo":"9.0.0"}}\n')
