@@ -9,12 +9,14 @@ from unittest.mock import patch
 import pytest
 from _helpers import completed_proc
 
+from repo_ops_go import go
 from repo_ops_go.go import (
     _changes_from_go_list_json,
     _explicit_go_get_targets,
     _raise_on_downgrade,
     _valid_go_get_target,
     apply_go,
+    check_go,
 )
 
 
@@ -38,6 +40,49 @@ def test_changes_from_go_list_json_pretty_printed(tmp_path, make_workspace) -> N
         changes = _changes_from_go_list_json(ws)
     assert len(changes) == 2
     assert {c.name for c in changes} == {"example.com/a", "example.com/b"}
+
+
+def test_check_go_reuses_one_workspace_gomod_parse(tmp_path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
+    listing = json.dumps(
+        {
+            "Path": "example.com/dep",
+            "Version": "v1.0.0",
+            "Update": {"Path": "example.com/dep", "Version": "v1.1.0"},
+        }
+    )
+    gomod = json.dumps(
+        {
+            "Require": [
+                {"Path": "example.com/dep", "Version": "v1.0.0"},
+            ]
+        }
+    )
+    commands: list[list[str]] = []
+
+    def fake_go(args, cwd, timeout):
+        commands.append(list(args))
+        if args == ["mod", "edit", "-json"]:
+            return completed_proc(0, gomod, "")
+        if args == ["list", "-m", "-u", "-e", "-json", "all"]:
+            return completed_proc(0, listing, "")
+        raise AssertionError(f"unexpected go command: {args}")
+
+    with (
+        patch.object(go, "_go", side_effect=fake_go),
+        patch.object(go, "_held_target", side_effect=lambda _ws, _path, _current, target: target),
+        patch.object(
+            go, "_screened_target", side_effect=lambda _ws, _path, _current, target: target
+        ),
+        patch.object(go, "_newer_major_latest", return_value=None),
+        patch.object(go, "has_active_holds", return_value=False),
+        patch.object(go.localtags, "local_pins", return_value=[]),
+    ):
+        changes, behind = check_go(ws)
+
+    assert [(change.name, change.to) for change in changes] == [("example.com/dep", "v1.1.0")]
+    assert behind == []
+    assert commands.count(["mod", "edit", "-json"]) == 1
 
 
 def _fake_run_with_gomod(list_stdout: str, require_paths: list[str]):

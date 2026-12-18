@@ -222,8 +222,7 @@ def _gomod_require_paths(ws: Workspace) -> set[str] | None:
     return None if requires is None else set(requires)
 
 
-def _gomod_requires(ws: Workspace, gomod: str | None = None) -> dict[str, str] | None:
-    """Map each ``require`` path of the workspace's go.mod (or *gomod*) to its recorded version (``""`` if absent)."""
+def _gomod_document(ws: Workspace, gomod: str | None = None) -> dict | None:
     proc = _go(
         ["mod", "edit", "-json", *([gomod] if gomod else [])], ws.path, timeout=TIMEOUT_CHECK
     )
@@ -233,14 +232,22 @@ def _gomod_requires(ws: Workspace, gomod: str | None = None) -> dict[str, str] |
         doc = json.loads(proc.stdout)
     except json.JSONDecodeError:
         return None
-    if not isinstance(doc, dict):
-        return None
-    requires = doc.get("Require") or []
+    return doc if isinstance(doc, dict) else None
+
+
+def _gomod_requirements(document: dict) -> dict[str, str]:
+    requires = document.get("Require") or []
     return {
         r["Path"]: str(r.get("Version") or "")
         for r in requires
         if isinstance(r, dict) and isinstance(r.get("Path"), str)
     }
+
+
+def _gomod_requires(ws: Workspace, gomod: str | None = None) -> dict[str, str] | None:
+    """Map each ``require`` path of the workspace's go.mod (or *gomod*) to its recorded version (``""`` if absent)."""
+    document = _gomod_document(ws, gomod)
+    return None if document is None else _gomod_requirements(document)
 
 
 def _raise_on_downgrade(before: dict[str, str] | None, after: dict[str, str] | None) -> None:
@@ -554,10 +561,14 @@ def _go_list_updates(ws: Workspace) -> Iterator[dict]:
         yield mod
 
 
-def _screened_go_updates(ws: Workspace) -> Iterator[tuple[str, str, str]]:
+def _screened_go_updates(
+    ws: Workspace,
+    recorded: set[str] | None = None,
+    *,
+    read_recorded: bool = True,
+) -> Iterator[tuple[str, str, str]]:
     """``(path, current, target)`` for each recorded require that has a held, screened update."""
-    recorded: set[str] | None = None
-    have_recorded = False
+    have_recorded = not read_recorded
     for mod in _go_list_updates(ws):
         update = mod.get("Update")
         if not update:
@@ -578,8 +589,16 @@ def _screened_go_updates(ws: Workspace) -> Iterator[tuple[str, str, str]]:
             yield path, current, screened
 
 
-def _changes_from_go_list_json(ws: Workspace) -> list[Change]:
-    return [Change(path, cur or "?", new) for path, cur, new in _screened_go_updates(ws)]
+def _changes_from_go_list_json(
+    ws: Workspace,
+    recorded: set[str] | None = None,
+    *,
+    read_recorded: bool = True,
+) -> list[Change]:
+    return [
+        Change(path, cur or "?", new)
+        for path, cur, new in _screened_go_updates(ws, recorded, read_recorded=read_recorded)
+    ]
 
 
 def _explicit_go_get_targets(ws: Workspace) -> list[str]:
@@ -656,18 +675,17 @@ def _newer_major_latest(path: str) -> tuple[str, int] | None:
     return best
 
 
-def _newer_major_rows(ws: Workspace) -> list[Change]:
+def _newer_major_rows(
+    ws: Workspace, document: dict | None = None, *, read_document: bool = True
+) -> list[Change]:
     """Report-only ``behind_latest`` rows: apply never crosses a Go major path."""
-    proc = _go(["mod", "edit", "-json"], ws.path, timeout=TIMEOUT_CHECK)
-    if proc.returncode != 0:
-        return []
-    try:
-        doc = json.loads(proc.stdout)
-    except json.JSONDecodeError:
+    if read_document:
+        document = _gomod_document(ws)
+    if document is None:
         return []
     direct = [
         r
-        for r in (doc.get("Require") if isinstance(doc, dict) else None) or []
+        for r in document.get("Require") or []
         if isinstance(r, dict) and not r.get("Indirect") and isinstance(r.get("Path"), str)
     ]
     with ThreadPoolExecutor(max_workers=_PROBE_WORKERS) as pool:
@@ -693,7 +711,16 @@ def _newer_major_rows(ws: Workspace) -> list[Change]:
 
 def check_go(ws: Workspace) -> tuple[list[Change], list[Change]]:
     """``(changes, behind_latest)``; behind_latest lists direct modules with a newer major."""
-    dep_changes = _filter_held_go_changes(ws, _changes_from_go_list_json(ws))
+    document = _gomod_document(ws)
+    requires = _gomod_requirements(document) if document is not None else None
+    dep_changes = _filter_held_go_changes(
+        ws,
+        _changes_from_go_list_json(
+            ws,
+            set(requires) if requires is not None else None,
+            read_recorded=False,
+        ),
+    )
 
     # Prepend go.work directive sync changes (textual parse, no subprocess).
     go_work_dir = _go_work_dirs.get(ws.path.resolve())
@@ -702,9 +729,9 @@ def check_go(ws: Workspace) -> tuple[list[Change], list[Change]]:
         work_changes = _plan_go_work_directive_changes(go_work_dir)
     local = [
         Change(p.module, p.current, f"pin behind local tag {p.tag} (unpushed)")
-        for p in localtags.local_pins(_gomod_requires(ws) or {})
+        for p in localtags.local_pins(requires or {})
     ]
-    return work_changes + dep_changes, _newer_major_rows(ws) + local
+    return work_changes + dep_changes, _newer_major_rows(ws, document, read_document=False) + local
 
 
 def _apply_go_work_directive(ws: Workspace) -> None:
