@@ -370,8 +370,11 @@ def test_registry_forbidden_is_reported_as_lookup_failure(
     (tmp_path / "Dockerfile").write_text("FROM ghcr.io/org/forbidden:1.0\n")
     monkeypatch.setattr(container_module, "_resolve_auth_for_host", lambda _host: None)
     monkeypatch.setattr(container_module, "_fetch_token_for_registry", lambda *_args: None)
+    requests = 0
 
     def forbidden(*_args: Any, **_kwargs: Any) -> Any:
+        nonlocal requests
+        requests += 1
         raise make_http_error(403)
 
     monkeypatch.setattr(container_module, "open_url", forbidden)
@@ -379,7 +382,10 @@ def test_registry_forbidden_is_reported_as_lookup_failure(
     changes = check_container(make_container_workspace(tmp_path))
 
     assert len(changes) == 1
-    assert changes[0].to.startswith("[report-only] registry lookup failed")
+    assert changes[0].to == "[report-only] registry query failed"
+    assert requests == 1
+    assert _fetch_tags("ghcr.io/org/forbidden") is None
+    assert requests == 2
 
 
 def test_fetch_tags_challenge_flow_gcr(tmp_path: Path) -> None:
