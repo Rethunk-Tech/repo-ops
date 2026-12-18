@@ -182,6 +182,38 @@ def test_rollback_vetoed_repo(
     assert other.status == other_status
 
 
+@pytest.mark.parametrize("installed_ok", [True, False])
+def test_rollback_vetoed_repo_reinstalls_shared_bun_lockfile_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, installed_ok: bool
+) -> None:
+    (tmp_path / "bun.lock").write_text("{}")
+    siblings = [
+        WorkspaceResult(
+            workspace=Workspace(
+                path=tmp_path / name,
+                ecosystem="node",
+                manager="bun",
+                git_repo=tmp_path,
+                label=name,
+            )
+        )
+        for name in ("a", "b", "c")
+    ]
+    for wr in siblings:
+        wr.workspace.path.mkdir()
+    calls = []
+    monkeypatch.setattr("repo_ops_upgrade.run.tree_diff", lambda *_: [])
+    monkeypatch.setattr(
+        "repo_ops_upgrade.run.reinstall_from_lockfile",
+        lambda ws: calls.append(ws.path) or installed_ok,
+    )
+
+    _rollback_vetoed_repo(tmp_path, {}, siblings)
+
+    assert calls == [tmp_path]
+    assert all(wr.status == "skip" and wr.reverted_ok is installed_ok for wr in siblings)
+
+
 def test_rollback_vetoed_repo_prints_failing_workspace_and_foreign_list_once(
     tmp_path: Path, init_git_repo, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from itertools import groupby
 from pathlib import Path
 from typing import IO
@@ -128,10 +129,29 @@ def _rollback_vetoed_repo(
         # One list for the repo; attaching it to every sibling skip row
         # reprinted the same files once per workspace.
         print(note_foreign_changes("", foreign).lstrip(" :"))
+    lockfiles = {
+        "bun": ("bun.lock", "bun.lockb"),
+        "npm": ("npm-shrinkwrap.json", "package-lock.json"),
+        "pnpm": ("pnpm-lock.yaml",),
+        "yarn": ("yarn.lock",),
+    }
+    installed: dict[tuple[str, Path], bool] = {}
     for wr in results:
         if wr.status == "skip" or wr.verify_fail_disposition is not None:
             continue
-        installed_ok = reinstall_from_lockfile(wr.workspace)
+        ws = wr.workspace
+        target = ws.path
+        if ws.manager in lockfiles and ws.path.is_relative_to(ws.git_repo):
+            for directory in (ws.path, *ws.path.parents):
+                if any((directory / name).is_file() for name in lockfiles[ws.manager]):
+                    target = directory
+                    break
+                if directory == ws.git_repo:
+                    break
+        key = (ws.manager, target)
+        if key not in installed:
+            installed[key] = reinstall_from_lockfile(replace(ws, path=target))
+        installed_ok = installed[key]
         if wr.status == "ok":
             wr.status = "skip"
             wr.error = "reverted: another workspace in this repo failed"
