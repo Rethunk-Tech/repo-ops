@@ -300,6 +300,7 @@ def enforce_holds(
     that were already within ceiling are left alone and not reported —
     nothing was actually held back from them.
     """
+
     def current(name: str, rule: HoldRule) -> str | None:
         declared = _declared(ws, name)
         return next(

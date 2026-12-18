@@ -37,9 +37,7 @@ def test_held_package_is_retargeted_to_the_highest_release_within_the_ceiling(
     assert changes == [Change("httpx", "0.25.2", "0.27.2")]
 
 
-def test_missing_latest_version_skips_direct_dependency(
-    tmp_path: Path, make_workspace
-) -> None:
+def test_missing_latest_version_skips_direct_dependency(tmp_path: Path, make_workspace) -> None:
     with (
         patch.object(uv_lock, "pypi_latest", return_value=None),
         patch.object(uv_lock, "direct_dependencies", return_value={"httpx": "<0.26"}),

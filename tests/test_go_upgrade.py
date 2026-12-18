@@ -455,7 +455,9 @@ def test_newer_major_latest_missing_next_major(status: int) -> None:
 
 @pytest.mark.parametrize("failure", [HTTPError("", 503, "unavailable", None, None), TimeoutError()])
 @pytest.mark.parametrize("endpoint", ["latest", "list"])
-def test_newer_major_rows_retries_proxy_failure(tmp_path, make_workspace, failure, endpoint) -> None:
+def test_newer_major_rows_retries_proxy_failure(
+    tmp_path, make_workspace, failure, endpoint
+) -> None:
     ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
     document = {"Require": [{"Path": "example.com/mod", "Version": "v1.0.0"}]}
     docs = {
@@ -481,8 +483,9 @@ def test_newer_major_rows_retries_proxy_failure(tmp_path, make_workspace, failur
 
     go._newer_major_latest.cache_clear()
     try:
-        with patch.object(go, "get_json", side_effect=get_json), patch.object(
-            go, "open_url", side_effect=open_url
+        with (
+            patch.object(go, "get_json", side_effect=get_json),
+            patch.object(go, "open_url", side_effect=open_url),
         ):
             assert go._newer_major_rows(ws, document, read_document=False) == []
             rows = go._newer_major_rows(ws, document, read_document=False)

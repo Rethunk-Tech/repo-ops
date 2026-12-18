@@ -664,7 +664,9 @@ def test_upgrade_scoped_paths_outside_workspace_does_not_match_root(tmp_path: Pa
     repo.mkdir()
     bundle = _ws_bundle(repo, path=tmp_path / "outside", manager="npm")
 
-    assert post_apply_commit.upgrade_scoped_paths(bundle, ["package.json", "package-lock.json"]) == []
+    assert (
+        post_apply_commit.upgrade_scoped_paths(bundle, ["package.json", "package-lock.json"]) == []
+    )
 
 
 def test_upgrade_scoped_paths_root_exact_path(tmp_path: Path, init_git_repo) -> None:
@@ -968,9 +970,7 @@ def test_classify_container_variants(filename: str) -> None:
 
 
 def test_classify_helm_values_with_chart_sibling() -> None:
-    subject = post_apply_commit.classify_commit_subject(
-        ["chart/values.yaml", "chart/Chart.yaml"]
-    )
+    subject = post_apply_commit.classify_commit_subject(["chart/values.yaml", "chart/Chart.yaml"])
     assert subject == "chore(deps): update container image pins"
 
 

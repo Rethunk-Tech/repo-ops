@@ -275,6 +275,7 @@ def _pnpm_outdated(ws: Workspace) -> tuple[list[Change], list[Change]]:
                     zip(
                         missing_catalog_names,
                         pool.map(lambda name: _latest_published(ws, name), missing_catalog_names),
+                        strict=True,
                     )
                 )
         for name, specs in catalog_specs.items():

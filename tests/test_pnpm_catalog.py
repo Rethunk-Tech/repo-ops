@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 import subprocess
-from threading import Barrier
 from pathlib import Path
+from threading import Barrier
 from unittest.mock import patch
 
 from repo_ops_js_pnpm import pnpm

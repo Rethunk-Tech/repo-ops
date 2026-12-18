@@ -91,9 +91,7 @@ def test_prune_removes_dead_run_env_but_keeps_a_live_one(tmp_path: Path) -> None
     assert (live / "env" / "npmrc").exists()
 
 
-def test_prune_keeps_run_env_when_pid_probe_is_denied(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_prune_keeps_run_env_when_pid_probe_is_denied(tmp_path: Path, monkeypatch) -> None:
     from repo_ops_core.filesystem import _prune_runs
 
     run = tmp_path / "20200101T000000.000000Z-424242-plan"

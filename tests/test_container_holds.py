@@ -229,9 +229,7 @@ def test_hold_tag_target_keeps_a_rolling_pin_precision() -> None:
     assert container._resolve_hold_tag_target("24", tags, rule) == "22"
 
 
-def test_target_within_hold_uses_core_hold_predicate(
-    monkeypatch, make_workspace, tmp_path
-) -> None:
+def test_target_within_hold_uses_core_hold_predicate(monkeypatch, make_workspace, tmp_path) -> None:
     from repo_ops_core import holds
     from repo_ops_core.holds import HoldRule
 

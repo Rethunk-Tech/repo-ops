@@ -12,6 +12,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Literal
 
+from repo_ops_container.container import is_container_file_name
 from repo_ops_core.config import load_repo_config
 from repo_ops_core.filesystem import is_workspace_member, norm_rel
 from repo_ops_core.git import run_git
@@ -28,7 +29,6 @@ from repo_ops_lockfiles.constants import (
 from repo_ops_lockfiles.constants import (
     manifest_names_for_manager as _manifest_names_for_manager,
 )
-from repo_ops_container.container import is_container_file_name
 from repo_ops_models import RepoBundle
 from repo_ops_upgrade import inflight
 from repo_ops_upgrade.submodules import SubmoduleLink

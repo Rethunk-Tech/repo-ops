@@ -28,7 +28,6 @@ from repo_ops_core.version_utils import (
 )
 from repo_ops_lockfiles.parsers import toml_lock_versions
 from repo_ops_models import Change, Workspace
-from repo_ops_py.pypi import pypi_latest
 from repo_ops_py.direct_requirements import (
     bumped_requirement,
     direct_dependencies,
@@ -36,6 +35,7 @@ from repo_ops_py.direct_requirements import (
 )
 from repo_ops_py.holds import ceiling_target
 from repo_ops_py.holds import filter_held_changes as _filter_held_changes
+from repo_ops_py.pypi import pypi_latest
 
 # ---------------------------------------------------------------------------
 # Package version-ceiling ("hold") rules
@@ -68,6 +68,7 @@ def _enforce_version_ceilings(ws: Workspace) -> None:
         # The clamp rewrites the manifest through uv, and the restore below
         # writes it directly; neither is safe outside the repo.
         return
+
     def clamp(name: str, rule: HoldRule) -> subprocess.CompletedProcess[str]:
         spec = f"{name}{hold_ceiling_spec(rule.max_version)}"
         original: bytes | None = manifest.read_bytes() if manifest.exists() else None
