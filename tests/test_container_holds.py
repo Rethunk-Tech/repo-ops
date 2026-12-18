@@ -227,3 +227,24 @@ def test_hold_tag_target_keeps_a_rolling_pin_precision() -> None:
     rule = HoldRule(package="node", max_version="22")
     tags = ["20", "22", "22.3.0", "24", "24.1.0"]
     assert container._resolve_hold_tag_target("24", tags, rule) == "22"
+
+
+def test_target_within_hold_uses_core_hold_predicate(
+    monkeypatch, make_workspace, tmp_path
+) -> None:
+    from repo_ops_core import holds
+    from repo_ops_core.holds import HoldRule
+
+    ws = make_workspace(tmp_path, ecosystem="container", manager="container", label="repo")
+    rule = HoldRule(package="node", max_version="1.4")
+    monkeypatch.setattr(container, "_resolve_container_hold", lambda *_: rule)
+    calls = []
+
+    def core_target_within_hold(target, active_rule):
+        calls.append((target, active_rule))
+        return False
+
+    monkeypatch.setattr(holds, "target_within_hold", core_target_within_hold)
+
+    assert not container._target_within_hold(ws, "node", "1.5.0")
+    assert calls == [("1.5.0", rule)]

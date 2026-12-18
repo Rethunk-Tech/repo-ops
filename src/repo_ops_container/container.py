@@ -1273,11 +1273,9 @@ def _target_within_hold(ws: Workspace, package: str, target_tag: str) -> bool:
     """Return whether a semver tag target is allowed by its active hold."""
     rule = _resolve_container_hold(ws, package)
     tag_version = _tag_version_for_hold(target_tag)
-    return (
-        rule is None
-        or tag_version is None
-        or version_satisfies_ceiling(tag_version, rule.max_version)
-    )
+    from repo_ops_core.holds import target_within_hold
+
+    return tag_version is None or target_within_hold(tag_version, rule)
 
 
 def _is_date_snapshot(tup: tuple[int, ...]) -> bool:
