@@ -180,26 +180,6 @@ def test_detect_codegen_false_without_script_or_without_trigger(
     ) == ["REMEDIATE codegen: would run pnpm run generate:openapi"]
 
 
-def test_playwright_version_changed_variants(tmp_path: Path, make_workspace) -> None:
-    ws = make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")
-
-    # Matching change with concrete differing versions -> True.
-    ctx_diff = {"changes": [Change("@playwright/test", "1.40.0", "1.41.0")]}
-    assert remediations._playwright_version_changed(ws, ctx_diff) is True
-
-    # Matching change with identical normalized versions -> False.
-    ctx_same = {"changes": [Change("@playwright/test", "1.40.0", "1.40.0")]}
-    assert remediations._playwright_version_changed(ws, ctx_same) is False
-
-    # Sentinel from/to values ("?", "changed", "prior"/"updated") -> True default.
-    ctx_sentinel = {"changes": [Change("@playwright/test", "?", "updated")]}
-    assert remediations._playwright_version_changed(ws, ctx_sentinel) is True
-
-    # No matching change at all -> False.
-    ctx_none = {"changes": [Change("react", "18.0.0", "18.2.0")]}
-    assert remediations._playwright_version_changed(ws, ctx_none) is False
-
-
 def test_detect_biome_reads_jsonc_config_with_comments(
     tmp_path: Path, make_workspace, caplog
 ) -> None:

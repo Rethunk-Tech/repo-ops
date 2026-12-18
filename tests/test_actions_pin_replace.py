@@ -96,16 +96,10 @@ def test_update_workflow_pins_write_oserror_raises_parse_error(
     """OSError on write must be caught and re-raised as WorkflowParseError."""
     wf = tmp_path / "wf.yml"
     wf.write_text("uses: actions/checkout@v3\n", encoding="utf-8")
-    # ruamel.yaml.load uses Path.open internally; patch only write mode so load succeeds.
-    _real_open = Path.open
-
-    def _raise_on_write(self: Path, mode: str = "r", **kwargs: object) -> object:
-        if "w" in mode:
-            raise OSError("permission denied")
-        return _real_open(self, mode, **kwargs)
-
     with (
-        patch("pathlib.Path.open", _raise_on_write),
+        patch(
+            "repo_ops_core.filesystem.tempfile.mkstemp", side_effect=OSError("permission denied")
+        ),
         pytest.raises(WorkflowParseError, match="permission denied"),
     ):
         update_workflow_pins(

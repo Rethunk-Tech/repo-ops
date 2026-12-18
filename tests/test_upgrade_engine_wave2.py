@@ -110,6 +110,7 @@ def test_remediations_not_run_after_apply_fail(tmp_path: Path, make_workspace) -
             side_effect=_spy_rem,
         ),
         patch("repo_ops_upgrade.orchestration.is_git_dirty", return_value=False),
+        patch("repo_ops_upgrade.orchestration.head_detached", return_value=False),
         patch(
             "repo_ops_upgrade.orchestration.snapshot_workspace_files",
             return_value={},
@@ -139,6 +140,7 @@ def test_unsupported_manager_maps_to_workspace_skip(tmp_path: Path, make_workspa
         patch.dict(registry.APPLIERS, {}, clear=True),
         patch("repo_ops_upgrade.orchestration.ecosystems.corepack_prepare"),
         patch("repo_ops_upgrade.orchestration.is_git_dirty", return_value=False),
+        patch("repo_ops_upgrade.orchestration.head_detached", return_value=False),
         patch(
             "repo_ops_upgrade.orchestration.snapshot_workspace_files",
             return_value={},
@@ -168,6 +170,7 @@ def test_revert_subprocess_timeout_sets_disposition(tmp_path: Path, make_workspa
 
     with (
         patch("repo_ops_upgrade.orchestration.is_git_dirty", return_value=False),
+        patch("repo_ops_upgrade.orchestration.head_detached", return_value=False),
         patch(
             "repo_ops_upgrade.orchestration.snapshot_workspace_files",
             side_effect=[before, before],

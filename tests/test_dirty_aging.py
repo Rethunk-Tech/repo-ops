@@ -215,6 +215,7 @@ def _process(tmp_path: Path, *, live_dirty: bool, **kwargs: bool):
     with (
         patch(prefix + "should_exclude", return_value=False),
         patch(prefix + "is_git_dirty", return_value=live_dirty),
+        patch(prefix + "head_detached", return_value=False),
         patch(prefix + "snapshot_workspace_files", return_value={}),
         patch(prefix + "diff_workspace_snapshots", return_value=[]),
         patch(prefix + "collect_changes_after_apply", return_value=[]),
