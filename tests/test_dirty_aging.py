@@ -43,6 +43,17 @@ def test_record_dirty_skip_repeat_increments_runs() -> None:
     assert state["dirty_skips"]["/repo/alpha"]["runs"] == 2
 
 
+def test_record_dirty_skip_resets_corrupt_first_seen() -> None:
+    today = date(2026, 6, 11)
+    state = {"dirty_skips": {"/repo/alpha": {"first_seen": "corrupt", "runs": 2}}}
+
+    assert record_dirty_skip(state, "/repo/alpha", today) == today
+    assert state["dirty_skips"]["/repo/alpha"] == {
+        "first_seen": today.isoformat(),
+        "runs": 3,
+    }
+
+
 def test_clear_dirty_skip_removes_entry() -> None:
     state: dict = {}
     record_dirty_skip(state, "/repo/alpha", date(2026, 6, 1))

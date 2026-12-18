@@ -129,7 +129,11 @@ def record_dirty_skip(
         entry = {"first_seen": today.isoformat(), "runs": 0}
         dirty_skips[key] = entry
     entry["runs"] = entry.get("runs", 0) + 1
-    return date.fromisoformat(entry["first_seen"])
+    try:
+        return date.fromisoformat(entry["first_seen"])
+    except ValueError:
+        entry["first_seen"] = today.isoformat()
+        return today
 
 
 def clear_dirty_skip(
