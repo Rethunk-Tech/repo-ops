@@ -132,9 +132,14 @@ class _IncompleteSdkIndex(Exception):
 
 
 @cache
+def _sdk_index() -> object:
+    return _get_json(_SDK_INDEX)
+
+
+@cache
 def _sdk_versions_complete(channel: str | None) -> tuple[str, ...]:
     try:
-        index = _get_json(_SDK_INDEX)
+        index = _sdk_index()
     except (OSError, ValueError) as exc:
         # Offline is not a nuget failure: the package pins still resolve.
         raise _IncompleteSdkIndex(()) from exc
@@ -168,7 +173,12 @@ def _sdk_versions_complete(channel: str | None) -> tuple[str, ...]:
     return versions
 
 
-sdk_versions.cache_clear = _sdk_versions_complete.cache_clear  # type: ignore[attr-defined]
+def _clear_sdk_caches() -> None:
+    _sdk_versions_complete.cache_clear()
+    _sdk_index.cache_clear()
+
+
+sdk_versions.cache_clear = _clear_sdk_caches  # type: ignore[attr-defined]
 
 
 def _sdk_band(version: str) -> tuple[int, int, int]:

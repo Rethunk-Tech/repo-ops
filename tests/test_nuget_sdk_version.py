@@ -257,6 +257,26 @@ def test_sdk_versions_fetch_only_the_requested_channel(monkeypatch: pytest.Monke
     assert fetched == [nuget._SDK_INDEX, "https://dotnet.test/9.0/releases.json"]
 
 
+def test_sdk_versions_reuses_index_across_channels(monkeypatch: pytest.MonkeyPatch) -> None:
+    documents = {nuget._SDK_INDEX: INDEX, **RELEASES}
+    fetched: list[str] = []
+
+    def spy(url: str) -> object:
+        fetched.append(url)
+        return documents[url]
+
+    monkeypatch.setattr(nuget, "_get_json", spy)
+    assert nuget.sdk_versions("9.0") == ("9.0.300", "9.0.124")
+    assert nuget.sdk_versions("10.0") == (
+        "10.0.100",
+        "10.0.104",
+        "10.0.200",
+        "10.0.203",
+        "11.0.100",
+    )
+    assert fetched.count(nuget._SDK_INDEX) == 1
+
+
 @pytest.mark.parametrize(
     ("returncode", "stdout", "expected"),
     [
