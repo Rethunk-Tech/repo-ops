@@ -200,19 +200,6 @@ def apply_biome(ws: Workspace, ctx: dict[str, Any]) -> ApplyResult:
     return False, f"biome migrate --write (failed: {last_err})"
 
 
-def _playwright_version_changed(ws: Workspace, ctx: dict[str, Any]) -> bool:
-    for c in ctx.get("changes", []):
-        if c.name == PLAYWRIGHT_PKG or PLAYWRIGHT_PKG in c.name:
-            if c.from_ver not in ("?", "changed", "prior") and c.to not in (
-                "?",
-                "changed",
-                "updated",
-            ):
-                return normalize_version(c.from_ver) != normalize_version(c.to)
-            return True
-    return False
-
-
 _INSTALL_LOCATION = re.compile(r"^\s*Install location:\s*(\S.*?)\s*$", re.MULTILINE)
 
 # Browsers live in one machine-wide cache keyed by playwright version, so the
@@ -260,8 +247,6 @@ def detect_playwright(ws: Workspace, ctx: dict[str, Any]) -> bool:
         return False
     outdated = {c.name for c in ctx.get("changes", [])}
     if PLAYWRIGHT_PKG in outdated or any(PLAYWRIGHT_PKG in n for n in outdated):
-        return True
-    if _playwright_version_changed(ws, ctx):
         return True
     # Browser dry-run shells out (network-capable). Gate to apply mode so
     # plan/detect never triggers a PM subprocess just to probe browsers.
