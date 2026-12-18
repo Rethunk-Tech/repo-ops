@@ -519,7 +519,7 @@ def check_nuget(ws: Workspace) -> tuple[list[Change], list[Change]]:
 
 
 def apply_nuget(ws: Workspace) -> list[Change]:
-    """Bump each pin and restore; return the bumps that did not land plus the held ones."""
+    """Batch-restore the bumps; isolate failures per pin and return those plus held ones."""
     files = find_nuget_files(ws.path)
     allowed, held, sdk_rewrites = _plan(ws, files)
     if not guard_tool_writes(ws.git_repo, "nuget", *files):
@@ -529,9 +529,23 @@ def apply_nuget(ws: Workspace) -> list[Change]:
         # No restore: the SDK is chosen by the installer that reads global.json,
         # not by the package restore this workspace validates.
         _rewrite_sdk(path, old, new, ws.git_repo)
-    for change in allowed:
-        if change.name == SDK_NAME:
+    candidates = [change for change in allowed if change.name != SDK_NAME]
+    snapshots = {path: snapshot_file(path, ws.git_repo) for path in files}
+    touched: list[Path] = []
+    for path in files:
+        if path.name == _LOCKFILE or not is_under_root(ws.git_repo, path):
             continue
+        path_touched = False
+        for change in candidates:
+            changed = _rewrite(path, change.name, change.from_ver, change.to, ws.git_repo)
+            path_touched = changed or path_touched
+        if path_touched:
+            touched.append(path)
+    if touched and _restore(ws) is None:
+        return remaining
+    for path, snapshot in snapshots.items():
+        restore_file(path, snapshot, ws.git_repo)
+    for change in candidates:
         snapshots = {path: snapshot_file(path, ws.git_repo) for path in files}
         touched = [
             path

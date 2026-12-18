@@ -95,10 +95,10 @@ def test_holds_cap_a_prerelease_pin_exactly_and_a_major(tmp_path: Path) -> None:
 
 def test_apply_rewrites_pins_and_reverts_a_failed_restore(tmp_path: Path) -> None:
     ws = _workspace(tmp_path)
-    restores = iter([None, "NU1102: Unable to find package", None])
+    restores = iter(["batch restore failed", None, "NU1102: Unable to find package", None])
     with (
         patch.object(nuget, "_feed_versions", side_effect=_versions),
-        patch.object(nuget, "_restore", side_effect=lambda _ws: next(restores)),
+        patch.object(nuget, "_restore", side_effect=lambda _ws: next(restores)) as restore,
     ):
         remaining = nuget.apply_nuget(ws)
     targets = (tmp_path / "Directory.Build.targets").read_text()
@@ -107,6 +107,21 @@ def test_apply_rewrites_pins_and_reverts_a_failed_restore(tmp_path: Path) -> Non
     assert '"ThunderPipe.Sdk": "1.0.4"' in (tmp_path / "global.json").read_text()
     assert remaining == [Change("GameLibs", "81.0.5-ngd.0", "82.0.0")]
     assert (tmp_path / "obj" / "Copy.csproj").read_text() == _TARGETS
+    assert restore.call_count == 3
+
+
+def test_apply_batch_restores_all_package_bumps_once(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    with (
+        patch.object(nuget, "_feed_versions", side_effect=_versions),
+        patch.object(nuget, "_restore", return_value=None) as restore,
+    ):
+        remaining = nuget.apply_nuget(ws)
+    targets = (tmp_path / "Directory.Build.targets").read_text()
+    assert 'Include="BepInEx.Core" Version="6.0.0"' in targets
+    assert 'Include="GameLibs" Version="82.0.0"' in targets
+    assert remaining == []
+    restore.assert_called_once()
 
 
 def test_version_key_orders_four_parts_and_prereleases() -> None:
