@@ -247,9 +247,11 @@ def test_guarded_write_replaces_atomically_and_preserves_mode(tmp_path: Path) ->
     link = tmp_path / "link"
     link.symlink_to(target)
 
-    with patch("repo_ops_core.filesystem.os.replace", side_effect=OSError("interrupted")):
-        with pytest.raises(OSError, match="interrupted"):
-            guarded_write(link, b"new", tmp_path)
+    with (
+        patch("repo_ops_core.filesystem.os.replace", side_effect=OSError("interrupted")),
+        pytest.raises(OSError, match="interrupted"),
+    ):
+        guarded_write(link, b"new", tmp_path)
     assert target.read_bytes() == b"old"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["link", "manifest"]
 
@@ -265,3 +267,11 @@ def test_lockfile_for_names_the_manager_lockfile(tmp_path: Path) -> None:
     assert workspaces.lockfile_for(tmp_path, "yarn").name == "yarn.lock"
     with pytest.raises(ValueError, match="deno"):
         workspaces.lockfile_for(tmp_path, "deno")
+
+
+def test_guarded_write_gives_a_new_file_the_umask_mode(tmp_path: Path) -> None:
+    from repo_ops_core.filesystem import _UMASK, guarded_write
+
+    target = tmp_path / "new.txt"
+    guarded_write(target, b"x", tmp_path)
+    assert target.stat().st_mode & 0o777 == 0o666 & ~_UMASK

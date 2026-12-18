@@ -80,6 +80,11 @@ class OutsideRepoError(RuntimeError):
     """A write would resolve outside the repo root it is confined to."""
 
 
+# Read once at import: os.umask can only be read by setting it, which races other threads.
+_UMASK = os.umask(0)
+os.umask(_UMASK)
+
+
 def guarded_write(
     path: Path,
     data: bytes,
@@ -97,20 +102,21 @@ def guarded_write(
         raise OutsideRepoError(
             f"{appender + ': ' if appender else ''}{path} resolves outside the repo {root}"
         )
-    path = path.resolve()
-    path.parent.mkdir(parents=True, exist_ok=True)
+    # Replace the link's target, not the link; the write log keeps the caller's path.
+    target = path.resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
     try:
-        mode = path.stat().st_mode & 0o7777
+        mode = target.stat().st_mode & 0o7777
     except FileNotFoundError:
-        mode = None
-    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+        # mkstemp creates 0600; a new file gets what a plain open() would have.
+        mode = 0o666 & ~_UMASK
+    fd, tmp_name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
     tmp_path = Path(tmp_name)
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
-            if mode is not None:
-                os.fchmod(handle.fileno(), mode)
-        os.replace(tmp_path, path)
+            os.fchmod(handle.fileno(), mode)
+        os.replace(tmp_path, target)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
