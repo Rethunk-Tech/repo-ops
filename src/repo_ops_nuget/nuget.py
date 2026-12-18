@@ -217,14 +217,14 @@ def _installable(current: str, target: str) -> str | None:
 
 
 def _sdk_candidates(
-    ws: Workspace,
+    ws: Workspace, files: list[Path]
 ) -> tuple[list[Change], list[Change], list[tuple[Path, str, str]]]:
     """(SDK bumps a hold allows, SDK bumps a hold blocks, rewrites) for the workspace's global.json."""
     allowed: list[Change] = []
     held: list[Change] = []
     rewrites: list[tuple[Path, str, str]] = []
     seen: set[str] = set()
-    for path in find_nuget_files(ws.path):
+    for path in files:
         if path.name != "global.json":
             continue
         pin = sdk_pin(path)
@@ -268,9 +268,9 @@ def _rewrite_sdk(path: Path, old: str, new: str, root: Path) -> bool:
     return True
 
 
-def _pins(mdir: Path) -> list[tuple[str, str]]:
+def _pins(files: list[Path]) -> list[tuple[str, str]]:
     pins: set[tuple[str, str]] = set()
-    for path in find_nuget_files(mdir):
+    for path in files:
         if path.name.endswith(PROJECT_SUFFIXES):
             pins.update(_references(path.read_text(encoding="utf-8", errors="replace")))
         elif path.name == "global.json":
@@ -311,7 +311,7 @@ def _config_sources(paths: list[Path]) -> dict[str, str]:
     return {k: v for k, v in sources.items() if k not in disabled and v.startswith("http")}
 
 
-def _feeds(ws: Workspace) -> tuple[str, ...]:
+def _feeds(ws: Workspace, files: list[Path]) -> tuple[str, ...]:
     """The enabled NuGet.config feeds up to the repo root, plus http(s) feeds the projects add."""
     configs: list[Path] = []
     current = ws.path.resolve()
@@ -326,7 +326,9 @@ def _feeds(ws: Workspace) -> tuple[str, ...]:
             break
         current = current.parent
     feeds = list(_config_sources(configs[::-1]).values())
-    for path in _project_files(ws.path):
+    for path in files:
+        if not path.name.endswith(PROJECT_SUFFIXES):
+            continue
         for _, body in _SOURCES_RE.findall(path.read_text(encoding="utf-8", errors="replace")):
             feeds.extend(s.strip() for s in body.split(";") if s.strip().startswith("http"))
     return tuple(dict.fromkeys(feeds))
@@ -423,24 +425,27 @@ def nuget_version_key(
     return semver_precedence(version, casefold_prerelease=True)
 
 
-def _latest(ws: Workspace, package: str, current: str) -> str | None:
+def _latest(package: str, current: str, feeds: tuple[str, ...]) -> str | None:
     # A prerelease is only a target for a pin that already is one.
     opted_in = is_prerelease(current)
     versions = {
         v
-        for feed in _feeds(ws)
+        for feed in feeds
         for v in _feed_versions(feed, package)
         if opted_in or not is_prerelease(v)
     }
     return max(versions, key=nuget_version_key, default=None)
 
 
-def _plan(ws: Workspace) -> tuple[list[Change], list[Change], list[tuple[Path, str, str]]]:
+def _plan(
+    ws: Workspace, files: list[Path]
+) -> tuple[list[Change], list[Change], list[tuple[Path, str, str]]]:
     """(bumps a hold allows, bumps a hold blocks, global.json SDK rewrites) for every outdated pin."""
     allowed: list[Change] = []
     held: list[Change] = []
-    for package, current in _pins(ws.path):
-        latest = _latest(ws, package, current)
+    feeds = _feeds(ws, files)
+    for package, current in _pins(files):
+        latest = _latest(package, current, feeds)
         if latest is None or nuget_version_key(latest) <= nuget_version_key(current):
             continue
         change = Change(package, current, latest)
@@ -450,7 +455,7 @@ def _plan(ws: Workspace) -> tuple[list[Change], list[Change], list[tuple[Path, s
             continue
         within = [
             v
-            for feed in _feeds(ws)
+            for feed in feeds
             for v in _feed_versions(feed, package)
             if (is_prerelease(current) or not is_prerelease(v)) and target_within_hold(v, rule)
         ]
@@ -458,7 +463,7 @@ def _plan(ws: Workspace) -> tuple[list[Change], list[Change], list[tuple[Path, s
         if best is not None and nuget_version_key(best) > nuget_version_key(current):
             allowed.append(Change(package, current, best))
         held.append(change)
-    sdk_allowed, sdk_held, rewrites = _sdk_candidates(ws)
+    sdk_allowed, sdk_held, rewrites = _sdk_candidates(ws, files)
     return allowed + sdk_allowed, held + sdk_held, rewrites
 
 
@@ -509,21 +514,21 @@ def _restore(ws: Workspace) -> str | None:
 
 
 def check_nuget(ws: Workspace) -> tuple[list[Change], list[Change]]:
-    allowed, held, _ = _plan(ws)
+    allowed, held, _ = _plan(ws, find_nuget_files(ws.path))
     return allowed, held
 
 
 def apply_nuget(ws: Workspace) -> list[Change]:
     """Bump each pin and restore; return the bumps that did not land plus the held ones."""
-    allowed, held, sdk_rewrites = _plan(ws)
-    if not guard_tool_writes(ws.git_repo, "nuget", *find_nuget_files(ws.path)):
+    files = find_nuget_files(ws.path)
+    allowed, held, sdk_rewrites = _plan(ws, files)
+    if not guard_tool_writes(ws.git_repo, "nuget", *files):
         return [*allowed, *held]
     remaining = list(held)
     for path, old, new in sdk_rewrites:
         # No restore: the SDK is chosen by the installer that reads global.json,
         # not by the package restore this workspace validates.
         _rewrite_sdk(path, old, new, ws.git_repo)
-    files = find_nuget_files(ws.path)
     for change in allowed:
         if change.name == SDK_NAME:
             continue

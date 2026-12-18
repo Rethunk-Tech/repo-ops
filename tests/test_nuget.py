@@ -73,6 +73,18 @@ def test_check_reads_literal_pins_and_the_feeds_projects_add(tmp_path: Path) -> 
     ]
 
 
+def test_plan_collects_nuget_files_and_feeds_once(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    with (
+        patch.object(nuget, "find_nuget_files", wraps=nuget.find_nuget_files) as files,
+        patch.object(nuget, "_feeds", wraps=nuget._feeds) as feeds,
+        patch.object(nuget, "_feed_versions", side_effect=_versions),
+    ):
+        nuget.check_nuget(ws)
+    files.assert_called_once_with(ws.path)
+    feeds.assert_called_once()
+
+
 def test_holds_cap_a_prerelease_pin_exactly_and_a_major(tmp_path: Path) -> None:
     ws = _workspace(tmp_path, _HOLDS)
     with patch.object(nuget, "_feed_versions", side_effect=_versions):
@@ -142,7 +154,7 @@ def test_sdk_pins_and_lockfiles_are_skipped_when_unusable(tmp_path: Path) -> Non
     (tmp_path / "packages.lock.json").write_text("{}")
     (tmp_path / "App.csproj").write_text("<Project />")
     assert "packages.lock.json" in {p.name for p in nuget.find_nuget_files(tmp_path)}
-    assert nuget._pins(tmp_path) == []
+    assert nuget._pins(nuget.find_nuget_files(tmp_path)) == []
     assert nuget.is_nuget_root({"App.csproj", "README.md"})
     assert not nuget.is_nuget_root({"packages.lock.json", "global.json"})
 
@@ -160,14 +172,15 @@ def test_feeds_read_nuget_config_up_the_repo_root(tmp_path: Path, make_workspace
         '<add key="off" value="true" /></disabledPackageSources></configuration>'
     )
     ws = make_workspace(proj, ecosystem="dotnet", manager="nuget", git_repo=tmp_path, label="")
-    assert nuget._feeds(ws) == (nuget.NUGET_ORG, "https://priv.example/v3/index.json")
+    files = nuget.find_nuget_files(ws.path)
+    assert nuget._feeds(ws, files) == (nuget.NUGET_ORG, "https://priv.example/v3/index.json")
 
     # A nearer <clear /> drops nuget.org and the feeds inherited from further up.
     (proj / "nuget.config").write_text(
         '<configuration><packageSources><clear /><add key="corp" value="https://corp.example/v3" />'
         "</packageSources></configuration>"
     )
-    assert nuget._feeds(ws) == ("https://corp.example/v3",)
+    assert nuget._feeds(ws, files) == ("https://corp.example/v3",)
 
 
 class _Resp:
@@ -361,20 +374,18 @@ def test_snapshot_changes_report_pin_diffs() -> None:
     assert nuget.nuget_snapshot_changes({gj: b'{"msbuild-sdks": {"Sdk": "1"}}'}, {gj: b"[]"}) == []
 
 
-def test_a_stable_pin_ignores_a_newer_prerelease(tmp_path: Path) -> None:
+def test_a_stable_pin_ignores_a_newer_prerelease() -> None:
     with (
-        patch.object(nuget, "_feeds", return_value=["feed"]),
         patch.object(nuget, "_feed_versions", return_value=("1.0.0", "2.0.0-beta.1")),
     ):
-        assert nuget._latest(_workspace(tmp_path), "Pkg", "1.0.0") == "1.0.0"
+        assert nuget._latest("Pkg", "1.0.0", ("feed",)) == "1.0.0"
 
 
-def test_a_hyphen_in_build_metadata_is_not_a_prerelease(tmp_path: Path) -> None:
+def test_a_hyphen_in_build_metadata_is_not_a_prerelease() -> None:
     with (
-        patch.object(nuget, "_feeds", return_value=["feed"]),
         patch.object(
             nuget, "_feed_versions", return_value=("1.0.0", "1.1.0+build-7", "2.0.0-beta.1")
         ),
     ):
         # A stable pin takes the build-metadata release, not the beta.
-        assert nuget._latest(_workspace(tmp_path), "Pkg", "1.0.0+ci-1") == "1.1.0+build-7"
+        assert nuget._latest("Pkg", "1.0.0+ci-1", ("feed",)) == "1.1.0+build-7"
