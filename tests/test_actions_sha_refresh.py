@@ -136,8 +136,9 @@ def test_refresh_two_part_tags_orders_by_semver_and_rewrites_comment(
     )
     tags_proc = make_tags_proc(f"v1.10 {_NEW}", f"v1.9 {_OLD}", f"v1.8 {_OTHER}", f"v1 {_OLD}")
 
-    with gh_run(tags_proc) as run_mock, patch(
-        "repo_ops_upgrade.actions.shutil.which", side_effect=_which
+    with (
+        gh_run(tags_proc) as run_mock,
+        patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
     ):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
@@ -349,9 +350,7 @@ def test_truncated_graphql_page_falls_back_to_rest_for_an_unlisted_sha(
     cache: dict = {"actions/checkout": page}
     rest = make_tags_proc(f"v7.0.1 {_V7}", f"v6.0.3 {_NEW}", f"v6.0.2 {_OLD}")
 
-    with gh_run(rest) as run, patch(
-        "repo_ops_upgrade.actions.shutil.which", side_effect=_which
-    ):
+    with gh_run(rest) as run, patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         scan_actions(tmp_path, apply=False, tag_cache=cache)
 
     assert run.called
