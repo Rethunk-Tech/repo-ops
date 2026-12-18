@@ -132,6 +132,7 @@ def test_enforce_version_ceilings_raises_when_a_clamp_does_not_land(
             "repo_ops_rust.rust._resolve_crate_hold",
             return_value=HoldRule(package=_CRATE, max_version="1.5.0"),
         ),
+        patch("repo_ops_rust.rust.has_active_holds", return_value=True),
         pytest.raises(RuntimeError, match=r"hold: serde still at 1\.8\.0"),
     ):
         _enforce_version_ceilings(ws)
