@@ -390,8 +390,7 @@ def main_gates(argv: list[str] | None = None) -> int:
             patterns,
             label_fn=lambda p: repo_label(p, roots),
         )
-        kept = sorted(pinned + kept)
-        kept = owned.filter_owned(kept)
+        kept = sorted(pinned + owned.filter_owned(kept))
         print(f"repo-ops gates: {len(kept)} repo(s), {args.jobs} worker(s)")
         if excluded:
             print(f"excluded {excluded} repo(s) by exclude patterns")

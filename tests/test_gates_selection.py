@@ -286,7 +286,7 @@ def test_main_gates_sweep_filters(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         "repo_ops_gates.gates._unignored_repos",
         lambda repos: [(p, frozenset()) for p in repos.values() if p != str(scratch)],
     )
-    monkeypatch.setattr("repo_ops_gates.gates.owned.filter_owned", lambda paths: paths)
+    monkeypatch.setattr("repo_ops_gates.gates.owned.filter_owned", lambda paths: [])
     monkeypatch.setattr(
         "repo_ops_gates.gates._run_one",
         lambda repo, roots, **kw: seen.append(repo) or GateResult(repo=repo, label=repo.name),

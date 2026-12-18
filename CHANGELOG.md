@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Workspaces outside a repository no longer match its root lockfiles and manifests for post-apply commits.
 - Dirty-skip sweeps reset corrupt `first_seen` dates to today.
 - Guarded writes atomically replace manifests while preserving their modes.
+- `gates` applies ownership filtering only to discovered checkouts, not named checkouts.
 - Failed container registry tag queries retain their report-only plan message.
 - `isolate_user_config` reads and writes seeded tool configs as UTF-8 with `surrogateescape`.
 - Pooled HTTP responses satisfy the buffered IO type expected by urllib.
