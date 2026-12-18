@@ -316,7 +316,12 @@ def cargo_manifests(root: Path) -> list[Path]:
 def _cargo_manifest_dependencies(
     manifest: Path,
 ) -> dict[str, list[tuple[str, str]]]:
-    document = tomllib.loads(manifest.read_text(encoding="utf-8"))
+    return _cargo_manifest_dependencies_cached(manifest.read_bytes())
+
+
+@cache
+def _cargo_manifest_dependencies_cached(contents: bytes) -> dict[str, list[tuple[str, str]]]:
+    document = tomllib.loads(contents.decode("utf-8"))
     dependencies: dict[str, list[tuple[str, str]]] = {}
     for table in _cargo_dependency_tables(document):
         for name, value in table.items():
@@ -522,19 +527,28 @@ def _replace_cargo_requirement(
     return changed
 
 
+@cache
+def _cargo_locked_packages(lock: bytes | None) -> frozenset[tuple[str, str]]:
+    try:
+        packages = tomllib.loads((lock or b"").decode("utf-8")).get("package", [])
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return frozenset()
+    return frozenset(
+        (package["name"], package["version"])
+        for package in packages
+        if isinstance(package, dict)
+        and isinstance(package.get("name"), str)
+        and isinstance(package.get("version"), str)
+    )
+
+
 def _locked_spec(lock: bytes | None, crate_name: str, requirements: list[str]) -> str:
     """``name@version`` for the one locked copy *requirements* resolve to, else ``name``.
 
     A bare name is ambiguous to ``cargo update -p`` once two majors are locked.
     """
-    try:
-        packages = tomllib.loads((lock or b"").decode("utf-8")).get("package", [])
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
-        return crate_name
     locked = {
-        p.get("version")
-        for p in packages
-        if isinstance(p, dict) and p.get("name") == crate_name and isinstance(p.get("version"), str)
+        version for name, version in _cargo_locked_packages(lock) if name == crate_name
     }
     matching = [v for v in locked if any(_cargo_requirement_satisfied(v, r) for r in requirements)]
     return f"{crate_name}@{matching[0]}" if len(matching) == 1 else crate_name

@@ -7,9 +7,12 @@ from unittest.mock import patch
 import pytest
 
 from repo_ops_core.holds import HoldRule
+from repo_ops_rust import rust
 from repo_ops_rust.rust import (
     _cargo_bumped_requirement,
     _cargo_latest_direct_changes,
+    _cargo_manifest_dependencies,
+    _locked_spec,
     _replace_cargo_requirement,
     apply_rust,
     check_rust,
@@ -73,6 +76,27 @@ def test_cargo_latest_changes_cache_keys_on_manifest_digest(tmp_path: Path, make
     assert replacement_stat.st_size == original_stat.st_size
     assert [(change.name, change.to) for change in first] == [("serde", "2.0.0")]
     assert [(change.name, change.to) for change in second] == [("regex", "2.0.0")]
+
+
+def test_rust_manifest_and_lock_parsers_reuse_only_matching_file_state(tmp_path: Path) -> None:
+    manifest = tmp_path / "Cargo.toml"
+    manifest.write_text('[dependencies]\nserde = "1.0"\n', encoding="utf-8")
+    lock = b'[[package]]\nname = "serde"\nversion = "1.0.0"\n'
+    original_loads = rust.tomllib.loads
+    with patch.object(rust.tomllib, "loads", wraps=original_loads) as loads:
+        assert _cargo_manifest_dependencies(manifest) == _cargo_manifest_dependencies(manifest)
+        assert loads.call_count == 1
+
+        manifest.write_text('[dependencies]\nserde = "2.0"\n', encoding="utf-8")
+        assert _cargo_manifest_dependencies(manifest)["serde"] == [("serde", "2.0")]
+        assert loads.call_count == 2
+
+        assert _locked_spec(lock, "serde", ["1.0"]) == "serde@1.0.0"
+        assert _locked_spec(lock, "serde", ["1.0"]) == "serde@1.0.0"
+        assert loads.call_count == 3
+        updated_lock = lock.replace(b"1.0.0", b"2.0.0")
+        assert _locked_spec(updated_lock, "serde", ["2.0"]) == "serde@2.0.0"
+        assert loads.call_count == 4
 
 
 def test_workspace_dependency_targeted_bump_checks_and_rewrites(
