@@ -704,13 +704,15 @@ _SKIM_USES = re.compile(
 )
 
 
-def skim_workflow_uses(path: Path) -> list[str]:
+def skim_workflow_uses(path: Path, *, text: str | None = None) -> list[str]:
     """Owner/repo for every ``uses:`` in *path*, by regex rather than YAML parse.
 
     Only feeds the batched tag prefetch, so a miss costs a REST call and a
     false hit costs one wasted alias; neither needs the real parser's care.
     """
-    return _SKIM_USES.findall(path.read_text(encoding="utf-8", errors="replace"))
+    if text is None:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    return _SKIM_USES.findall(text)
 
 
 def prefetch_tag_info(action_names: list[str], store: dict[str, dict | None]) -> None:
@@ -1242,7 +1244,19 @@ def scan_actions(
     targets: list[tuple[Path, bool]] = [(w, True) for w in workflows] + [
         (a, False) for a in action_files
     ]
-    if any(_is_gh_actions(name) for wf, _ in targets for name in skim_workflow_uses(wf)):
+    workflow_texts: dict[Path, str] = {}
+    workflow_read_errors: dict[Path, Exception] = {}
+    for wf, _ in targets:
+        try:
+            workflow_texts[wf] = wf.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            workflow_read_errors[wf] = exc
+    if any(
+        _is_gh_actions(name)
+        for wf, _ in targets
+        if wf in workflow_texts
+        for name in skim_workflow_uses(wf, text=workflow_texts[wf])
+    ):
         _note_gh_actions_user(repo)
     bumps: list[ActionBump] = []
     _cache: dict[str, dict | None] = tag_cache if tag_cache is not None else {}
@@ -1256,6 +1270,19 @@ def scan_actions(
 
     for wf, is_workflow in targets:
         rel = str(wf.relative_to(repo))
+        if wf in workflow_read_errors:
+            bumps.append(
+                ActionBump(
+                    workflow=rel,
+                    action="(yaml)",
+                    pin="",
+                    latest="",
+                    status="fail",
+                    detail=f"{rel}: {workflow_read_errors[wf]}",
+                )
+            )
+            continue
+        text = workflow_texts[wf]
         # actionlint validates workflow YAML shape (jobs/steps); a composite
         # action.yml has a different top-level shape (runs.steps) and is not
         # a lint target, but its `uses:` pins are scanned the same way.
@@ -1285,7 +1312,7 @@ def scan_actions(
                 file=sys.stderr,
             )
         try:
-            pins = parse_workflow_uses(wf, workflow_rel=rel)
+            pins = parse_workflow_uses(wf, workflow_rel=rel, text=text)
         except WorkflowParseError as exc:
             bumps.append(
                 ActionBump(
@@ -1634,6 +1661,9 @@ def scan_actions(
                     )
         if apply:
             replacements.extend(_enforce_version_ceilings(repo, pins, tag_cache=_cache))
+        bumps.extend(
+            tool_pins.bump_tool_pins(wf, rel, apply=apply, owned=_owned_orgs_or_empty(), text=text)
+        )
         if apply and replacements:
             try:
                 update_workflow_pins(wf, replacements)
@@ -1648,8 +1678,6 @@ def scan_actions(
                         detail=str(exc),
                     )
                 )
-
-        bumps.extend(tool_pins.bump_tool_pins(wf, rel, apply=apply, owned=_owned_orgs_or_empty()))
 
         # Allowed-actions policy rows from gate.
         for row in _policy.get(rel, []):

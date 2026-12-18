@@ -124,11 +124,13 @@ def _walk_collect(node: Any, workflow: str, out: list[UsesPin]) -> None:
             _walk_collect(item, workflow, out)
 
 
-def parse_workflow_uses(path: Path, *, workflow_rel: str | None = None) -> list[UsesPin]:
+def parse_workflow_uses(
+    path: Path, *, workflow_rel: str | None = None, text: str | None = None
+) -> list[UsesPin]:
     """Load workflow YAML and collect every ``uses:`` scalar (steps, jobs, etc.)."""
     rel = workflow_rel if workflow_rel is not None else path.name
     try:
-        data = round_trip_yaml().load(path)
+        data = round_trip_yaml().load(text if text is not None else path)
     except YAMLError as exc:
         raise WorkflowParseError(f"{rel}: {exc}") from exc
     except OSError as exc:

@@ -14,8 +14,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from repo_ops_core.gh import run_gh
 from repo_ops_core.filesystem import cache_dir, read_json_file, write_json_atomic
+from repo_ops_core.gh import run_gh
 from repo_ops_models import ActionBump
 
 _GH_TIMEOUT = 30
@@ -99,14 +99,12 @@ def latest_release(slug: str, cache: dict[str, Release | None]) -> Release | Non
         + json.dumps(repo)
         + ") { latestRelease { tagName tagCommit { oid } } } }"
     )
-    proc = run_gh(
-        ["api", "graphql", "-F", "query=@-"], timeout=_GH_TIMEOUT, stdin=query
-    )
+    proc = run_gh(["api", "graphql", "-F", "query=@-"], timeout=_GH_TIMEOUT, stdin=query)
     if proc is None or proc.returncode != 0:
         return None
     try:
-        release = (json.loads(proc.stdout).get("data") or {}).get("repository", {}).get(
-            "latestRelease"
+        release = (
+            (json.loads(proc.stdout).get("data") or {}).get("repository", {}).get("latestRelease")
         )
     except (AttributeError, TypeError, ValueError):
         return None
@@ -138,10 +136,11 @@ def bump_tool_pins(
     apply: bool,
     owned: set[str],
     cache: dict[str, Release | None] | None = None,
+    text: str | None = None,
 ) -> list[ActionBump]:
     """Bump owned-org tool pins in one workflow or composite-action file."""
     cache = RELEASES if cache is None else cache
-    text = path.read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8") if text is None else text
     if "github.com/" not in text:
         return []
     lines = text.splitlines(keepends=True)

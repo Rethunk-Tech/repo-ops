@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tool-pins` ignores `releases/download` URLs whose tag is a shell variable (`v${RGIT_VERSION}`) instead of proposing a literal that desyncs the variable.
 - GitHub CLI lookups retry a timeout or HTTP 403/429 once, and transient action-tag failures are not cached in-process.
 - Owned tool pins use one GraphQL release lookup and a six-hour disk cache for successful results.
+- Workflow pin scans reuse the same file text for the tag skim, YAML parser, and tool-pin scanner.
 
 ## [0.29.0] - 2026-12-14
 

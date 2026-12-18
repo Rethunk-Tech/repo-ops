@@ -129,3 +129,20 @@ def test_timeout_does_not_cache_missing_release() -> None:
     assert lookup.call_count == 2
 
 
+def test_scan_reads_workflow_once_for_skim_yaml_and_tool_pins(
+    tmp_path: Path, write_workflow: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wf = write_workflow(tmp_path, _WORKFLOW)
+    original = Path.read_text
+    reads = 0
+
+    def counted_read(path: Path, *args: Any, **kwargs: Any) -> str:
+        nonlocal reads
+        if path == wf:
+            reads += 1
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", counted_read)
+    monkeypatch.setattr("repo_ops_upgrade.actions.shutil.which", lambda _: None)
+    scan_actions(tmp_path, apply=False)
+    assert reads == 1
