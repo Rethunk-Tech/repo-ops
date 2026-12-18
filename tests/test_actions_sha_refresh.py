@@ -357,3 +357,30 @@ def test_truncated_graphql_page_falls_back_to_rest_for_an_unlisted_sha(
     assert cache["actions/checkout"]["truncated"] is False
     assert _OLD in cache["actions/checkout"]["sha_to_tags"]
     assert wf.read_text(encoding="utf-8").count(_OLD) == 1
+
+
+def test_truncated_tag_page_paginates_once_for_repeated_pins(
+    tmp_path: Path, make_tags_proc: Any, write_workflow: Any, gh_run: Any
+) -> None:
+    from repo_ops_upgrade import actions as actions_mod
+
+    write_workflow(
+        tmp_path,
+        "jobs:\n  ci:\n    steps:\n"
+        "      - uses: actions/checkout@v6\n"
+        "      - uses: actions/checkout@v6\n",
+    )
+    page = actions_mod._tag_info_from_pairs([("v7.0.1", _V7)], truncated=True)
+    cache: dict = {"actions/checkout": page}
+    rest = make_tags_proc(
+        f"v7.0.1 {_V7}",
+        f"v6.0.3 {_NEW}",
+        f"v6.0.2 {_OLD}",
+        f"v6 {_OLD}",
+    )
+
+    with gh_run(rest) as run, patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
+        scan_actions(tmp_path, apply=False, tag_cache=cache)
+
+    assert run.call_count == 1
+    assert cache["actions/checkout"]["truncated"] is False

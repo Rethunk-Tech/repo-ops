@@ -1618,9 +1618,11 @@ def scan_actions(
                 info.get("truncated")
                 and info.get("max_major") != M
                 and M not in info["bare_majors"]
-                and (full := action_tag_info(action, cache={})) is not None
             ):
-                info = full
+                _cache.pop("/".join(action.split("/")[:2]), None)
+                full = action_tag_info(action, cache=_cache)
+                if full is not None:
+                    info = full
             bare_major_exists = M in info["bare_majors"]
             max_major = info["max_major"]
             hold_rule = _resolve_actions_hold(repo, action)
