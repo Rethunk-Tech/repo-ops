@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from threading import Barrier
 from pathlib import Path
 from unittest.mock import patch
 
@@ -192,6 +193,36 @@ packages:
 
     assert [c.name for c in behind] == ["alpha", "beta"]
     assert len(parses) == 1
+
+
+def test_missing_catalog_rows_resolve_concurrently_in_catalog_order(
+    tmp_path: Path, make_workspace
+) -> None:
+    (tmp_path / "pnpm-workspace.yaml").write_text(
+        "catalog:\n  beta: 1.0.0\n  alpha: 2.0.0\n", encoding="utf-8"
+    )
+    (tmp_path / "pnpm-lock.yaml").write_text("lockfileVersion: '6.0'\n", encoding="utf-8")
+    resolved: list[str] = []
+    both_resolving = Barrier(2)
+
+    def fake_run(cmd, cwd, timeout=600, env=None):
+        return subprocess.CompletedProcess(cmd, 0, stdout="{}", stderr="")
+
+    def fake_latest(_ws, name):
+        resolved.append(name)
+        both_resolving.wait(timeout=5)
+        return {"beta": "2.0.0", "alpha": "3.0.0"}[name]
+
+    with (
+        patch("repo_ops_js_pnpm.pnpm.run", side_effect=fake_run),
+        patch("repo_ops_js_pnpm.pnpm._latest_published", side_effect=fake_latest),
+    ):
+        _changes, behind = _pnpm_outdated(
+            make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo")
+        )
+
+    assert set(resolved) == {"beta", "alpha"}
+    assert behind == [Change("beta", "1.0.0", "2.0.0"), Change("alpha", "2.0.0", "3.0.0")]
 
 
 def test_targeted_catalog_bump_updates_default_and_named_tables(

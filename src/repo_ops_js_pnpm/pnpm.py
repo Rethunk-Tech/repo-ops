@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sys
 from collections.abc import MutableMapping
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from io import StringIO
 from pathlib import Path
@@ -266,10 +267,20 @@ def _pnpm_outdated(ws: Workspace) -> tuple[list[Change], list[Change]]:
         # Parsed once for the whole catalog: one parse per package re-reads the
         # same lockfile dozens of times on every plan.
         lock_versions = _lock_versions_by_name(ws)
+        missing_catalog_names = [name for name in catalog_specs if name not in outdated]
+        latest_by_name: dict[str, str | None] = {}
+        if missing_catalog_names:
+            with ThreadPoolExecutor(max_workers=min(8, len(missing_catalog_names))) as pool:
+                latest_by_name = dict(
+                    zip(
+                        missing_catalog_names,
+                        pool.map(lambda name: _latest_published(ws, name), missing_catalog_names),
+                    )
+                )
         for name, specs in catalog_specs.items():
             meta = outdated.get(name)
             if meta is None:
-                latest = _latest_published(ws, name)
+                latest = latest_by_name[name]
                 if latest is None:
                     continue
                 behind_specs = [spec for spec in specs if _catalog_spec_is_behind(spec, latest)]
