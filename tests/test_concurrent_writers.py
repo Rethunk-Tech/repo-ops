@@ -18,6 +18,7 @@ from repo_ops_upgrade import orchestration
 from repo_ops_upgrade import orchestration as orch_mod
 from repo_ops_upgrade import run as run_mod
 from repo_ops_upgrade.post_apply import FAILED_WITH_CHANGES
+from repo_ops_upgrade.post_apply_commit import plan_repo_commit
 from repo_ops_upgrade.verify import verify_node
 
 
@@ -308,6 +309,73 @@ def test_build_output_created_by_a_failing_verify_is_not_a_foreign_writer(
 
     assert "another writer" not in (out.error or "")
     assert out.foreign == []
+
+
+@pytest.mark.parametrize("owned", [True, False])
+def test_verify_owned_lockfile_is_not_a_concurrent_writer(
+    tmp_path: Path, init_git_repo, owned: bool
+) -> None:
+    ws = _repo(tmp_path, init_git_repo)
+    lock = tmp_path / "layers" / "ast-grep.lock.json"
+    lock.parent.mkdir()
+    lock.write_text("old\n")
+    (tmp_path / ".repo-ops.toml").write_text(
+        'verify_owned = ["layers/*.lock.json"]\n' if owned else "verify_owned = []\n"
+    )
+    git(tmp_path, "add", "layers/ast-grep.lock.json", ".repo-ops.toml")
+    git(tmp_path, "commit", "-q", "-m", "add lock")
+
+    out = _apply_and_fail_verify(ws, lambda root: lock.write_text("verified\n"))
+
+    assert lock.read_text() == "verified\n"
+    assert out.reverted_ok is owned
+    assert ("layers/ast-grep.lock.json" in (out.error or "")) is not owned
+    assert ("layers/ast-grep.lock.json" in out.foreign) is not owned
+
+
+def test_verify_owned_files_are_committed_only_when_apply_touched_them(
+    tmp_path: Path, init_git_repo
+) -> None:
+    ws = _repo(tmp_path, init_git_repo)
+    (tmp_path / ".repo-ops.toml").write_text('verify_owned = ["package*.json"]\n')
+    git(tmp_path, "add", ".repo-ops.toml")
+    git(tmp_path, "commit", "-q", "-m", "config")
+    (tmp_path / "package.json").write_text("update\n")
+    (tmp_path / "package-lock.json").write_text("verify\n")
+    wr = WorkspaceResult(workspace=ws, changes=[Change("a", "1", "2")])
+    wr.owned_edits = {
+        "package.json": OwnedEdit(before=b"{}\n", from_head=True, applied=b"update\n")
+    }
+    plan = plan_repo_commit(RepoBundle(git_repo=tmp_path, label=".", workspaces=[wr]))
+    assert plan.files == ["package.json"]
+    wr.owned_edits = {}
+    assert plan_repo_commit(RepoBundle(git_repo=tmp_path, label=".", workspaces=[wr])).files == []
+
+
+def test_passing_verify_can_rewrite_a_verify_owned_update(tmp_path: Path, init_git_repo) -> None:
+    ws = _repo(tmp_path, init_git_repo)
+    (tmp_path / ".repo-ops.toml").write_text('verify_owned = ["package-lock.json"]\n')
+    git(tmp_path, "add", ".repo-ops.toml")
+    git(tmp_path, "commit", "-q", "-m", "config")
+
+    def apply(_ws: Workspace) -> None:
+        (tmp_path / "package-lock.json").write_text("updated\n")
+
+    def verify(_ws: Workspace, **_kw) -> None:
+        (tmp_path / "package-lock.json").write_text("verified\n")
+
+    register_all()
+    with (
+        patch("repo_ops_upgrade.orchestration.ecosystems.apply_workspace", side_effect=apply),
+        patch("repo_ops_upgrade.orchestration.dispatch_remediations"),
+        patch("repo_ops_upgrade.orchestration.verify_mod.verify_workspace", side_effect=verify),
+    ):
+        out = orchestration.process_workspace(
+            WorkspaceResult(workspace=ws), do_apply=True, do_verify=True, allow_dirty=False
+        )
+    assert out.status == "ok"
+    plan = plan_repo_commit(RepoBundle(git_repo=tmp_path, label=".", workspaces=[out]))
+    assert plan.files == ["package-lock.json"]
 
 
 def test_concurrent_edit_during_apply_is_foreign_not_owned(tmp_path: Path, init_git_repo) -> None:

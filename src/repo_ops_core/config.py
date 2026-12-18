@@ -1,4 +1,4 @@
-"""repo-ops config: two TOML files, seven keys (read-only — never written).
+"""repo-ops config: two TOML files (read-only — never written).
 
   Global:   $XDG_CONFIG_HOME/repo-ops/config.toml (default ~/.config/repo-ops/config.toml)
   Per-repo: <repo_root>/.repo-ops.toml
@@ -11,6 +11,7 @@ Keys:
   [verify]    per-repo verify profile (see repo_ops_upgrade.verify)
   [soup]      repo-relative SOUP table whose name/version rows follow each bump
   [generate]  command run after a bump so regenerated files are in the tree before verify
+  verify_owned  repo-relative globs for files rewritten by verify
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ class ConfigError(ValueError):
 
 
 _KEYS = {
-    "": {"owned_orgs", "adopted", "exclude", "hold", "verify", "soup", "generate"},
+    "": {"owned_orgs", "adopted", "exclude", "hold", "verify", "soup", "generate", "verify_owned"},
     "verify": {"script", "skip", "timeout", "network", "online_gates"},
     "soup": {"path"},
     "generate": {"run"},
@@ -49,6 +50,9 @@ def _validate(path: Path, data: dict[str, Any]) -> None:
     for key in _LIST_KEYS:
         if key in data and not isinstance(data[key], list):
             raise ConfigError(path, f"{key} must be a list, got {data[key]!r}")
+    patterns = data.get("verify_owned", [])
+    if not isinstance(patterns, list) or not all(isinstance(p, str) for p in patterns):
+        raise ConfigError(path, "verify_owned must be a list of strings")
     for table in ("verify", "soup", "generate"):
         value = data.get(table)
         extra = sorted(set(value) - _KEYS[table]) if isinstance(value, dict) else []

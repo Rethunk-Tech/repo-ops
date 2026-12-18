@@ -527,7 +527,9 @@ def _process_workspace_body(
             result.verify_error = verr
             result.status = "fail"
             foreign_now = (
-                tree_diff(ws.git_repo, applied_tree, ignore_new_untracked=True)
+                tree_diff(
+                    ws.git_repo, applied_tree, ignore_new_untracked=True, ignore_verify_owned=True
+                )
                 if applied_tree
                 else None
             )

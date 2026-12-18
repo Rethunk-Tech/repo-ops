@@ -8,6 +8,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Literal
 
@@ -196,6 +197,7 @@ def upgrade_scoped_paths(
     # upgraded over and committed, so they are neither skipped nor treated as
     # the operator's edits.
     adopted_paths = _bundle_adopted_paths(bundle)
+    verify_owned = load_repo_config(bundle.git_repo).get("verify_owned", [])
 
     for wr in bundle.workspaces:
         owned_paths.update(norm_rel(p) for p in wr.owned_edits)
@@ -270,6 +272,8 @@ def upgrade_scoped_paths(
         base = Path(norm).name
         if norm in owned_paths:
             scoped.append(path)
+            continue
+        if any(fnmatchcase(norm, pattern) for pattern in verify_owned):
             continue
         # A dirty manifest/lockfile left by an earlier killed run of this same
         # upgrade: already the operator's-free dirt, so it commits with the bump.
@@ -600,9 +604,12 @@ def _changed_since_apply(bundle: RepoBundle, scoped: list[str]) -> list[str]:
         for wr in bundle.workspaces
         for rel, edit in wr.owned_edits.items()
     }
+    verify_owned = load_repo_config(bundle.git_repo).get("verify_owned", [])
     out: list[str] = []
     for path in scoped:
         norm = norm_rel(path)
+        if any(fnmatchcase(norm, pattern) for pattern in verify_owned):
+            continue
         if norm not in applied:
             continue
         target = bundle.git_repo / norm

@@ -5,9 +5,11 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import NamedTuple
 
+from repo_ops_core.config import load_repo_config
 from repo_ops_core.constants import TIMEOUT_APPLY
 from repo_ops_core.filesystem import contained_path, guarded_write
 from repo_ops_core.git import run_git
@@ -264,7 +266,11 @@ def _same_content(left: bytes | FileDigest | None, right: bytes | FileDigest | N
 
 
 def tree_diff(
-    repo: Path, expected: WorktreeState, *, ignore_new_untracked: bool = False
+    repo: Path,
+    expected: WorktreeState,
+    *,
+    ignore_new_untracked: bool = False,
+    ignore_verify_owned: bool = False,
 ) -> list[str] | None:
     """Repo-relative paths whose state differs from *expected*, None if git failed.
 
@@ -278,10 +284,12 @@ def tree_diff(
     if ignore_new_untracked:
         dirty = _dirty_paths(repo) or {}
         new_untracked = {rel for rel, code in dirty.items() if code == "??" and rel not in expected}
+    patterns = load_repo_config(repo).get("verify_owned", []) if ignore_verify_owned else []
     return sorted(
         rel
         for rel in set(now) | set(expected)
         if rel not in new_untracked
+        and not any(fnmatchcase(rel, pattern) for pattern in patterns)
         and (
             _tree_state(now, rel)[0] != _tree_state(expected, rel)[0]
             or not _same_content(_tree_state(now, rel)[1], _tree_state(expected, rel)[1])
@@ -452,6 +460,8 @@ def revert_workspace_after_verify_fail(
         logger.warning("no pre-apply worktree state for %s; git revert skipped", ws.git_repo)
         return RevertOutcome(False, [])
     git_ok = rollback_owned_edits(ws.git_repo, edits)
-    foreign = tree_diff(ws.git_repo, before_tree, ignore_new_untracked=True)
+    foreign = tree_diff(
+        ws.git_repo, before_tree, ignore_new_untracked=True, ignore_verify_owned=True
+    )
     reinstalled = reinstall_from_lockfile(ws)
     return RevertOutcome(git_ok and reinstalled and foreign == [], foreign or [])
