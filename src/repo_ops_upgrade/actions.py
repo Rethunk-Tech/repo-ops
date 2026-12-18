@@ -1249,8 +1249,7 @@ def _run_actionlint_batch(
             (
                 wf
                 for wf in uncached
-                if line.startswith(f"{wf.relative_to(repo)}:")
-                or line.startswith(f"{wf}:")
+                if line.startswith(f"{wf.relative_to(repo)}:") or line.startswith(f"{wf}:")
             ),
             None,
         )

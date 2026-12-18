@@ -1087,7 +1087,9 @@ def _download_manifest_digest(image: str, tag: str) -> tuple[str | None, str | N
     for method in ("HEAD", "GET"):
         for attempt in range(2):
             try:
-                with open_url(url, headers=headers, method=method, timeout=_REGISTRY_TIMEOUT) as resp:
+                with open_url(
+                    url, headers=headers, method=method, timeout=_REGISTRY_TIMEOUT
+                ) as resp:
                     digest = resp.headers.get("Docker-Content-Digest", "")
                     if digest:
                         return str(digest), None

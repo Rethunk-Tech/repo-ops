@@ -323,12 +323,8 @@ def test_gate_policy_findings_cached_once_per_repo(tmp_path: Path) -> None:
             return_value=MagicMock(stdout=json.dumps(payload)),
         ) as run_gate,
     ):
-        assert _gate_policy_findings(tmp_path) == {
-            ".github/workflows/ci.yml": payload
-        }
-        assert _gate_policy_findings(tmp_path) == {
-            ".github/workflows/ci.yml": payload
-        }
+        assert _gate_policy_findings(tmp_path) == {".github/workflows/ci.yml": payload}
+        assert _gate_policy_findings(tmp_path) == {".github/workflows/ci.yml": payload}
     run_gate.assert_called_once()
 
 
