@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Discovery reuses workflow image detection across overlapping scan roots.
 - pnpm applies recursive updates once per workspace while retaining member-specific checks.
 - Bun pin detection reuses unchanged parsed manifests across workspaces.
 - Run history prunes excess recent completed runs above 200 while preserving live runs.

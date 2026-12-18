@@ -190,6 +190,7 @@ class DiscoveryDiagnostics:
     repos: dict[str, str] = field(default_factory=dict)
     # the subset worth scanning (see _unignored_repos), likewise reused by the merge
     kept_repos: list[tuple[str, frozenset[str]]] = field(default_factory=list)
+    _workflow_images: dict[Path, bool] = field(default_factory=dict)
 
     def skip(self, path: Path, ecosystem: str, reason: str) -> None:
         """Record a manifest that was found but is not actionable.
@@ -418,10 +419,14 @@ def discover_workspaces_in_root(
 
     def consider_container(mdir: Path, names: set[str]) -> None:
         # The walk already holds the directory's filenames: no second scandir.
-        if not any(is_container_file_name(n, names) for n in names) and not workflow_image_files(
-            mdir
-        ):
-            return
+        if not any(is_container_file_name(n, names) for n in names):
+            if not (mdir / ".github" / "workflows").is_dir():
+                return
+            key = mdir.resolve()
+            if key not in diagnostics._workflow_images:
+                diagnostics._workflow_images[key] = bool(workflow_image_files(mdir))
+            if not diagnostics._workflow_images[key]:
+                return
         _register_workspace(mdir, "container", "container", record_skip=record_skip, found=found)
 
     def consider_py(mdir: Path) -> None:

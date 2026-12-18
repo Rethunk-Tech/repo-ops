@@ -54,6 +54,25 @@ def test_discover_all_finds_repo_below_org_proj_depth(tmp_path: Path, init_git_r
     assert repo.resolve() in paths, f"deep repo not discovered; found={paths}"
 
 
+def test_discovery_parses_workflows_once_across_overlapping_roots(tmp_path: Path, init_git_repo):
+    from repo_ops_container import container
+
+    repo = tmp_path / "repo"
+    init_git_repo(repo)
+    workflows = repo / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "ci.yml").write_text("jobs:\n  test:\n    container: alpine:3.20\n")
+    (repo / "subdir").mkdir()
+
+    with patch.object(
+        container, "_parse_workflow_images", wraps=container._parse_workflow_images
+    ) as parse:
+        found = discover_all([str(tmp_path), str(repo)])
+
+    assert [(ws.path, ws.manager) for ws in found] == [(repo.resolve(), "container")]
+    assert parse.call_count == 1
+
+
 def test_discover_all_enumerates_multiple_and_subdir_workspaces(tmp_path: Path, init_git_repo):
     """A single repo with a Go module at its root AND a node app in ``web/``
     yields BOTH workspaces, and a repo whose only manifest sits in a subdir is
