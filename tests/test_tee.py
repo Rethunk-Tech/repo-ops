@@ -42,6 +42,14 @@ def test_tee_redacts_secrets_in_log(tmp_path: Path) -> None:
     assert redact_secrets("npm_abcdefghijklmnopqrstuvwxyz") == "***"
 
 
+def test_tee_creates_log_with_restricted_permissions(tmp_path: Path) -> None:
+    log = tmp_path / "out.log"
+    with tee_stdout_stderr(log):
+        pass
+
+    assert log.stat().st_mode & 0o777 == 0o600
+
+
 def test_redact_secrets_github_token_prefixes() -> None:
     pat = "github_pat_" + "A" * 20
     gho = "gho_" + "B" * 20

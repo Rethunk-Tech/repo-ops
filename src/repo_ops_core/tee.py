@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import os
 import re
 import sys
 from collections.abc import Generator
@@ -60,7 +61,8 @@ def tee_stdout_stderr(log_path: Path) -> Generator[None]:
     """Mirror sys.stdout and sys.stderr to log_path for the context duration."""
     log_path = Path(log_path)
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(log_path, "w", encoding="utf-8", newline="") as log_file:
+    fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as log_file:
         out_tee = _TeeIO(sys.stdout, log_file)
         err_tee = _TeeIO(sys.stderr, log_file)
         prev_out, prev_err = sys.stdout, sys.stderr
