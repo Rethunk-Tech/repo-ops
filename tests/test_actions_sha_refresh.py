@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from repo_ops_upgrade.actions import scan_actions
 
@@ -19,6 +20,10 @@ _NEW = "11bd71901bbe5b1630ceea73d27597364c9af683"
 _OTHER = "ffffffffffffffffffffffffffffffffffffffff"
 # v7.0.1 commit — the cross-major target for cross-major tests.
 _V7 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+
+def _which(name: str) -> str | None:
+    return None if name in ("actionlint", "gate") else "/usr/bin/gh"
 
 
 def test_refresh_advances_digest_within_major_and_keeps_comment(
@@ -36,7 +41,7 @@ def test_refresh_advances_digest_within_major_and_keeps_comment(
         f"v6 {_OTHER}",
     )
 
-    with gh_run(tags_proc):
+    with gh_run(tags_proc), patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         bumps, scanned = scan_actions(tmp_path, apply=True)
 
     assert scanned == 1
@@ -64,7 +69,7 @@ def test_refresh_rewrites_exact_comment_to_new_release(
     )
     tags_proc = make_tags_proc(f"v6.0.3 {_NEW}", f"v6.0.2 {_OLD}", f"v6 {_NEW}")
 
-    with gh_run(tags_proc):
+    with gh_run(tags_proc), patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         scan_actions(tmp_path, apply=True)
 
     assert wf.read_text(encoding="utf-8").endswith(f"@{_NEW} #v6.0.3 audited\n")
@@ -83,7 +88,7 @@ def test_refresh_resolves_major_via_tags_api_without_comment(
         f"v6.0.2 {_OLD}",  # current SHA → v6.0.2 → major 6
     )
 
-    with gh_run(tags_proc):
+    with gh_run(tags_proc), patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     checkout = [b for b in bumps if b.action == "actions/checkout"]
@@ -106,7 +111,7 @@ def test_refresh_already_current_is_report_only(
         f"v6.0.2 {_OLD}",
     )
 
-    with gh_run(tags_proc):
+    with gh_run(tags_proc), patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     checkout = [b for b in bumps if b.action == "actions/checkout"]
@@ -131,7 +136,9 @@ def test_refresh_two_part_tags_orders_by_semver_and_rewrites_comment(
     )
     tags_proc = make_tags_proc(f"v1.10 {_NEW}", f"v1.9 {_OLD}", f"v1.8 {_OTHER}", f"v1 {_OLD}")
 
-    with gh_run(tags_proc) as run_mock:
+    with gh_run(tags_proc) as run_mock, patch(
+        "repo_ops_upgrade.actions.shutil.which", side_effect=_which
+    ):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     assert any("repos/Rethunk-Tech/gh-actions/tags" in c.args[0] for c in run_mock.call_args_list)
@@ -154,7 +161,7 @@ def test_refresh_mixed_two_and_three_part_tags_picks_highest(
         f"v1 {_V7}", f"v1.9.3 {_OLD}", f"v1.10.0 {_NEW}", f"v1.10 {_NEW}", f"v1.9 {_OTHER}"
     )
 
-    with gh_run(tags_proc):
+    with gh_run(tags_proc), patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     checkout = [b for b in bumps if b.action == "actions/checkout"]
@@ -173,7 +180,7 @@ def test_refresh_bare_major_only_is_report_only(
     original = wf.read_text(encoding="utf-8")
     tags_proc = make_tags_proc(f"v1 {_NEW}", f"v1.9 {_OLD}")
 
-    with gh_run(tags_proc):
+    with gh_run(tags_proc), patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     assert [b.detail for b in bumps if b.action == "actions/checkout"] == [
@@ -203,7 +210,7 @@ def test_cross_major_refresh_latest_updates_sha_and_comment(
         f"v6 {_OTHER}",
     )
 
-    with gh_run(tags_proc):
+    with gh_run(tags_proc), patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         bumps, scanned = scan_actions(
             tmp_path,
             apply=True,
@@ -241,7 +248,7 @@ def test_cross_major_refresh_no_newer_major_exact_tag_stays_within(
         f"v6 {_OTHER}",
     )
 
-    with gh_run(tags_proc):
+    with gh_run(tags_proc), patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         bumps, _ = scan_actions(
             tmp_path,
             apply=True,
@@ -275,7 +282,7 @@ def test_cross_major_refresh_already_current_on_new_major_is_noop(
         f"v6 {_OTHER}",
     )
 
-    with gh_run(tags_proc):
+    with gh_run(tags_proc), patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         bumps, _ = scan_actions(
             tmp_path,
             apply=True,
@@ -299,7 +306,7 @@ def test_refresh_never_moves_a_pin_back_to_an_older_release(
     )
     tags_proc = make_tags_proc(f"v6.0.3 {_NEW}", f"v6.0.2 {_OLD}", f"v6 {_NEW}")
 
-    with gh_run(tags_proc):
+    with gh_run(tags_proc), patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     assert pinned in wf.read_text(encoding="utf-8")
@@ -321,7 +328,7 @@ def test_refresh_never_repins_a_release_to_a_prerelease(
         f"v6 {_OLD}",
     )
 
-    with gh_run(tags_proc):
+    with gh_run(tags_proc), patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     text = wf.read_text(encoding="utf-8")
@@ -342,7 +349,9 @@ def test_truncated_graphql_page_falls_back_to_rest_for_an_unlisted_sha(
     cache: dict = {"actions/checkout": page}
     rest = make_tags_proc(f"v7.0.1 {_V7}", f"v6.0.3 {_NEW}", f"v6.0.2 {_OLD}")
 
-    with gh_run(rest) as run:
+    with gh_run(rest) as run, patch(
+        "repo_ops_upgrade.actions.shutil.which", side_effect=_which
+    ):
         scan_actions(tmp_path, apply=False, tag_cache=cache)
 
     assert run.called

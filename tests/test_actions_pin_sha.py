@@ -15,6 +15,10 @@ _V7_0_0 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 _V8_0_0 = "dddddddddddddddddddddddddddddddddddddddd"
 
 
+def _which(name: str) -> str | None:
+    return None if name in ("actionlint", "gate") else "/usr/bin/gh"
+
+
 def test_pin_sha_bare_major_tag_pins_to_highest_exact_release_no_prior_comment(
     tmp_path: Path, make_tags_proc: Any, write_workflow: Any, gh_run: Any
 ) -> None:
@@ -26,7 +30,7 @@ def test_pin_sha_bare_major_tag_pins_to_highest_exact_release_no_prior_comment(
         f"v7 {_V7_0_1}",
     )
 
-    with gh_run(tags_proc):
+    with gh_run(tags_proc), patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         bumps, scanned = scan_actions(tmp_path, apply=True)
 
     assert scanned == 1
@@ -53,7 +57,7 @@ def test_pin_sha_exact_tag_pins_to_own_sha_and_replaces_no_comment(
     )
     tags_proc = make_tags_proc(f"v7.0.1 {_V7_0_1}", f"v7.0.0 {_V7_0_0}")
 
-    with gh_run(tags_proc):
+    with gh_run(tags_proc), patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     checkout = [b for b in bumps if b.action == "actions/checkout"]
@@ -79,7 +83,7 @@ def test_pin_sha_crosses_majors(
         f"v7 {_V7_0_1}",
     )
 
-    with gh_run(tags_proc):
+    with gh_run(tags_proc), patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     checkout = [b for b in bumps if b.action == "actions/checkout"]
@@ -102,7 +106,7 @@ def test_pin_sha_no_exact_release_in_major_falls_back_to_tag_normalize(
     )
     tags_proc = make_tags_proc(f"v7 {_V7_0_1}")  # no vN.M.P release at all
 
-    with gh_run(tags_proc):
+    with gh_run(tags_proc), patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     checkout = [b for b in bumps if b.action == "actions/checkout"]
@@ -134,7 +138,7 @@ def test_pin_sha_under_a_hold_advances_to_the_highest_allowed_major(
     rule = HoldRule(package="x", max_version="4")
 
     with (
-        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gh"),
+        patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which),
         actions_run(return_value=tags_proc),
         patch("repo_ops_upgrade.actions._resolve_actions_hold", return_value=rule),
     ):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from repo_ops_upgrade.actions import scan_actions
 
@@ -14,6 +15,10 @@ _SHA2 = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
 # ---------------------------------------------------------------------------
 # (c) Unresolvable SHA: left untouched + still reported
 # ---------------------------------------------------------------------------
+
+
+def _which(name: str) -> str | None:
+    return None if name in ("actionlint", "gate") else "/usr/bin/gh"
 
 
 def test_unresolvable_sha_report_only(
@@ -31,7 +36,7 @@ def test_unresolvable_sha_report_only(
     )
     original = wf.read_text(encoding="utf-8")
 
-    with gh_run(tags_proc):
+    with gh_run(tags_proc), patch("repo_ops_upgrade.actions.shutil.which", side_effect=_which):
         bumps, _ = scan_actions(tmp_path, apply=True)
 
     checkout = [b for b in bumps if b.action == "actions/checkout"]
