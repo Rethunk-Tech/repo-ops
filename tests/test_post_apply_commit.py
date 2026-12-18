@@ -858,6 +858,12 @@ def test_classify_python_lockfiles(filename: str) -> None:
     )
 
 
+def test_classify_pipfile_as_python() -> None:
+    assert post_apply_commit.classify_commit_subject(["Pipfile"]) == (
+        "chore(deps): update Python dependencies"
+    )
+
+
 def test_classify_deno_lock_as_deno() -> None:
     assert post_apply_commit.classify_commit_subject(["deno.lock"]) == (
         "chore(deps): update Deno lockfiles"
@@ -907,6 +913,23 @@ def test_classify_container_only_dockerfile() -> None:
     assert post_apply_commit.classify_commit_subject(["app.compose.yml"]) == (
         "chore(deps): update container image pins"
     )
+
+
+@pytest.mark.parametrize(
+    "filename",
+    ["compose.override.yaml", "docker-compose.prod.yml", "app.dockerfile"],
+)
+def test_classify_container_variants(filename: str) -> None:
+    assert post_apply_commit.classify_commit_subject([filename]) == (
+        "chore(deps): update container image pins"
+    )
+
+
+def test_classify_helm_values_with_chart_sibling() -> None:
+    subject = post_apply_commit.classify_commit_subject(
+        ["chart/values.yaml", "chart/Chart.yaml"]
+    )
+    assert subject == "chore(deps): update container image pins"
 
 
 def test_classify_mixed_node_and_container() -> None:

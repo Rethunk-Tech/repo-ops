@@ -28,6 +28,7 @@ from repo_ops_lockfiles.constants import (
 from repo_ops_lockfiles.constants import (
     manifest_names_for_manager as _manifest_names_for_manager,
 )
+from repo_ops_container.container import is_container_file_name
 from repo_ops_models import RepoBundle
 from repo_ops_upgrade import inflight
 from repo_ops_upgrade.submodules import SubmoduleLink
@@ -426,22 +427,6 @@ def _has_actionable_repo_changes(bundle: RepoBundle) -> bool:
 _ACTIONS_SUBJECT = "chore(ci): bump GitHub Actions pins"
 
 
-def _is_container_basename(name: str) -> bool:
-    """True when *name* is a Dockerfile/Containerfile/compose basename."""
-    if name in {
-        "dockerfile",
-        "containerfile",
-        "docker-compose.yml",
-        "docker-compose.yaml",
-        "compose.yml",
-        "compose.yaml",
-    }:
-        return True
-    if name.startswith("dockerfile.") or name.startswith("containerfile."):
-        return True
-    return name.endswith((".containerfile", ".compose.yml", ".compose.yaml"))
-
-
 def classify_commit_subject(files: list[str]) -> str:
     """One-line Conventional Commits subject from changed paths.
 
@@ -465,6 +450,7 @@ def classify_commit_subject(files: list[str]) -> str:
             "uv.lock",
             "poetry.lock",
             "pdm.lock",
+            "pipfile",
             "pipfile.lock",
             "requirements.txt",
             "requirements.in",
@@ -490,7 +476,14 @@ def classify_commit_subject(files: list[str]) -> str:
         )
         for n in names
     )
-    has_container = any(_is_container_basename(n) for n in names)
+    siblings_by_directory: dict[Path, set[str]] = {}
+    for path in files:
+        file_path = Path(path)
+        siblings_by_directory.setdefault(file_path.parent, set()).add(file_path.name)
+    has_container = any(
+        is_container_file_name(Path(path).name.lower(), siblings_by_directory[Path(path).parent])
+        for path in files
+    )
 
     dep_parts: list[str] = []
     if has_go:
