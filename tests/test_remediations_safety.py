@@ -418,3 +418,21 @@ def test_guard_refuses_link_tracked_in_submodule(tmp_path: Path, init_git_repo: 
     init_git_repo(repo)
     _git(repo, "submodule", "add", "-q", str(sub), "sm")
     assert guard_tree_writes(repo, "ruff") is False
+
+
+def test_guard_refuses_untracked_link_in_submodule(tmp_path: Path, init_git_repo: Any) -> None:
+    outside = tmp_path / "outside.py"
+    outside.write_text("x = 1\n", encoding="utf-8")
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    init_git_repo(sub)
+    (sub / "tracked.py").write_text("x = 1\n", encoding="utf-8")
+    _git(sub, "add", "tracked.py")
+    _git(sub, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "initial")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    init_git_repo(repo)
+    _git(repo, "submodule", "add", "-q", str(sub), "sm")
+    (repo / "sm" / "evil.py").symlink_to(outside)
+
+    assert guard_tree_writes(repo, "ruff") is False

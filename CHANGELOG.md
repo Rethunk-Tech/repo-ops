@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Complete PEM and OpenSSH private-key blocks are redacted from transcripts.
 - Broken Git HEAD lookups fail closed as detached before upgrades are applied.
 - Malformed npm and Deno lockfile entries no longer crash snapshot diffs.
+- Tree-write guards refuse escaping untracked symlinks inside submodules.
 - Failed container registry tag queries retain their report-only plan message.
 - `isolate_user_config` reads and writes seeded tool configs as UTF-8 with `surrogateescape`.
 - Pooled HTTP responses satisfy the buffered IO type expected by urllib.

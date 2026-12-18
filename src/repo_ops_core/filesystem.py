@@ -164,9 +164,29 @@ def guard_tree_writes(root: Path, applier: str, tree: Path | None = None) -> boo
         fields = meta.split()
         if rel and len(fields) >= 2 and fields[0] == "120000":
             links.append(rel)
-    others = run_git(scope, "ls-files", "-o", "--exclude-standard", "-z")
-    if others.returncode == 0:
-        links += [rel for rel in others.stdout.split("\0") if rel and (scope / rel).is_symlink()]
+    pending = [(scope, Path())]
+    while pending:
+        current, prefix = pending.pop()
+        others = run_git(current, "ls-files", "-o", "--exclude-standard", "-z")
+        if others.returncode == 0:
+            links += [
+                str(prefix / rel)
+                for rel in others.stdout.split("\0")
+                if rel and (current / rel).is_symlink()
+            ]
+        staged = run_git(current, "ls-files", "-s", "-z")
+        if staged.returncode == 0:
+            for record in staged.stdout.split("\0"):
+                meta, _, rel = record.partition("\t")
+                fields = meta.split()
+                submodule = current / rel
+                if (
+                    rel
+                    and len(fields) >= 2
+                    and fields[0] == "160000"
+                    and (submodule / ".git").exists()
+                ):
+                    pending.append((submodule, prefix / rel))
     for rel in links:
         if is_under_root(root, scope / rel):
             continue
