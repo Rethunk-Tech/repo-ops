@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 from _git import git
 
+import repo_ops_core.git as core_git
 from repo_ops_models import DIRTY_SKIP_MARKER, RepoBundle, Workspace, WorkspaceResult
 from repo_ops_upgrade import inflight, orchestration
 from repo_ops_upgrade.post_apply_commit import plan_repo_commit
@@ -211,6 +213,24 @@ def test_detached_head_is_a_dirty_skip_in_a_sweep_and_a_refusal_when_named(
     assert swept.status == "skip" and swept.error and DIRTY_SKIP_MARKER in swept.error
     named = run(allow_dirty=True)
     assert named.status == "fail" and named.error and "detached HEAD" in named.error
+    assert (repo / "package.json").read_text() == '{"dependencies":{"turbo":"1.0.0"}}\n'
+
+
+def test_git_error_checking_head_is_a_dirty_skip(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_git = core_git.run_git
+
+    def broken_head(*args, **kwargs):
+        if args[1:] == ("symbolic-ref", "-q", "HEAD"):
+            return SimpleNamespace(returncode=128, stdout="", stderr="fatal: broken HEAD")
+        return run_git(*args, **kwargs)
+
+    monkeypatch.setattr(core_git, "run_git", broken_head)
+
+    out = _process(repo)
+
+    assert out.status == "skip" and out.error and DIRTY_SKIP_MARKER in out.error
     assert (repo / "package.json").read_text() == '{"dependencies":{"turbo":"1.0.0"}}\n'
 
 

@@ -58,7 +58,7 @@ def git_common_dir(repo: Path | str) -> str | None:
 
 def head_detached(repo: Path | str) -> bool:
     """True when *repo* has no branch checked out."""
-    return run_git(repo, "symbolic-ref", "-q", "HEAD", timeout=30).returncode == 1
+    return run_git(repo, "symbolic-ref", "-q", "HEAD", timeout=30).returncode != 0
 
 
 def is_submodule_checkout(repo: Path | str) -> bool:
