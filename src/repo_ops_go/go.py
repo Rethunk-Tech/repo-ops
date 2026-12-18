@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextvars
 import functools
+import http.client
 import json
 import logging
 import re
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import urllib.error
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -635,14 +637,24 @@ _PROBE_WORKERS = 8
 _MAX_MAJOR_WALK = 20
 
 
+class _ProxyUnavailable(Exception):
+    pass
+
+
 def _proxy_latest(path: str) -> str | None:
     url = f"{_PROXY}/{_escape_proxy_path(path)}/@latest"
     try:
         doc = get_json(url, timeout=TIMEOUT_CHECK, allowed_host="proxy.golang.org")
-    except (OSError, ValueError):
-        return None
+    except urllib.error.HTTPError as exc:
+        if exc.code in (404, 410):
+            return None
+        raise _ProxyUnavailable from exc
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        raise _ProxyUnavailable from exc
     version = doc.get("Version") if isinstance(doc, dict) else None
-    return version if isinstance(version, str) else None
+    if not isinstance(version, str) or not version:
+        raise _ProxyUnavailable
+    return version
 
 
 def _proxy_stable_versions(path: str) -> list[str]:
@@ -650,8 +662,12 @@ def _proxy_stable_versions(path: str) -> list[str]:
     try:
         with open_url(url, timeout=TIMEOUT_CHECK, allowed_host="proxy.golang.org") as response:
             body = response.read().decode("utf-8")
-    except (OSError, ValueError):
-        return []
+    except urllib.error.HTTPError as exc:
+        if exc.code in (404, 410):
+            return []
+        raise _ProxyUnavailable from exc
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        raise _ProxyUnavailable from exc
     return [v for line in body.splitlines() if (v := line.strip()) and not is_prerelease(v)]
 
 
@@ -688,11 +704,18 @@ def _newer_major_rows(
         for r in document.get("Require") or []
         if isinstance(r, dict) and not r.get("Indirect") and isinstance(r.get("Path"), str)
     ]
+
+    def probe(r: dict) -> tuple[dict, tuple[str, int] | None]:
+        try:
+            return r, _newer_major_latest(r["Path"])
+        except _ProxyUnavailable:
+            return r, None
+
     with ThreadPoolExecutor(max_workers=_PROBE_WORKERS) as pool:
         probed = run_bounded_pool(
             pool,
             direct,
-            lambda r: (r, _newer_major_latest(r["Path"])),
+            probe,
             max_in_flight=_PROBE_WORKERS,
         )
     # The pool yields in completion order; go.mod order keeps the report stable.

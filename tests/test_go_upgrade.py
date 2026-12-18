@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 import pytest
 from _helpers import completed_proc
@@ -348,7 +349,7 @@ class _ProxyListBody:
 
 def _proxy_docs(url: str, docs: dict[str, object]) -> object:
     if url not in docs:
-        raise ValueError("missing")
+        raise HTTPError(url, 404, "missing", None, None)
     return docs[url]
 
 
@@ -437,15 +438,56 @@ def test_newer_major_latest_skips_prerelease_only_higher_major() -> None:
         go._newer_major_latest.cache_clear()
 
 
-def test_newer_major_latest_missing_next_major() -> None:
+@pytest.mark.parametrize("status", [404, 410])
+def test_newer_major_latest_missing_next_major(status: int) -> None:
     from repo_ops_go import go
 
     go._newer_major_latest.cache_clear()
     try:
         with (
-            patch.object(go, "get_json", side_effect=ValueError("missing")),
+            patch.object(go, "get_json", side_effect=HTTPError("", status, "missing", None, None)),
             patch.object(go, "open_url", side_effect=ValueError("missing")),
         ):
             assert go._newer_major_latest("example.com/mod") is None
+    finally:
+        go._newer_major_latest.cache_clear()
+
+
+@pytest.mark.parametrize("failure", [HTTPError("", 503, "unavailable", None, None), TimeoutError()])
+@pytest.mark.parametrize("endpoint", ["latest", "list"])
+def test_newer_major_rows_retries_proxy_failure(tmp_path, make_workspace, failure, endpoint) -> None:
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
+    document = {"Require": [{"Path": "example.com/mod", "Version": "v1.0.0"}]}
+    docs = {
+        "https://proxy.golang.org/example.com/mod/v2/@latest": {
+            "Version": "v2.0.0-rc.1" if endpoint == "list" else "v2.0.0"
+        }
+    }
+    calls = 0
+
+    def get_json(url, **_):
+        nonlocal calls
+        if endpoint == "latest" and calls == 0:
+            calls += 1
+            raise failure
+        return _proxy_docs(url, docs)
+
+    def open_url(url, **_):
+        nonlocal calls
+        if calls == 0:
+            calls += 1
+            raise failure
+        return _ProxyListBody("v2.0.0\n")
+
+    go._newer_major_latest.cache_clear()
+    try:
+        with patch.object(go, "get_json", side_effect=get_json), patch.object(
+            go, "open_url", side_effect=open_url
+        ):
+            assert go._newer_major_rows(ws, document, read_document=False) == []
+            rows = go._newer_major_rows(ws, document, read_document=False)
+            assert [(r.name, r.to) for r in rows] == [
+                ("example.com/mod", "newer major v2 (v2.0.0)")
+            ]
     finally:
         go._newer_major_latest.cache_clear()
