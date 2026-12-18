@@ -1341,7 +1341,7 @@ def _resolve_tag_target(ws: Workspace, image: str, tag: str) -> tuple[str | None
 
     available = _fetch_tags(image)
     if available is None:
-        return None, "registry lookup failed; no updates checked"
+        return None, "registry query failed"
 
     rule = _resolve_container_hold(ws, image)
     latest = _resolve_latest_tag(

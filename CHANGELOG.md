@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Failed container registry tag queries retain their report-only plan message.
 - Pooled HTTP responses satisfy the buffered IO type expected by urllib.
 - Discovery reuses workflow image detection across overlapping scan roots.
 - Shared HTTP requests reuse guarded keep-alive connections per host.

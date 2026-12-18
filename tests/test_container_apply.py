@@ -410,11 +410,13 @@ def test_helm_apply_verifies_only_bumped_image(
     )
     init_git_repo(tmp_path, commit=True, filename="values.yaml", content=before.decode())
     manifests: list[str] = []
+    missing_queries: list[str] = []
 
     def open_registry(url: str, **kwargs: Any) -> Any:
         if url.endswith("/v2/"):
             return make_http_response(b"{}")
         if "/missing/" in url:
+            missing_queries.append(url)
             if "/manifests/" in url:
                 manifests.append(url)
             raise make_http_error(status, url=url)
@@ -429,13 +431,17 @@ def test_helm_apply_verifies_only_bumped_image(
     with (
         patch.dict("os.environ", {"DOCKER_CONFIG": str(tmp_path)}),
         patch.dict("repo_ops_container.container._tag_lists", {}, clear=True),
+        patch.dict("repo_ops_container.container._manifest_digests", {}, clear=True),
+        patch.dict("repo_ops_container.container._registry_tokens", {}, clear=True),
         patch("repo_ops_container.container.open_url", side_effect=open_registry),
         patch.dict("repo_ops_upgrade.registry.CHECKERS", {"container": check_container}),
     ):
         plan = check_workspace(ws)
         assert plan.status == "ok"
         assert any(c.to == "[report-only] registry query failed" for c in plan.changes)
+        assert len(missing_queries) == 1
         apply_container(ws)
+        assert len(missing_queries) == 2
         after = values.read_bytes()
         # A file clean before the apply records no before bytes: they are HEAD's.
         edits = {"values.yaml": OwnedEdit(before=None, from_head=True, applied=after)}
