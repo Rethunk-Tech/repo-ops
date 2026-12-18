@@ -84,6 +84,16 @@ def test_seeded_config_copies_are_private(operator_home: Path, tmp_path: Path) -
     assert scratch.stat().st_mode & 0o077 == 0
 
 
+def test_seeded_config_preserves_non_utf8_bytes(operator_home: Path, tmp_path: Path) -> None:
+    contents = b"registry=https://example.com/\n# caf\xe9\n"
+    (operator_home / ".npmrc").write_bytes(contents)
+
+    scratch = tmp_path / "scratch"
+    isolate_user_config(scratch)
+
+    assert (scratch / "verify" / "npmrc").read_bytes() == contents
+
+
 def test_caller_env_cannot_override_isolated_userconfig(
     operator_home: Path, tmp_path: Path
 ) -> None:

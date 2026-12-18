@@ -188,7 +188,14 @@ def isolate_user_config(scratch: Path) -> None:
         dest = verify_dir / name
         dest.unlink(missing_ok=True)
         dest.touch(mode=0o600)
-        dest.write_text(_scrub_credentials(name, Path(env[var]).read_text()))
+        dest.write_text(
+            _scrub_credentials(
+                name,
+                Path(env[var]).read_text(encoding="utf-8", errors="surrogateescape"),
+            ),
+            encoding="utf-8",
+            errors="surrogateescape",
+        )
         scrubbed[var] = str(dest)
     nuget = home / ".nuget" / "NuGet" / "NuGet.Config"
     if nuget.is_file():
