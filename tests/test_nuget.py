@@ -107,7 +107,7 @@ def test_apply_rewrites_pins_and_reverts_a_failed_restore(tmp_path: Path) -> Non
     assert '"ThunderPipe.Sdk": "1.0.4"' in (tmp_path / "global.json").read_text()
     assert remaining == [Change("GameLibs", "81.0.5-ngd.0", "82.0.0")]
     assert (tmp_path / "obj" / "Copy.csproj").read_text() == _TARGETS
-    assert restore.call_count == 3
+    assert restore.call_count == 4
 
 
 def test_apply_batch_restores_all_package_bumps_once(tmp_path: Path) -> None:
