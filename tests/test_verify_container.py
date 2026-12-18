@@ -159,6 +159,8 @@ def test_container_verify_digest_checks_rewritten_refs(
     edits = {rel: OwnedEdit(before=before, from_head=True, applied=after)}
     with (
         patch.dict("os.environ", {"DOCKER_CONFIG": str(tmp_path)}),
+        patch.dict("repo_ops_container.container._manifest_digests", {}, clear=True),
+        patch.dict("repo_ops_container.container._registry_tokens", {}, clear=True),
         patch("repo_ops_container.container.open_url", side_effect=opener),
     ):
         err = verify_workspace(ws, owned_edits=edits)
