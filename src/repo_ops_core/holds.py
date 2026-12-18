@@ -26,14 +26,16 @@ from __future__ import annotations
 import fnmatch
 import re
 import sys
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from repo_ops_core.config import ConfigError, load_global_config, load_repo_config
 from repo_ops_core.version_utils import is_go_pseudo_version, version_satisfies_ceiling
+from repo_ops_models import Change
 
 
 @dataclass(frozen=True)
@@ -324,6 +326,39 @@ def clamp_unmet(name: str, now: str, max_version: str, eco: str) -> RuntimeError
     return RuntimeError(
         f"hold: {name} still at {now} after clamp attempt, expected <= {max_version} ({eco})"
     )
+
+
+class _ClampResult(Protocol):
+    returncode: int
+    stderr: str
+
+
+def enforce_holds(
+    candidate_names: Iterable[str],
+    *,
+    manager: str,
+    resolve: Callable[[str], HoldRule | None],
+    current: Callable[[str, HoldRule], str | None],
+    landed: Callable[[str], str | None],
+    clamp: Callable[[str, HoldRule], _ClampResult],
+) -> list[Change]:
+    """Clamp held candidates above their ceilings and report corrections."""
+    corrected: list[Change] = []
+    for name in candidate_names:
+        rule = resolve(name)
+        if rule is None:
+            continue
+        before = current(name, rule)
+        if before is None or version_satisfies_ceiling(before, rule.max_version):
+            continue
+        proc = clamp(name, rule)
+        if proc.returncode != 0:
+            raise clamp_failed(name, rule.max_version, manager, (proc.stderr or "").strip())
+        after = landed(name)
+        if after is None or not version_satisfies_ceiling(after, rule.max_version):
+            raise clamp_unmet(name, after or before, rule.max_version, manager)
+        corrected.append(Change(name, after, before))
+    return corrected
 
 
 def promote_unheld(ws: Any, changes: list[Any], behind: list[Any]) -> tuple[list[Any], list[Any]]:

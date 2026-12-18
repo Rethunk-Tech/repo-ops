@@ -26,8 +26,7 @@ from repo_ops_core.constants import (
 from repo_ops_core.filesystem import guard_tool_writes, note_write
 from repo_ops_core.holds import (
     HoldRule,
-    clamp_failed,
-    clamp_unmet,
+    enforce_holds,
     has_active_holds,
     resolve_package_hold,
     target_within_hold,
@@ -344,26 +343,19 @@ def _enforce_version_ceilings(ws: Workspace) -> None:
         raise RuntimeError("hold: could not read go.mod requirements to verify ceilings (go)")
     if not candidates:
         return
-    corrected_any = False
-    for module_path in sorted(candidates):
-        rule = _resolve_module_hold(ws, module_path)
-        if rule is None:
-            continue
-        resolved = _resolved_go_module_version(ws, module_path)
-        if resolved is None or version_satisfies_ceiling(resolved, rule.max_version):
-            continue
-        proc = _go(
-            ["get", f"{module_path}@{_go_ceiling_query(rule.max_version)}"],
+    corrected = enforce_holds(
+        sorted(candidates),
+        manager="go",
+        resolve=lambda name: _resolve_module_hold(ws, name),
+        current=lambda name, rule: _resolved_go_module_version(ws, name),
+        landed=lambda name: _resolved_go_module_version(ws, name),
+        clamp=lambda name, rule: _go(
+            ["get", f"{name}@{_go_ceiling_query(rule.max_version)}"],
             ws.path,
             timeout=TIMEOUT_APPLY,
-        )
-        if proc.returncode != 0:
-            raise clamp_failed(module_path, rule.max_version, "go", proc.stderr.strip())
-        landed = _resolved_go_module_version(ws, module_path)
-        if landed is None or not version_satisfies_ceiling(landed, rule.max_version):
-            raise clamp_unmet(module_path, landed or resolved, rule.max_version, "go")
-        corrected_any = True
-    if corrected_any:
+        ),
+    )
+    if corrected:
         proc = _go(["mod", "tidy"], ws.path, timeout=TIMEOUT_APPLY)
         if proc.returncode != 0:
             _raise_classified(proc.stderr, "go mod tidy failed", ws.path)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 
 from repo_ops_core.constants import TIMEOUT_APPLY, TIMEOUT_CHECK
 from repo_ops_core.filesystem import (
@@ -13,8 +14,8 @@ from repo_ops_core.filesystem import (
     snapshot_file,
 )
 from repo_ops_core.holds import (
-    clamp_failed,
-    clamp_unmet,
+    HoldRule,
+    enforce_holds,
     promote_unheld,
     resolve_package_hold,
     target_within_hold,
@@ -24,7 +25,6 @@ from repo_ops_core.version_utils import (
     hold_ceiling_spec,
     pep440_precedence,
     semver_tuple,
-    version_satisfies_ceiling,
 )
 from repo_ops_lockfiles.parsers import toml_lock_versions
 from repo_ops_models import Change, Workspace
@@ -68,22 +68,23 @@ def _enforce_version_ceilings(ws: Workspace) -> None:
         # The clamp rewrites the manifest through uv, and the restore below
         # writes it directly; neither is safe outside the repo.
         return
-    for name, resolved in versions.items():
-        rule = resolve_package_hold(ws, name)
-        if rule is None or version_satisfies_ceiling(resolved, rule.max_version):
-            continue
+    def clamp(name: str, rule: HoldRule) -> subprocess.CompletedProcess[str]:
         spec = f"{name}{hold_ceiling_spec(rule.max_version)}"
         original: bytes | None = manifest.read_bytes() if manifest.exists() else None
         try:
-            proc = run(["uv", "lock", "--upgrade-package", spec], ws.path, timeout=TIMEOUT_APPLY)
+            return run(["uv", "lock", "--upgrade-package", spec], ws.path, timeout=TIMEOUT_APPLY)
         finally:
             if original is not None:
                 guarded_write(manifest, original, ws.git_repo, appender="uv")
-        if proc.returncode != 0:
-            raise clamp_failed(name, rule.max_version, "uv", proc.stderr.strip())
-        landed = _uv_lock_versions(ws).get(name)
-        if landed is None or not version_satisfies_ceiling(landed, rule.max_version):
-            raise clamp_unmet(name, landed or resolved, rule.max_version, "uv")
+
+    enforce_holds(
+        versions,
+        manager="uv",
+        resolve=lambda name: resolve_package_hold(ws, name),
+        current=lambda name, rule: versions[name],
+        landed=lambda name: _uv_lock_versions(ws).get(name),
+        clamp=clamp,
+    )
 
 
 def _uv_latest_direct_changes(ws: Workspace) -> list[Change]:

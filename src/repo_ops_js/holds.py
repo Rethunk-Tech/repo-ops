@@ -23,8 +23,6 @@ from repo_ops_core.constants import TIMEOUT_CHECK
 from repo_ops_core.filesystem import read_json_file
 from repo_ops_core.holds import (
     HoldRule,
-    clamp_failed,
-    clamp_unmet,
     target_within_hold,
     workspace_rel,
 )
@@ -302,15 +300,9 @@ def enforce_holds(
     that were already within ceiling are left alone and not reported —
     nothing was actually held back from them.
     """
-    corrected: list[Change] = []
-    for name in dict.fromkeys(candidate_names):
-        if not name:
-            continue
-        rule = resolve_package_hold(ws, name)
-        if rule is None:
-            continue
+    def current(name: str, rule: HoldRule) -> str | None:
         declared = _declared(ws, name)
-        over_ceiling = next(
+        return next(
             (
                 v
                 for v in (resolved(ws, name), declared)
@@ -318,16 +310,15 @@ def enforce_holds(
             ),
             None,
         )
-        if over_ceiling is None:
-            continue
-        proc = run_install(name, hold_install_spec(ws, name, rule))
-        if proc.returncode != 0:
-            raise clamp_failed(name, rule.max_version, manager, (proc.stderr or "").strip())
-        landed = resolved(ws, name)
-        if landed is None or not version_satisfies_ceiling(landed, rule.max_version):
-            raise clamp_unmet(name, landed or over_ceiling, rule.max_version, manager)
-        corrected.append(Change(name, landed, over_ceiling))
-    return corrected
+
+    return core_holds.enforce_holds(
+        (name for name in dict.fromkeys(candidate_names) if name),
+        manager=manager,
+        resolve=lambda name: resolve_package_hold(ws, name),
+        current=current,
+        landed=lambda name: resolved(ws, name),
+        clamp=lambda name, rule: run_install(name, hold_install_spec(ws, name, rule)),
+    )
 
 
 def enforce_candidate_holds(
