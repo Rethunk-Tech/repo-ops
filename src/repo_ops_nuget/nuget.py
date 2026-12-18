@@ -118,16 +118,29 @@ def sdk_pin(global_json: Path) -> tuple[str, str | None] | None:
     return version, roll if isinstance(roll, str) else None
 
 
-@cache
 def sdk_versions(channel: str | None = None) -> tuple[str, ...]:
     """SDK versions the Microsoft releases index lists, for one ``major.minor`` channel or all."""
     try:
+        return _sdk_versions_complete(channel)
+    except _IncompleteSdkIndex as exc:
+        return exc.versions
+
+
+class _IncompleteSdkIndex(Exception):
+    def __init__(self, versions: tuple[str, ...]) -> None:
+        self.versions = versions
+
+
+@cache
+def _sdk_versions_complete(channel: str | None) -> tuple[str, ...]:
+    try:
         index = _get_json(_SDK_INDEX)
-    except (OSError, ValueError):
+    except (OSError, ValueError) as exc:
         # Offline is not a nuget failure: the package pins still resolve.
-        return ()
+        raise _IncompleteSdkIndex(()) from exc
     channels = index.get("releases-index") if isinstance(index, dict) else None
     found: list[str] = []
+    incomplete = False
     for entry in channels if isinstance(channels, list) else []:
         if not isinstance(entry, dict) or channel not in (None, entry.get("channel-version")):
             continue
@@ -138,6 +151,7 @@ def sdk_versions(channel: str | None = None) -> tuple[str, ...]:
             document = _get_json(url)
         except (OSError, ValueError):
             # One unreachable channel must not hide the others' SDKs.
+            incomplete = True
             continue
         releases = document.get("releases") if isinstance(document, dict) else None
         for release in releases if isinstance(releases, list) else []:
@@ -148,7 +162,13 @@ def sdk_versions(channel: str | None = None) -> tuple[str, ...]:
                 version = sdk.get("version") if isinstance(sdk, dict) else None
                 if isinstance(version, str) and _SDK_VERSION_RE.match(version):
                     found.append(version)
-    return tuple(dict.fromkeys(found))
+    versions = tuple(dict.fromkeys(found))
+    if incomplete:
+        raise _IncompleteSdkIndex(versions)
+    return versions
+
+
+sdk_versions.cache_clear = _sdk_versions_complete.cache_clear  # type: ignore[attr-defined]
 
 
 def _sdk_band(version: str) -> tuple[int, int, int]:

@@ -184,6 +184,30 @@ def test_sdk_versions_empty_when_the_index_is_unreachable(monkeypatch: pytest.Mo
     assert nuget.sdk_versions() == ()
 
 
+def test_sdk_versions_retries_incomplete_results(monkeypatch: pytest.MonkeyPatch) -> None:
+    documents = {nuget._SDK_INDEX: INDEX, **RELEASES}
+    failing = {nuget._SDK_INDEX, "https://dotnet.test/10.0/releases.json"}
+
+    def flaky(url: str) -> object:
+        if url in failing:
+            failing.remove(url)
+            raise OSError("temporarily unavailable")
+        return documents[url]
+
+    monkeypatch.setattr(nuget, "_get_json", flaky)
+    assert nuget.sdk_versions() == ()
+    assert nuget.sdk_versions() == ("9.0.300", "9.0.124")
+    assert nuget.sdk_versions() == (
+        "10.0.100",
+        "10.0.104",
+        "10.0.200",
+        "10.0.203",
+        "11.0.100",
+        "9.0.300",
+        "9.0.124",
+    )
+
+
 def test_sdk_versions_keep_the_channels_that_load(monkeypatch: pytest.MonkeyPatch) -> None:
     documents = {nuget._SDK_INDEX: INDEX, **RELEASES}
 
