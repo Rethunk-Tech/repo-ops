@@ -318,9 +318,10 @@ def test_apply_rust_without_targeted_bumps_skips_second_update_and_metadata(
         patch("repo_ops_rust.rust.run", side_effect=fake_run),
         patch("repo_ops_rust.rust._cargo_latest_direct_changes", return_value=[]),
     ):
-        assert apply_rust(
-            make_workspace(tmp_path, ecosystem="rust", manager="rust", label="crate")
-        ) == []
+        assert (
+            apply_rust(make_workspace(tmp_path, ecosystem="rust", manager="rust", label="crate"))
+            == []
+        )
 
     assert calls == [["cargo", "update"]]
 

@@ -547,9 +547,7 @@ def _locked_spec(lock: bytes | None, crate_name: str, requirements: list[str]) -
 
     A bare name is ambiguous to ``cargo update -p`` once two majors are locked.
     """
-    locked = {
-        version for name, version in _cargo_locked_packages(lock) if name == crate_name
-    }
+    locked = {version for name, version in _cargo_locked_packages(lock) if name == crate_name}
     matching = [v for v in locked if any(_cargo_requirement_satisfied(v, r) for r in requirements)]
     return f"{crate_name}@{matching[0]}" if len(matching) == 1 else crate_name
 
