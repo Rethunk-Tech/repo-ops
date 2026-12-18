@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 import pytest
 from _http_doubles import make_http_error, make_http_response
 
+from repo_ops_container import container as container_module
 from repo_ops_container.container import (
     _basic_auth_for_host,
     _compose_build_dockerfiles,
@@ -41,6 +42,14 @@ from repo_ops_container.container import (
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def clear_registry_caches() -> None:
+    container_module._tag_lists.clear()
+    container_module._registry_tokens.clear()
+    container_module._manifest_digests.clear()
+    container_module._registry_locks.clear()
 
 
 # ---------------------------------------------------------------------------
@@ -299,6 +308,78 @@ def test_fetch_tags_challenge_flow_quay(tmp_path: Path) -> None:
         tags = _fetch_tags("quay.io/org/myapp")
 
     assert tags == ["1.0", "1.1", "1.2"]
+
+
+def test_registry_results_are_shared_by_identical_pins(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = {"tags": 0, "token": 0, "manifest": 0}
+
+    def download_tags(image: str) -> list[str]:
+        calls["tags"] += 1
+        return ["1.0", "1.1"]
+
+    def download_token(host: str, repo: str, basic_auth: str | None) -> str:
+        calls["token"] += 1
+        return "cached-token"
+
+    def download_manifest(image: str, tag: str) -> tuple[str, None]:
+        calls["manifest"] += 1
+        return "sha256:abc", None
+
+    monkeypatch.setattr(container_module, "_download_tags", download_tags)
+    monkeypatch.setattr(container_module, "_download_token_for_registry", download_token)
+    monkeypatch.setattr(container_module, "_download_manifest_digest", download_manifest)
+
+    assert _fetch_tags("ghcr.io/org/shared") == ["1.0", "1.1"]
+    assert _fetch_tags("ghcr.io/org/shared") == ["1.0", "1.1"]
+    assert container_module._fetch_token_for_registry("ghcr.io", "org/shared", None) == (
+        "cached-token"
+    )
+    assert container_module._fetch_token_for_registry("ghcr.io", "org/shared", None) == (
+        "cached-token"
+    )
+    assert _resolve_manifest_digest("ghcr.io/org/shared", "1.1") == ("sha256:abc", None)
+    assert _resolve_manifest_digest("ghcr.io/org/shared", "1.1") == ("sha256:abc", None)
+    assert calls == {"tags": 1, "token": 1, "manifest": 1}
+
+
+def test_fetch_tags_retries_server_error_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    response = make_http_response(json.dumps({"tags": ["1.0", "1.1"]}).encode())
+    requests = 0
+
+    def open_once_then_succeed(*args: Any, **kwargs: Any) -> Any:
+        nonlocal requests
+        requests += 1
+        if requests == 1:
+            raise make_http_error(503)
+        return response
+
+    monkeypatch.setattr(container_module, "_resolve_auth_for_host", lambda _host: None)
+    monkeypatch.setattr(container_module, "_fetch_token_for_registry", lambda *_args: None)
+    monkeypatch.setattr(container_module, "open_url", open_once_then_succeed)
+    monkeypatch.setattr(container_module, "_registry_backoff", lambda: None)
+
+    assert _fetch_tags("ghcr.io/org/retry") == ["1.0", "1.1"]
+    assert requests == 2
+
+
+def test_registry_forbidden_is_reported_as_lookup_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    make_container_workspace: Any,
+) -> None:
+    (tmp_path / "Dockerfile").write_text("FROM ghcr.io/org/forbidden:1.0\n")
+    monkeypatch.setattr(container_module, "_resolve_auth_for_host", lambda _host: None)
+    monkeypatch.setattr(container_module, "_fetch_token_for_registry", lambda *_args: None)
+
+    def forbidden(*_args: Any, **_kwargs: Any) -> Any:
+        raise make_http_error(403)
+
+    monkeypatch.setattr(container_module, "open_url", forbidden)
+
+    changes = check_container(make_container_workspace(tmp_path))
+
+    assert len(changes) == 1
+    assert changes[0].to.startswith("[report-only] registry lookup failed")
 
 
 def test_fetch_tags_challenge_flow_gcr(tmp_path: Path) -> None:

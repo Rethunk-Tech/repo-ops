@@ -48,8 +48,11 @@ import base64
 import contextlib
 import json
 import os
+import random
 import re
 import subprocess
+import threading
+import time
 import urllib.error
 import urllib.parse
 from pathlib import Path
@@ -561,6 +564,27 @@ _DOCKER_IO_ALIASES = frozenset(
 _DOCKER_REGISTRY_HOST = "registry-1.docker.io"
 _DOCKER_AUTH_REALM = "https://auth.docker.io/token"
 _DOCKER_AUTH_SERVICE = "registry.docker.io"
+_registry_tokens: dict[tuple[str, str], str] = {}
+_manifest_digests: dict[tuple[str, str], tuple[str | None, str | None]] = {}
+_registry_locks: dict[tuple[str, ...], threading.Lock] = {}
+_registry_locks_guard = threading.Lock()
+
+
+def _registry_lock(key: tuple[str, ...]) -> threading.Lock:
+    with _registry_locks_guard:
+        return _registry_locks.setdefault(key, threading.Lock())
+
+
+def _retryable_registry_error(exc: Exception) -> bool:
+    if isinstance(exc, urllib.error.HTTPError):
+        return 500 <= exc.code < 600
+    if isinstance(exc, TimeoutError):
+        return True
+    return isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, TimeoutError)
+
+
+def _registry_backoff() -> None:
+    time.sleep(random.uniform(0.025, 0.075))
 
 
 def _normalize_docker_image(image: str) -> tuple[str, str]:
@@ -880,6 +904,20 @@ def _fetch_bearer_token(
 
 
 def _fetch_token_for_registry(host: str, repo: str, basic_auth: str | None) -> str | None:
+    scope = f"repository:{repo}:pull"
+    key = (host, scope)
+    if token := _registry_tokens.get(key):
+        return token
+    with _registry_lock(key):
+        if token := _registry_tokens.get(key):
+            return token
+        token = _download_token_for_registry(host, repo, basic_auth)
+        if token:
+            _registry_tokens[key] = token
+        return token
+
+
+def _download_token_for_registry(host: str, repo: str, basic_auth: str | None) -> str | None:
     """Fetch an anonymous/basic-auth bearer token using the OCI challenge flow.
 
     For docker.io: uses the known auth endpoint directly (avoids an extra RTT).
@@ -944,10 +982,14 @@ def _fetch_tags(image: str) -> list[str] | None:
     cached = _tag_lists.get(image)
     if cached is not None:
         return cached
-    tags = _download_tags(image)
-    if tags is not None:
-        _tag_lists[image] = tags
-    return tags
+    with _registry_lock(("tags", image)):
+        cached = _tag_lists.get(image)
+        if cached is not None:
+            return cached
+        tags = _download_tags(image)
+        if tags is not None:
+            _tag_lists[image] = tags
+        return tags
 
 
 def _download_tags(image: str) -> list[str] | None:
@@ -972,30 +1014,33 @@ def _download_tags(image: str) -> list[str] | None:
     elif basic_auth:
         headers["Authorization"] = basic_auth
 
-    url: str | None = f"https://{host}/v2/{repo}/tags/list?n=1000"
-    tags: list[str] = []
-    try:
-        for _ in range(_MAX_TAG_PAGES):
-            if url is None:
-                break
-            with open_url(
-                url, headers=headers, timeout=_REGISTRY_TIMEOUT, allowed_host=host.split(":")[0]
-            ) as resp:
-                page = json.loads(resp.read()).get("tags")
-                if not isinstance(page, list):
-                    return tags or None
-                tags.extend(str(t) for t in page)
-                m = _LINK_NEXT_RE.search(resp.headers.get("Link") or "")
-                url = urllib.parse.urljoin(url, m.group(1)) if m else None
-        # Still paging after the cap: an incomplete list would make a stale tag look latest.
-        return tags if url is None else None
-    except Exception:
-        # Bare catch-all is intentional (matches this function's "returns None
-        # on any error" contract): URLError/OSError/JSONDecodeError are all
-        # subclasses of Exception and would never be reached ahead of it, but
-        # non-dict JSON bodies (AttributeError on .get) and malformed URLs
-        # (ValueError) are not covered by those three alone.
-        return None
+    for attempt in range(2):
+        url: str | None = f"https://{host}/v2/{repo}/tags/list?n=1000"
+        tags: list[str] = []
+        try:
+            for _ in range(_MAX_TAG_PAGES):
+                if url is None:
+                    break
+                with open_url(
+                    url,
+                    headers=headers,
+                    timeout=_REGISTRY_TIMEOUT,
+                    allowed_host=host.split(":")[0],
+                ) as resp:
+                    page = json.loads(resp.read()).get("tags")
+                    if not isinstance(page, list):
+                        return tags or None
+                    tags.extend(str(t) for t in page)
+                    m = _LINK_NEXT_RE.search(resp.headers.get("Link") or "")
+                    url = urllib.parse.urljoin(url, m.group(1)) if m else None
+            # An incomplete list could make a stale tag look latest.
+            return tags if url is None else None
+        except Exception as exc:
+            if attempt == 0 and _retryable_registry_error(exc):
+                _registry_backoff()
+                continue
+            return None
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -1010,6 +1055,18 @@ def _network_error_text(exc: BaseException) -> str:
 
 
 def _resolve_manifest_digest(image: str, tag: str) -> tuple[str | None, str | None]:
+    key = (image, tag)
+    if key in _manifest_digests:
+        return _manifest_digests[key]
+    with _registry_lock(("manifest", image, tag)):
+        if key in _manifest_digests:
+            return _manifest_digests[key]
+        result = _download_manifest_digest(image, tag)
+        _manifest_digests[key] = result
+        return result
+
+
+def _download_manifest_digest(image: str, tag: str) -> tuple[str | None, str | None]:
     """HEAD/GET the manifest for *image*:*tag* and return ``(digest, error)``.
 
     *tag* may also be a digest (``sha256:...``). Anonymous bearer token is
@@ -1028,24 +1085,31 @@ def _resolve_manifest_digest(image: str, tag: str) -> tuple[str | None, str | No
     url = f"https://{host}/v2/{repo}/manifests/{tag}"
     last_err: str | None = None
     for method in ("HEAD", "GET"):
-        try:
-            with open_url(url, headers=headers, method=method, timeout=_REGISTRY_TIMEOUT) as resp:
-                digest = resp.headers.get("Docker-Content-Digest", "")
-                if digest:
-                    return str(digest), None
-                last_err = "registry error: missing Docker-Content-Digest"
-                if method == "HEAD":
+        for attempt in range(2):
+            try:
+                with open_url(url, headers=headers, method=method, timeout=_REGISTRY_TIMEOUT) as resp:
+                    digest = resp.headers.get("Docker-Content-Digest", "")
+                    if digest:
+                        return str(digest), None
+                    last_err = "registry error: missing Docker-Content-Digest"
+                    if method == "HEAD":
+                        break
+                    return None, last_err
+            except urllib.error.HTTPError as exc:
+                if attempt == 0 and 500 <= exc.code < 600:
+                    _registry_backoff()
                     continue
-                return None, last_err
-        except urllib.error.HTTPError as exc:
-            if method == "HEAD" and exc.code in (404, 405):
-                last_err = f"registry error: HTTP {exc.code}"
-                continue
-            return None, f"registry error: HTTP {exc.code}"
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            return None, _network_error_text(exc)
-        except Exception as exc:
-            return None, _network_error_text(exc)
+                if method == "HEAD" and exc.code in (404, 405):
+                    last_err = f"registry error: HTTP {exc.code}"
+                    break
+                return None, f"registry error: HTTP {exc.code}"
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                if attempt == 0 and _retryable_registry_error(exc):
+                    _registry_backoff()
+                    continue
+                return None, _network_error_text(exc)
+            except Exception as exc:
+                return None, _network_error_text(exc)
     return None, last_err or "registry error: manifest not resolved"
 
 
@@ -1275,7 +1339,7 @@ def _resolve_tag_target(ws: Workspace, image: str, tag: str) -> tuple[str | None
 
     available = _fetch_tags(image)
     if available is None:
-        return None, "registry query failed"
+        return None, "registry lookup failed; no updates checked"
 
     rule = _resolve_container_hold(ws, image)
     latest = _resolve_latest_tag(
