@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import os
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 
 from repo_ops_core.constants import FIND_TIMEOUT, SKIP_DIRS
 from repo_ops_core.filesystem import should_exclude
 from repo_ops_core.process import run
+
+_GIT_IGNORED_DIRS_CACHE: dict[Path, frozenset[str]] = {}
+_GIT_IGNORED_DIRS_LOCK = threading.Lock()
 
 
 def iter_scanned_dirs(
@@ -58,13 +62,34 @@ def git_ignored_dirs(repo: Path) -> frozenset[str]:
     A manifest there is a copy (a release tree's package.json, say), not a project,
     and would otherwise be swept or reported as unactionable.
     """
-    proc = run(
-        ["git", "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"],
-        repo,
-        timeout=FIND_TIMEOUT,
-    )
-    if proc.returncode != 0:
-        return frozenset()
-    return frozenset(
-        os.path.realpath(repo / entry) for entry in proc.stdout.split("\0") if entry.endswith("/")
-    )
+    key = repo.resolve()
+    with _GIT_IGNORED_DIRS_LOCK:
+        if key not in _GIT_IGNORED_DIRS_CACHE:
+            proc = run(
+                [
+                    "git",
+                    "ls-files",
+                    "--others",
+                    "--ignored",
+                    "--exclude-standard",
+                    "--directory",
+                    "-z",
+                ],
+                repo,
+                timeout=FIND_TIMEOUT,
+            )
+            _GIT_IGNORED_DIRS_CACHE[key] = (
+                frozenset(
+                    os.path.realpath(repo / entry)
+                    for entry in proc.stdout.split("\0")
+                    if entry.endswith("/")
+                )
+                if proc.returncode == 0
+                else frozenset()
+            )
+        return _GIT_IGNORED_DIRS_CACHE[key]
+
+
+def reset_git_ignored_dirs_cache() -> None:
+    with _GIT_IGNORED_DIRS_LOCK:
+        _GIT_IGNORED_DIRS_CACHE.clear()

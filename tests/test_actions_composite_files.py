@@ -5,7 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import repo_ops_core.walk as walk
+from repo_ops_upgrade import actions
 from repo_ops_upgrade.actions import discover_action_files, scan_actions
+from repo_ops_upgrade.discovery import _unignored_repos
 
 _V10_2_0 = "cccccccccccccccccccccccccccccccccccccccc"
 _V10_1_0 = "dddddddddddddddddddddddddddddddddddddddd"
@@ -106,3 +109,33 @@ def test_discover_action_files_skips_ignored_dirs_and_nested_checkouts(
     _write_action(nested / "action.yml", _V10_2_0)
 
     assert discover_action_files(tmp_path) == [real]
+
+
+def test_ignored_dirs_are_listed_once_per_repo_per_run(
+    tmp_path: Path, init_git_repo, monkeypatch: Any
+) -> None:
+    init_git_repo(tmp_path)
+    (tmp_path / ".gitignore").write_text("ignored/\n", encoding="utf-8")
+    _write_action(tmp_path / "ignored" / "action.yml", _V10_2_0)
+    original_run = walk.run
+    spawns = 0
+
+    def counting_run(args: list[str], *run_args: Any, **run_kwargs: Any) -> Any:
+        nonlocal spawns
+        if args[:3] == ["git", "ls-files", "--others"]:
+            spawns += 1
+        return original_run(args, *run_args, **run_kwargs)
+
+    monkeypatch.setattr(walk, "run", counting_run)
+    actions.reset_run_caches()
+    try:
+        kept = _unignored_repos({"repo": str(tmp_path)})
+        assert isinstance(kept[0][1], frozenset)
+        assert discover_action_files(tmp_path) == []
+        assert spawns == 1
+
+        actions.reset_run_caches()
+        assert discover_action_files(tmp_path) == []
+        assert spawns == 2
+    finally:
+        actions.reset_run_caches()

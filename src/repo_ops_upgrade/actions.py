@@ -33,7 +33,11 @@ from repo_ops_core.git import github_owner_repo, github_remote, run_git
 from repo_ops_core.holds import HoldRule, clamp_failed, resolve_package_hold, target_within_hold
 from repo_ops_core.process import once_cached, run
 from repo_ops_core.version_utils import is_prerelease, semver_tuple, version_satisfies_ceiling
-from repo_ops_core.walk import git_ignored_dirs, iter_scanned_dirs
+from repo_ops_core.walk import (
+    git_ignored_dirs,
+    iter_scanned_dirs,
+    reset_git_ignored_dirs_cache,
+)
 from repo_ops_models import ActionBump
 from repo_ops_upgrade import tool_pins
 from repo_ops_upgrade.tags import padded_semver as _tag_version
@@ -610,6 +614,7 @@ def _gate_policy_findings(repo: Path) -> dict[str, list[dict[str, Any]]]:
 
 def reset_run_caches() -> None:
     _GATE_POLICY_CACHE.clear()
+    reset_git_ignored_dirs_cache()
 
 
 def discover_workflow_files(repo: Path) -> list[Path]:
