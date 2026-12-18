@@ -9,7 +9,6 @@ from repo_ops_core.holds import HoldRule
 from repo_ops_core.requirement import requirement_satisfied as _requirement_satisfied
 from repo_ops_core.version_utils import hold_ceiling_spec
 from repo_ops_models import Workspace
-from repo_ops_py.pypi import pypi_latest as _pypi_latest
 
 
 def direct_dependencies(ws: Workspace) -> dict[str, str]:
@@ -29,13 +28,6 @@ def direct_dependencies(ws: Workspace) -> dict[str, str]:
                 if match:
                     dependencies[match.group(1)] = match.group(2).strip()
     return dependencies
-
-
-def latest_version(package: str) -> str:
-    latest = _pypi_latest(package)
-    if latest is None:
-        raise RuntimeError(f"registry lookup failed for {package}")
-    return latest
 
 
 def requirement_satisfied(version: str, requirement: str, *, default_operator: str = "^") -> bool:

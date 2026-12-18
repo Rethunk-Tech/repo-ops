@@ -29,12 +29,24 @@ def test_held_package_is_retargeted_to_the_highest_release_within_the_ceiling(
     with (
         patch("repo_ops_core.holds._global_holds_cached", return_value=(_RULE,)),
         patch("repo_ops_py.holds.pypi_releases", return_value=_RELEASES),
-        patch.object(uv_lock, "latest_version", return_value="0.28.1"),
+        patch.object(uv_lock, "pypi_latest", return_value="0.28.1"),
         patch.object(uv_lock, "direct_dependencies", return_value={"httpx": "<0.26"}),
         patch.object(uv_lock, "_uv_lock_versions", return_value={"httpx": "0.25.2"}),
     ):
         changes = uv_lock._uv_latest_direct_changes(_ws(tmp_path, make_workspace))
     assert changes == [Change("httpx", "0.25.2", "0.27.2")]
+
+
+def test_missing_latest_version_skips_direct_dependency(
+    tmp_path: Path, make_workspace
+) -> None:
+    with (
+        patch.object(uv_lock, "pypi_latest", return_value=None),
+        patch.object(uv_lock, "direct_dependencies", return_value={"httpx": "<0.26"}),
+        patch.object(uv_lock, "_uv_lock_versions", return_value={"httpx": "0.25.2"}),
+    ):
+        changes = uv_lock._uv_latest_direct_changes(_ws(tmp_path, make_workspace))
+    assert changes == []
 
 
 def test_bumped_requirement_under_a_hold_keeps_the_ceiling() -> None:

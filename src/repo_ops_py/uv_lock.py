@@ -28,10 +28,10 @@ from repo_ops_core.version_utils import (
 )
 from repo_ops_lockfiles.parsers import toml_lock_versions
 from repo_ops_models import Change, Workspace
+from repo_ops_py.pypi import pypi_latest
 from repo_ops_py.direct_requirements import (
     bumped_requirement,
     direct_dependencies,
-    latest_version,
     requirement_satisfied,
 )
 from repo_ops_py.holds import ceiling_target
@@ -94,9 +94,8 @@ def _uv_latest_direct_changes(ws: Workspace) -> list[Change]:
         resolved = locked.get(name.lower())
         if resolved is None:
             continue
-        try:
-            latest = latest_version(name)
-        except RuntimeError:
+        latest = pypi_latest(name)
+        if latest is None:
             continue
         latest = ceiling_target(ws, name, latest)
         if semver_tuple(latest) > semver_tuple(resolved) and not requirement_satisfied(
