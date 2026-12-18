@@ -43,7 +43,7 @@ def _seed(d: Path) -> None:
 
 
 def _info_run(cmd: list[str], cwd: object, timeout: object = None) -> MagicMock:
-    """Fake `run`: answers `yarn npm info <pkgs> --json` with a line per package; OK/empty for up+install."""
+    """Fake `run`: answers `yarn npm info <pkgs> --json`; OK/empty for up."""
     if cmd[:3] == ["yarn", "npm", "info"]:
         names = cmd[3 : cmd.index("--json")]
         lines = [
@@ -106,7 +106,7 @@ def _lock_with_sentry(version: str) -> str:
     )
 
 
-def _targeted_run(tmp_path: Path, *, up_rc: int = 0, install_rc: int = 0, landed: str | None):
+def _targeted_run(tmp_path: Path, *, up_rc: int = 0, landed: str | None):
     """Fake `run`: a successful `yarn up <pkg>@latest` rewrites the lock to `landed`."""
     lock = tmp_path / "yarn.lock"
 
@@ -115,8 +115,6 @@ def _targeted_run(tmp_path: Path, *, up_rc: int = 0, install_rc: int = 0, landed
             if up_rc == 0 and landed is not None:
                 lock.write_text(_lock_with_sentry(landed), encoding="utf-8")
             return MagicMock(returncode=up_rc, stdout="", stderr="")
-        if cmd[:2] == ["yarn", "install"]:
-            return MagicMock(returncode=install_rc, stdout="", stderr="")
         return MagicMock(returncode=0, stdout="", stderr="")
 
     return _run
@@ -133,16 +131,16 @@ def test_targeted_bump_moves_the_gap(tmp_path: Path, monkeypatch) -> None:
     assert behind == []  # gap moved, not just reported
 
 
-def test_targeted_bump_reverts_when_install_fails(tmp_path: Path, monkeypatch) -> None:
+def test_targeted_bump_reverts_when_up_fails(tmp_path: Path, monkeypatch) -> None:
     _seed(tmp_path)
     original_lock = (tmp_path / "yarn.lock").read_text(encoding="utf-8")
     with patch(
         "repo_ops_js_yarn.yarn.run",
-        side_effect=_targeted_run(tmp_path, install_rc=1, landed="10.56.0"),
+        side_effect=_targeted_run(tmp_path, up_rc=1, landed="10.56.0"),
     ):
         applied, behind = targeted_bump_behind(tmp_path, _SENTRY_BEHIND)
     assert applied == []
-    assert behind == _SENTRY_BEHIND  # install broke → stays behind
+    assert behind == _SENTRY_BEHIND  # up failed → stays behind
     assert (tmp_path / "yarn.lock").read_text(encoding="utf-8") == original_lock
 
 

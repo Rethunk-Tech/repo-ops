@@ -349,7 +349,7 @@ def targeted_bump_behind(
 
     Rather than only reporting the gap ``behind_after_up`` found,
     optionally *move* it. For each still-behind direct dep we snapshot the workspace's
-    lockfile/manifests, run a targeted ``yarn up <pkg>@latest`` + ``yarn install``, and
+    lockfile/manifests, run a targeted ``yarn up <pkg>@latest``, and
     keep the bump only if install succeeds **and** the resolved version actually advanced
     (guards the ghost-bump case where the lock churns but the resolver holds the old
     version). On any failure or no-op we restore the snapshot, leaving that package behind.
@@ -374,10 +374,7 @@ def targeted_bump_behind(
             mdir,
             timeout=TIMEOUT_APPLY,
         )
-        if up.returncode != 0:
-            return False
-        install = run(["yarn", "install"], mdir, timeout=TIMEOUT_APPLY)
-        return install.returncode == 0
+        return up.returncode == 0
 
     def resolve_landed(name: str) -> str | None:
         return _resolved_versions(lock).get(name)
@@ -438,9 +435,6 @@ def check_yarn_snapshot(
         proc = run(_yarn_up_cmd(), mdir, timeout=TIMEOUT_APPLY)
         if proc.returncode != 0:
             raise RuntimeError(failure_text(proc, "yarn up failed"))
-        proc2 = run(["yarn", "install"], mdir, timeout=TIMEOUT_APPLY)
-        if proc2.returncode != 0:
-            raise RuntimeError(failure_text(proc2, "yarn install failed"))
         after_snap = snapshot_workspace_files(mdir, "yarn")
         changes = diff_workspace_snapshots(before_snap, after_snap, "yarn")
         pkg_path = mdir / "package.json"
@@ -504,9 +498,6 @@ def _plan_without_resolutions(ws: Workspace) -> list[Change]:
         if proc.returncode != 0:
             # Check failure means we can't determine intent; skip guard (safe).
             return []
-        proc2 = run(["yarn", "install"], mdir, timeout=TIMEOUT_APPLY)
-        if proc2.returncode != 0:
-            return []
         after_resolved: dict[str, str] = _resolved_versions(lock) if lock.is_file() else {}
     # Compare by name; only report concrete upward moves on direct deps.
     direct = _direct_dep_names(ws.path)
@@ -569,9 +560,6 @@ def apply_yarn(ws: Workspace) -> list[Change]:
     proc = run(_yarn_up_cmd(), ws.path, timeout=TIMEOUT_APPLY)
     if proc.returncode != 0:
         raise RuntimeError(failure_text(proc, "yarn up failed"))
-    proc2 = run(["yarn", "install"], ws.path, timeout=TIMEOUT_APPLY)
-    if proc2.returncode != 0:
-        raise RuntimeError(failure_text(proc2, "yarn install failed"))
 
     # --- ghost-bump guard: verify installs against plan ----------------------
     if guardable and _is_pnp_workspace(ws.path):
@@ -605,16 +593,9 @@ def apply_yarn(ws: Workspace) -> list[Change]:
 
 
 def _yarn_hold_install(mdir: Path, name: str, spec: str) -> subprocess.CompletedProcess[str]:
-    """Corrective ``yarn up <pkg>@<spec>`` + ``yarn install`` for ``enforce_holds``.
-
-    Only the ``yarn up`` result is returned when it fails (no point installing
-    after a failed resolution change).
-    """
-    up = run(
+    """Corrective ``yarn up <pkg>@<spec>`` for ``enforce_holds``."""
+    return run(
         ["yarn", "up", *exact_install_flag(spec, "--exact"), f"{name}@{spec}"],
         mdir,
         timeout=TIMEOUT_APPLY,
     )
-    if up.returncode != 0:
-        return up
-    return run(["yarn", "install"], mdir, timeout=TIMEOUT_APPLY)

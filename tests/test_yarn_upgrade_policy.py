@@ -175,9 +175,11 @@ def test_probe_cache_populated_by_check_skip_in_apply(tmp_path: Path, make_works
     # Run check — it calls _plan_without_resolutions via fake_probe and caches.
     with contextlib.ExitStack() as stack:
         _enter_check_patches(stack, tmp_path)
+        run_mock = stack.enter_context(patch("repo_ops_js_yarn.yarn.run", return_value=_OK_RUN))
         stack.enter_context(patch(_PLAN_PATH, side_effect=fake_probe))
         check_yarn_snapshot(ws)
 
+    assert [call.args[0] for call in run_mock.call_args_list] == [["yarn", "up", "-R", "*"]]
     assert len(probe_calls) == 1, "check should invoke the probe exactly once"
 
     # Now apply — probe must NOT be called again (cache hit).
@@ -369,24 +371,23 @@ def test_plan_without_resolutions_reports_the_upward_move(tmp_path: Path, make_w
     assert "resolutions" in json.loads((tmp_path / "package.json").read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("fail_at", ["up", "install"])
 @pytest.mark.parametrize("entry", ["check", "apply"])
 def test_yarn_check_and_apply_raise_when_yarn_fails(
-    tmp_path: Path, make_workspace, entry: str, fail_at: str
+    tmp_path: Path, make_workspace, entry: str
 ) -> None:
     _node_modules_yarnrc(tmp_path)
     (tmp_path / "package.json").write_text("{}", encoding="utf-8")
     ws = make_workspace(tmp_path, ecosystem="node", manager="yarn", label="test")
 
     def fake_run(cmd: list[str], cwd: object, timeout: object = None) -> MagicMock:
-        if cmd[1] == fail_at:
-            return MagicMock(returncode=1, stdout="", stderr=f"yarn {fail_at} failed")
+        if cmd[1] == "up":
+            return MagicMock(returncode=1, stdout="", stderr="yarn up failed")
         return MagicMock(returncode=0, stdout="", stderr="")
 
     with contextlib.ExitStack() as stack:
         _enter_check_patches(stack, tmp_path)
         stack.enter_context(patch("repo_ops_js_yarn.yarn.run", side_effect=fake_run))
-        with pytest.raises(RuntimeError, match=f"yarn {fail_at} failed"):
+        with pytest.raises(RuntimeError, match="yarn up failed"):
             (check_yarn_snapshot if entry == "check" else apply_yarn)(ws)
 
 
