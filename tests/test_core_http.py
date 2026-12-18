@@ -34,6 +34,20 @@ class _Handler(BaseHTTPRequestHandler):
         """Silence the per-request stderr line."""
 
 
+class _KeepAliveHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    connections: ClassVar[list[int]] = []
+
+    def do_GET(self) -> None:
+        type(self).connections.append(id(self.connection))
+        self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, fmt: str, *args: object) -> None:
+        """Silence the per-request stderr line."""
+
+
 @pytest.fixture
 def server_url() -> Iterator[str]:
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
@@ -95,6 +109,16 @@ def test_open_url_passes_headers_and_method(server_url: str) -> None:
         assert resp.read() == b"hello"
     with open_url(server_url, method="HEAD", timeout=5) as resp:
         assert resp.headers.get("X-Method") == "HEAD"
+
+
+def test_open_url_reuses_keep_alive_connection() -> None:
+    _KeepAliveHandler.connections.clear()
+    with _serve(_KeepAliveHandler) as url:
+        for _ in range(2):
+            with open_url(url, timeout=5) as resp:
+                resp.read()
+    assert len(_KeepAliveHandler.connections) == 2
+    assert _KeepAliveHandler.connections[0] == _KeepAliveHandler.connections[1]
 
 
 def test_open_url_refuses_non_http_schemes(tmp_path: Path) -> None:

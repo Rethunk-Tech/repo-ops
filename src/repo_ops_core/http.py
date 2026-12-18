@@ -12,8 +12,11 @@ follow a registry's redirect to another origin.
 from __future__ import annotations
 
 import json
+import http.client
+import threading
 import urllib.parse
 import urllib.request
+import urllib.response
 from typing import Any
 
 ALLOWED_SCHEMES = frozenset({"http", "https"})
@@ -51,10 +54,12 @@ class _GuardedRedirectHandler(urllib.request.HTTPRedirectHandler):
         headers: Any,
         newurl: str,
     ) -> urllib.request.Request | None:
-        _check_url(newurl, self._allowed_host)
+        allowed_host = getattr(req, "_repo_ops_allowed_host", self._allowed_host)
+        _check_url(newurl, allowed_host)
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
         if new is None:
             return None
+        new._repo_ops_allowed_host = allowed_host  # type: ignore[attr-defined]
         old = urllib.parse.urlsplit(req.full_url)
         hop = urllib.parse.urlsplit(newurl)
         if (old.scheme.lower(), old.hostname, old.port) != (
@@ -64,6 +69,81 @@ class _GuardedRedirectHandler(urllib.request.HTTPRedirectHandler):
         ):
             new.remove_header("Authorization")
         return new
+
+
+_POOL_LOCK = threading.Lock()
+_CONNECTIONS: dict[tuple[str, str, int], list[http.client.HTTPConnection]] = {}
+
+
+class _PooledResponse:
+    def __init__(self, response: http.client.HTTPResponse, connection: http.client.HTTPConnection):
+        self._response = response
+        self._connection = connection
+        self._closed = False
+
+    def read(self, *args: Any) -> bytes:
+        return self._response.read(*args)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._response, name)
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        reusable = self._response.isclosed() and not self._response.will_close
+        self._response.close()
+        if reusable:
+            key = self._connection._repo_ops_pool_key  # type: ignore[attr-defined]
+            with _POOL_LOCK:
+                _CONNECTIONS.setdefault(key, []).append(self._connection)
+        else:
+            self._connection.close()
+
+
+class _PooledHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req: urllib.request.Request) -> Any:
+        return self._open(req, "http")
+
+    def _open(self, req: urllib.request.Request, scheme: str) -> Any:
+        parsed = urllib.parse.urlsplit(req.full_url)
+        host = parsed.hostname or ""
+        port = parsed.port or (443 if scheme == "https" else 80)
+        key = (scheme, host.lower(), port)
+        with _POOL_LOCK:
+            connection = _CONNECTIONS.get(key, []).pop() if _CONNECTIONS.get(key) else None
+        cls = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
+        for attempt in range(2):
+            if connection is None:
+                connection = cls(host, port, timeout=getattr(req, "_timeout", None))
+                connection._repo_ops_pool_key = key  # type: ignore[attr-defined]
+            elif connection.sock is not None:
+                connection.sock.settimeout(getattr(req, "_timeout", None))
+            headers = dict(req.headers)
+            headers.update(req.unredirected_hdrs)
+            try:
+                connection.request(req.get_method(), req.selector, req.data, headers)
+                response = connection.getresponse()
+                pooled = _PooledResponse(response, connection)
+                return urllib.response.addinfourl(
+                    pooled, response.headers, req.full_url, response.status
+                )
+            except (OSError, http.client.HTTPException):
+                connection.close()
+                connection = None
+                if attempt:
+                    raise
+        raise OSError("HTTP connection failed")
+
+
+class _PooledHTTPSHandler(_PooledHTTPHandler, urllib.request.HTTPSHandler):
+    def https_open(self, req: urllib.request.Request) -> Any:
+        return self._open(req, "https")
+
+
+_OPENER = urllib.request.build_opener(
+    _PooledHTTPHandler(), _PooledHTTPSHandler(), _GuardedRedirectHandler(None)
+)
 
 
 def open_url(
@@ -87,8 +167,9 @@ def open_url(
     _check_url(url, allowed_host)
     # S310 asks for exactly the allowlist enforced above; this is where it lives.
     request = urllib.request.Request(url, headers=headers or {}, method=method)  # noqa: S310
-    opener = urllib.request.build_opener(_GuardedRedirectHandler(allowed_host))
-    return opener.open(request, timeout=timeout)
+    request._repo_ops_allowed_host = allowed_host  # type: ignore[attr-defined]
+    request._timeout = timeout  # type: ignore[attr-defined]
+    return _OPENER.open(request, timeout=timeout)
 
 
 def get_json(
