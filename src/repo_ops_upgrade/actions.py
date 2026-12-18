@@ -515,6 +515,7 @@ _LINT_CACHE_MAX_AGE_S: int = 90 * 24 * 3600  # 90 days
 
 # Maximum number of entries kept in the cache file (simple LRU-by-touch).
 _LINT_CACHE_MAX_ENTRIES: int = 4096
+_GATE_POLICY_CACHE: dict[Path, dict[str, list[dict[str, Any]]]] = {}
 
 
 def _actionlint_cache_path() -> Path:
@@ -586,19 +587,29 @@ def _gate_policy_findings(repo: Path) -> dict[str, list[dict[str, Any]]]:
     settings. An absent gate, an unreadable answer or no GitHub origin yields
     no rows: policy is report-only.
     """
+    repo = repo.resolve()
+    if repo in _GATE_POLICY_CACHE:
+        return _GATE_POLICY_CACHE[repo]
     if not shutil.which("gate"):
-        return {}
+        _GATE_POLICY_CACHE[repo] = {}
+        return _GATE_POLICY_CACHE[repo]
     try:
         proc = run(["gate", "actions-allowed", "--json"], repo, timeout=60)
         rows = json.loads(proc.stdout)
     except (OSError, subprocess.SubprocessError, ValueError):
-        return {}
+        _GATE_POLICY_CACHE[repo] = {}
+        return _GATE_POLICY_CACHE[repo]
     by_file: dict[str, list[dict[str, Any]]] = {}
     if isinstance(rows, list):
         for row in rows:
             if isinstance(row, dict) and isinstance(row.get("file"), str):
                 by_file.setdefault(row["file"], []).append(row)
+    _GATE_POLICY_CACHE[repo] = by_file
     return by_file
+
+
+def reset_run_caches() -> None:
+    _GATE_POLICY_CACHE.clear()
 
 
 def discover_workflow_files(repo: Path) -> list[Path]:
@@ -1193,6 +1204,67 @@ def _run_actionlint(
     return None
 
 
+def _run_actionlint_batch(
+    workflows: list[Path], repo: Path, lint_cache: dict[str, dict]
+) -> dict[Path, tuple[str, str] | None]:
+    """Lint uncached workflows in one subprocess and return findings by file."""
+    if not workflows or not shutil.which("actionlint"):
+        return {}
+    version = _get_actionlint_version()
+    config = _actionlint_config_bytes(repo)
+    results: dict[Path, tuple[str, str] | None] = {}
+    keys: dict[Path, str] = {}
+    uncached: list[Path] = []
+    for wf in workflows:
+        try:
+            data = wf.read_bytes()
+        except OSError:
+            continue
+        key = _lint_cache_key(data, version, config + _local_uses_bytes(data, repo))
+        keys[wf] = key
+        entry = lint_cache.get(key)
+        if entry is None:
+            uncached.append(wf)
+            continue
+        entry["ts"] = time.time()
+        raw = entry.get("result")
+        results[wf] = (raw, _classify_actionlint_severity(raw)) if isinstance(raw, str) else None
+    if not uncached:
+        return results
+
+    try:
+        proc = run(
+            ["actionlint", *(str(wf.relative_to(repo)) for wf in uncached)],
+            repo,
+            timeout=60,
+        )
+    except subprocess.TimeoutExpired:
+        return {**results, **{wf: ("actionlint timed out", "error") for wf in uncached}}
+
+    output = proc.stderr.strip() or proc.stdout.strip()
+    by_file: dict[Path, list[str]] = {wf: [] for wf in uncached}
+    unassigned: list[str] = []
+    for line in output.splitlines():
+        target = next(
+            (
+                wf
+                for wf in uncached
+                if line.startswith(f"{wf.relative_to(repo)}:")
+                or line.startswith(f"{wf}:")
+            ),
+            None,
+        )
+        (by_file[target] if target is not None else unassigned).append(line)
+
+    for wf in uncached:
+        lines = [*by_file[wf], *unassigned]
+        raw = "\n".join(lines) or ("actionlint failed" if proc.returncode else "")
+        result = (raw, _classify_actionlint_severity(raw)) if raw else None
+        results[wf] = result
+        lint_cache[keys[wf]] = {"result": raw or None, "ts": time.time()}
+    return results
+
+
 def _owned_orgs_or_empty() -> set[str]:
     try:
         return owned.owned_orgs()
@@ -1267,6 +1339,11 @@ def scan_actions(
     _own_lint_cache = lint_cache is None
     _lint_cache_path = _actionlint_cache_path()
     _lint_cache = _load_lint_cache(_lint_cache_path) if lint_cache is None else lint_cache
+    lint_results = _run_actionlint_batch(
+        [wf for wf, is_workflow in targets if is_workflow and wf not in workflow_read_errors],
+        repo,
+        _lint_cache,
+    )
 
     for wf, is_workflow in targets:
         rel = str(wf.relative_to(repo))
@@ -1286,7 +1363,7 @@ def scan_actions(
         # actionlint validates workflow YAML shape (jobs/steps); a composite
         # action.yml has a different top-level shape (runs.steps) and is not
         # a lint target, but its `uses:` pins are scanned the same way.
-        lint_res = _run_actionlint(wf, repo, lint_cache=_lint_cache) if is_workflow else None
+        lint_res = lint_results.get(wf) if is_workflow else None
         if lint_res:
             lint_msg, lint_sev = lint_res
             fatal = lint_sev == "error"

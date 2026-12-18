@@ -828,6 +828,7 @@ def _run_upgrade_body(
     # call and merge-in after under lock to avoid dict mutation races.
     run_tag_cache: dict[str, dict | None] = {}
     if args.eco_filter in (None, "actions") and manager_filter is None:
+        actions.reset_run_caches()
         actions.reset_failed_lookups()
         actions.load_tag_cache_into(run_tag_cache)
         lint_cache_path = actions._actionlint_cache_path()

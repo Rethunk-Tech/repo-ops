@@ -14,10 +14,12 @@ from repo_ops_upgrade.actions import (
     _LINT_CACHE_MAX_AGE_S,
     _actionlint_cache_path,
     _classify_actionlint_severity,
+    _gate_policy_findings,
     _lint_cache_key,
     _load_lint_cache,
     _run_actionlint,
     _save_lint_cache,
+    reset_run_caches,
     scan_actions,
 )
 
@@ -285,6 +287,49 @@ def test_scan_actions_saves_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert len(data) == 1
     entry = next(iter(data.values()))
     assert entry["result"] is None  # lint passed
+
+
+def test_scan_actions_batches_uncached_workflows(tmp_path: Path) -> None:
+    ci = _wf(tmp_path)
+    other = ci.with_name("other.yml")
+    other.write_text(_SIMPLE_WF.replace("name: CI", "name: Other"), encoding="utf-8")
+    commands: list[list[str]] = []
+    lint_cache: dict[str, dict] = {}
+
+    def fake_run(cmd: list[str], *_args: object, **_kwargs: object) -> MagicMock:
+        commands.append(cmd)
+        return _actionlint_pass()
+
+    with (
+        patch("repo_ops_upgrade.actions.shutil.which", side_effect=lambda name: f"/usr/bin/{name}"),
+        patch("repo_ops_upgrade.actions.run", side_effect=fake_run),
+        patch("repo_ops_upgrade.actions._get_actionlint_version", return_value="1.0"),
+        patch("repo_ops_upgrade.actions._gate_policy_findings", return_value={}),
+        patch("repo_ops_upgrade.actions.action_tag_info", return_value=None),
+    ):
+        scan_actions(tmp_path, apply=False, lint_cache=lint_cache)
+
+    assert commands == [["actionlint", ".github/workflows/ci.yml", ".github/workflows/other.yml"]]
+    assert len(lint_cache) == 2
+
+
+def test_gate_policy_findings_cached_once_per_repo(tmp_path: Path) -> None:
+    reset_run_caches()
+    payload = [{"file": ".github/workflows/ci.yml", "action": "example/action"}]
+    with (
+        patch("repo_ops_upgrade.actions.shutil.which", return_value="/usr/bin/gate"),
+        patch(
+            "repo_ops_upgrade.actions.run",
+            return_value=MagicMock(stdout=json.dumps(payload)),
+        ) as run_gate,
+    ):
+        assert _gate_policy_findings(tmp_path) == {
+            ".github/workflows/ci.yml": payload
+        }
+        assert _gate_policy_findings(tmp_path) == {
+            ".github/workflows/ci.yml": payload
+        }
+    run_gate.assert_called_once()
 
 
 def test_actionlint_native_findings_are_fatal_shellcheck_warnings_are_not() -> None:

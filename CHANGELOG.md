@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Shared HTTP requests reuse guarded keep-alive connections per host.
 - NuGet SDK channel checks reuse one releases-index fetch per run.
 - Container registry auth and manifests are shared across workspaces; tag and manifest lookups retry transient failures before report-only.
+- Actions policy checks are memoized per repo and uncached workflows are linted in one content-keyed batch.
 - pnpm applies recursive updates once per workspace while retaining member-specific checks.
 - Bun pin detection reuses unchanged parsed manifests across workspaces.
 - Run history prunes excess recent completed runs above 200 while preserving live runs.
