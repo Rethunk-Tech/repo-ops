@@ -89,3 +89,20 @@ def test_prune_removes_dead_run_env_but_keeps_a_live_one(tmp_path: Path) -> None
     _prune_runs(tmp_path)
     assert not (dead / "env").exists()
     assert (live / "env" / "npmrc").exists()
+
+
+def test_prune_enforces_hard_cap_without_removing_live_runs(tmp_path: Path, monkeypatch) -> None:
+    from repo_ops_core.filesystem import _prune_runs
+
+    monkeypatch.setattr("repo_ops_core.filesystem._RUNS_KEPT", 2)
+    monkeypatch.setattr("repo_ops_core.filesystem._RUNS_HARD_CAP", 4, raising=False)
+    live = tmp_path / f"000-{os.getpid()}-plan"
+    live.mkdir()
+    dead = [tmp_path / f"{i:03}-999999999-plan" for i in range(1, 6)]
+    for run in dead:
+        run.mkdir()
+    _prune_runs(tmp_path)
+    assert live.exists()
+    assert not dead[0].exists()
+    assert not dead[1].exists()
+    assert all(run.exists() for run in dead[2:])

@@ -203,9 +203,8 @@ def write_json_atomic(path: Path, payload: Any) -> Path:
 
 
 _RUNS_KEPT = 50
-# Concurrent runs share the directory (``plan --jobs 2`` under a fleet sweep), so
-# a count alone would delete a run a sibling is still reading. A run this young
-# is never pruned, however many there are.
+_RUNS_HARD_CAP = 200
+# Recent completed runs get a grace period unless the hard cap is exceeded.
 _RUNS_GRACE_S = 30 * 60
 
 
@@ -224,7 +223,7 @@ def _run_alive(run: Path) -> bool:
 
 
 def _prune_runs(runs: Path) -> None:
-    """Delete the oldest run dirs beyond ``_RUNS_KEPT``, never one inside the grace period."""
+    """Prune old excess runs and cap recent runs without deleting live owners."""
     try:
         dirs = sorted(p for p in runs.iterdir() if p.is_dir())
     except OSError:
@@ -235,15 +234,23 @@ def _prune_runs(runs: Path) -> None:
         # a live owner is still using them, however long it has run.
         if not _run_alive(run):
             shutil.rmtree(run / "env", ignore_errors=True)
-    excess = dirs[: max(0, len(dirs) - _RUNS_KEPT)]
-    for old in excess:
+    remaining = len(dirs)
+    for index, old in enumerate(dirs):
+        if _run_alive(old):
+            continue
         try:
-            if now - old.stat().st_mtime < _RUNS_GRACE_S:
+            aged_excess = index < len(dirs) - _RUNS_KEPT and (
+                now - old.stat().st_mtime >= _RUNS_GRACE_S
+            )
+            if not aged_excess and remaining <= _RUNS_HARD_CAP:
                 continue
         except OSError:
             # A sibling pruned it already; nothing to do.
+            remaining -= 1
             continue
         shutil.rmtree(old, ignore_errors=True)
+        if not old.exists():
+            remaining -= 1
 
 
 def xdg_base(var: str, default: str) -> Path:
@@ -276,9 +283,8 @@ def new_run_dir(command: str) -> Path:
     """Create ``$XDG_STATE_HOME/repo-ops/runs/<utc>-<command>/`` and prune old runs.
 
     Every plan/apply writes its transcript and JSON report here, so no run needs
-    a flag to be inspectable afterwards. Only the newest ``_RUNS_KEPT`` survive,
-    and never a run younger than ``_RUNS_GRACE_S``: a concurrent run's report is
-    still waiting to be read.
+    a flag to be inspectable afterwards. Recent runs have a grace period up to
+    the hard cap; runs with live owners are never pruned.
     """
     runs = runs_dir()
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
