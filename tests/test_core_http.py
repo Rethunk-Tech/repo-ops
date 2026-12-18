@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import http.client
+import io
 import threading
 import urllib.parse
 from collections.abc import Iterator
@@ -106,7 +107,8 @@ def redirect_servers() -> Iterator[tuple[str, str, type[_RedirectHandler]]]:
 
 def test_open_url_passes_headers_and_method(server_url: str) -> None:
     with open_url(server_url, headers={"X-Echo": "hello"}, timeout=5) as resp:
-        assert resp.read() == b"hello"
+        assert isinstance(resp.fp, io.BufferedIOBase)
+        assert resp.readline() == b"hello"
     with open_url(server_url, method="HEAD", timeout=5) as resp:
         assert resp.headers.get("X-Method") == "HEAD"
 

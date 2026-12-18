@@ -12,12 +12,13 @@ follow a registry's redirect to another origin.
 from __future__ import annotations
 
 import http.client
+import io
 import json
 import threading
 import urllib.parse
 import urllib.request
 import urllib.response
-from typing import Any
+from typing import IO, Any, cast
 
 ALLOWED_SCHEMES = frozenset({"http", "https"})
 
@@ -75,7 +76,7 @@ _POOL_LOCK = threading.Lock()
 _CONNECTIONS: dict[tuple[str, str, int], list[http.client.HTTPConnection]] = {}
 
 
-class _PooledResponse:
+class _PooledResponse(io.BufferedIOBase):
     def __init__(self, response: http.client.HTTPResponse, connection: http.client.HTTPConnection):
         self._response = response
         self._connection = connection
@@ -83,6 +84,22 @@ class _PooledResponse:
 
     def read(self, *args: Any) -> bytes:
         return self._response.read(*args)
+
+    def read1(self, size: int = -1) -> bytes:
+        return self._response.read1(size)
+
+    def readline(self, size: int | None = -1, /) -> bytes:
+        return self._response.readline(-1 if size is None else size)
+
+    def readinto(self, buffer: Any) -> int:
+        return self._response.readinto(buffer)
+
+    def readable(self) -> bool:
+        return self._response.readable()
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._response, name)
@@ -125,8 +142,9 @@ class _PooledHTTPHandler(urllib.request.HTTPHandler):
                 connection.request(req.get_method(), req.selector, req.data, headers)
                 response = connection.getresponse()
                 pooled = _PooledResponse(response, connection)
+                # BufferedIOBase is a binary stream, though not typed as IO[bytes].
                 return urllib.response.addinfourl(
-                    pooled, response.headers, req.full_url, response.status
+                    cast(IO[bytes], pooled), response.headers, req.full_url, response.status
                 )
             except (OSError, http.client.HTTPException):
                 connection.close()
