@@ -238,10 +238,8 @@ def test_apply_rust_bumps_manifest_and_precise_updates_lock(
     assert 'serde = "^2.0.0"' in manifest.read_text(encoding="utf-8")
     assert calls == [
         ["cargo", "update"],
-        ["cargo", "metadata", "--format-version", "1"],
         ["cargo", "update", "-p", "serde", "--precise", "2.0.0"],
         ["cargo", "update"],
-        ["cargo", "metadata", "--format-version", "1"],
     ]
 
 
@@ -258,7 +256,10 @@ def test_apply_rust_restores_manifest_and_lock_on_precise_failure(
     manifest.write_text(original_manifest, encoding="utf-8")
     lockfile.write_text(original_lock, encoding="utf-8")
 
+    calls: list[list[str]] = []
+
     def fake_run(cmd, cwd, timeout=0, env=None):
+        calls.append(list(cmd))
         if cmd == ["cargo", "update", "-p", "serde", "--precise", "2.0.0"]:
             return make_proc(1, stderr="constraint conflict")
         return make_proc()
@@ -277,6 +278,27 @@ def test_apply_rust_restores_manifest_and_lock_on_precise_failure(
     assert [(change.name, change.to) for change in remaining or []] == [("serde", "2.0.0")]
     assert manifest.read_text(encoding="utf-8") == original_manifest
     assert lockfile.read_text(encoding="utf-8") == original_lock
+    assert calls.count(["cargo", "update"]) == 1
+
+
+def test_apply_rust_without_targeted_bumps_skips_second_update_and_metadata(
+    tmp_path: Path, make_workspace, make_proc
+) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(cmd, cwd, timeout=0, env=None):
+        calls.append(list(cmd))
+        return make_proc()
+
+    with (
+        patch("repo_ops_rust.rust.run", side_effect=fake_run),
+        patch("repo_ops_rust.rust._cargo_latest_direct_changes", return_value=[]),
+    ):
+        assert apply_rust(
+            make_workspace(tmp_path, ecosystem="rust", manager="rust", label="crate")
+        ) == []
+
+    assert calls == [["cargo", "update"]]
 
 
 def test_rust_targeted_bump_skips_non_registry_dependencies(

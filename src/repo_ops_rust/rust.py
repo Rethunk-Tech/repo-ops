@@ -209,12 +209,12 @@ def _filter_held_rust_changes(ws: Workspace, changes: list[Change]) -> list[Chan
 
 def _enforce_version_ceilings(ws: Workspace) -> None:
     """Clamp resolved Cargo crates that exceed active hold ceilings."""
+    if not has_active_holds(ws):
+        return
     timeout = TIMEOUT_APPLY
     resolved = _cargo_resolved_versions(ws, timeout=timeout)
     if resolved is None:
-        if has_active_holds(ws):
-            raise RuntimeError("hold: could not read cargo metadata to verify ceilings (rust)")
-        return
+        raise RuntimeError("hold: could not read cargo metadata to verify ceilings (rust)")
     for crate_name, versions in sorted(resolved.items()):
         rule = _resolve_crate_hold(ws, crate_name)
         if rule is None:
@@ -543,10 +543,11 @@ def _locked_spec(lock: bytes | None, crate_name: str, requirements: list[str]) -
 def _apply_cargo_targeted_bumps(
     ws: Workspace,
     candidates: list[Change],
-) -> list[Change]:
+) -> tuple[list[Change], bool]:
     manifests = cargo_manifests(ws.path)
     lockfile = ws.path / "Cargo.lock"
     remaining: list[Change] = []
+    landed_any = False
     for candidate in candidates:
         rule = _resolve_crate_hold(ws, candidate.name)
         if not target_within_hold(candidate.to, rule):
@@ -599,12 +600,13 @@ def _apply_cargo_targeted_bumps(
             proc = run(["cargo", "update", "-p", spec], ws.path, timeout=TIMEOUT_APPLY)
         lock_advanced = snapshot_file(lockfile, ws.git_repo) != lock_snapshot
         if proc.returncode == 0 and lock_advanced:
+            landed_any = True
             continue
         for manifest, snapshot in manifest_snapshots:
             restore_file(manifest, snapshot, ws.git_repo)
         restore_file(lockfile, lock_snapshot, ws.git_repo)
         remaining.append(candidate)
-    return remaining
+    return remaining, landed_any
 
 
 def check_rust(
@@ -639,11 +641,14 @@ def apply_rust(ws: Workspace) -> list[Change] | None:
     if proc.returncode != 0:
         raise RuntimeError(failure_text(proc, "cargo update failed"))
     _enforce_version_ceilings(ws)
-    remaining = _apply_cargo_targeted_bumps(ws, _cargo_latest_direct_changes(ws))
+    remaining, targeted_bump_landed = _apply_cargo_targeted_bumps(
+        ws, _cargo_latest_direct_changes(ws)
+    )
     # A major bump pulls in a new dependency graph whose transitives a second
     # apply would still refresh; do it now, then re-clamp held crates.
-    proc = run(["cargo", "update"], ws.path, timeout=TIMEOUT_APPLY)
-    if proc.returncode != 0:
-        raise RuntimeError(failure_text(proc, "cargo update failed"))
-    _enforce_version_ceilings(ws)
+    if targeted_bump_landed:
+        proc = run(["cargo", "update"], ws.path, timeout=TIMEOUT_APPLY)
+        if proc.returncode != 0:
+            raise RuntimeError(failure_text(proc, "cargo update failed"))
+        _enforce_version_ceilings(ws)
     return remaining
