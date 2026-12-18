@@ -370,10 +370,11 @@ def test_truncated_tag_page_paginates_once_for_repeated_pins(
         "      - uses: actions/checkout@v6\n"
         "      - uses: actions/checkout@v6\n",
     )
-    page = actions_mod._tag_info_from_pairs([("v7.0.1", _V7)], truncated=True)
+    # A prerelease-only page resolves no digest, so both pins reach the tag-normalize fallback.
+    page = actions_mod._tag_info_from_pairs([("v7.0.0-beta.1", _V7)], truncated=True)
     cache: dict = {"actions/checkout": page}
     rest = make_tags_proc(
-        f"v7.0.1 {_V7}",
+        f"v7.0.0-beta.1 {_V7}",
         f"v6.0.3 {_NEW}",
         f"v6.0.2 {_OLD}",
         f"v6 {_OLD}",
