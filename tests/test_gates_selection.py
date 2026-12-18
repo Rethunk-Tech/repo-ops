@@ -204,6 +204,8 @@ def test_report_helpers(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> N
     args = build_gates_parser().parse_args(["--e2e", "--skip-fresh"])
     assert args.e2e is True
     assert args.skip_fresh is True
+    assert build_gates_parser().parse_args([]).skip_fresh is True
+    assert build_gates_parser().parse_args(["--force"]).skip_fresh is False
 
     ok = GateResult(repo=tmp_path, label="a/ok", elapsed_s=1.5, gates=["unit"])
     skipped = GateResult(repo=tmp_path, label="a/skip", status="skipped", skip_reason="fresh")

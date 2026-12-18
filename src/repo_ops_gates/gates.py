@@ -30,7 +30,7 @@ from repo_ops_core.parallel import run_bounded_pool
 from repo_ops_core.process import isolate_user_config, run
 from repo_ops_core.tee import tee_stdout_stderr
 from repo_ops_core.text import first_error_line
-from repo_ops_gates.record import is_failed_gate, push_gate_flags, trust_flags
+from repo_ops_gates.record import is_failed_gate, trust_flags
 from repo_ops_upgrade.discovery import _unignored_repos
 
 TIMEOUT_LIST = 60
@@ -218,7 +218,7 @@ def _run_one(
         # A previous full pass for this commit and this tree is still that pass.
         # ``partial`` is a named ``gate run``: exit 0 there is not the whole gate.
         # ``--e2e`` only changes the names a run that still happens receives.
-        if skip_fresh:
+        if skip_fresh and not e2e:
             record, reason = _matching_record(root)
             if reason is None:
                 # A fresh tree is not enough: gate's reuse verdict also checks its
@@ -238,15 +238,15 @@ def _run_one(
                 result.record_partial = True
         # A bare run writes a full record (a named ``gate run`` writes a partial
         # one, which defeats --skip-fresh). gate's own per-gate timeout would race
-        # this one; 0 disables it. --force: the freshness check above is ours.
+        # this one; 0 disables it.
         started_at = datetime.now().astimezone()
         proc = run(
             [
                 "gate",
                 "--timeout",
                 "0",
-                "--force",
-                *push_gate_flags(repo),
+                *(["--force"] if not skip_fresh else []),
+                *trust_flags(repo),
                 *(["--e2e"] if e2e else []),
             ],
             repo,
@@ -319,8 +319,16 @@ def build_gates_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--skip-fresh",
+        dest="skip_fresh",
         action="store_true",
+        default=True,
         help="Skip a repo whose result record matches this tree, exited 0, and is not partial.",
+    )
+    parser.add_argument(
+        "--force",
+        dest="skip_fresh",
+        action="store_false",
+        help="Rerun gates even when a reusable record exists.",
     )
     return parser
 
