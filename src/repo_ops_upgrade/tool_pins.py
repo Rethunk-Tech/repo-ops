@@ -7,14 +7,19 @@ line carrying the asset's sha256 (taken from the release's SHA256SUMS).
 
 from __future__ import annotations
 
+import contextlib
+import json
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from repo_ops_core.gh import run_gh
+from repo_ops_core.filesystem import cache_dir, read_json_file, write_json_atomic
 from repo_ops_models import ActionBump
 
 _GH_TIMEOUT = 30
+_RELEASE_CACHE_MAX_AGE_S = 6 * 60 * 60
 _GO_INSTALL_RE = re.compile(
     r"(github\.com/(?P<slug>[\w.-]+/[\w.-]+)(?:/[\w./-]+)?@)"
     r"(?P<ref>v\d[\w.+-]*|[0-9a-f]{40})(?P<comment>[ \t]*#[ \t]*v\d[\w.+-]*)?"
@@ -41,22 +46,88 @@ def _gh_out(args: list[str]) -> str | None:
     return proc.stdout.strip() if proc is not None and proc.returncode == 0 else None
 
 
+def _release_cache_path() -> Path:
+    return cache_dir() / "tool-pins.json"
+
+
+def _save_release(slug: str, release: Release) -> None:
+    path = _release_cache_path()
+    now = time.time()
+    cached = read_json_file(path) or {}
+    if not isinstance(cached, dict):
+        cached = {}
+    cached = {
+        key: value
+        for key, value in cached.items()
+        if isinstance(value, dict) and now - value.get("ts", 0) <= _RELEASE_CACHE_MAX_AGE_S
+    }
+    cached[slug] = {
+        "tag": release.tag,
+        "sha": release.sha,
+        "sums": release.sums,
+        "ts": now,
+    }
+    with contextlib.suppress(OSError, TypeError):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_json_atomic(path, cached)
+
+
 def latest_release(slug: str, cache: dict[str, Release | None]) -> Release | None:
     """Latest release of *slug* with its commit and SHA256SUMS; None when gh cannot say."""
     if slug in cache:
         return cache[slug]
-    rel: Release | None = None
-    if tag := _gh_out(["api", f"repos/{slug}/releases/latest", "--jq", ".tag_name"]):
-        sha = _gh_out(["api", f"repos/{slug}/commits/{tag}", "--jq", ".sha"])
-        raw = _gh_out(["release", "download", tag, "-R", slug, "-p", "SHA256SUMS", "-O", "-"])
-        sums: dict[str, str] = {}
-        for line in (raw or "").splitlines():
-            parts = line.split()
-            if len(parts) == 2:
-                sums[parts[1].lstrip("*")] = parts[0]
-        if sha:
-            rel = Release(tag, sha, sums)
+    cached = read_json_file(_release_cache_path()) or {}
+    if not isinstance(cached, dict):
+        cached = {}
+    item = cached.get(slug)
+    if (
+        isinstance(item, dict)
+        and time.time() - item.get("ts", 0) <= _RELEASE_CACHE_MAX_AGE_S
+        and isinstance(item.get("tag"), str)
+        and isinstance(item.get("sha"), str)
+        and isinstance(item.get("sums"), dict)
+    ):
+        rel = Release(item["tag"], item["sha"], item["sums"])
+        cache[slug] = rel
+        return rel
+
+    owner, _, repo = slug.partition("/")
+    query = (
+        "query { repository(owner: "
+        + json.dumps(owner)
+        + ", name: "
+        + json.dumps(repo)
+        + ") { latestRelease { tagName tagCommit { oid } } } }"
+    )
+    proc = run_gh(
+        ["api", "graphql", "-F", "query=@-"], timeout=_GH_TIMEOUT, stdin=query
+    )
+    if proc is None or proc.returncode != 0:
+        return None
+    try:
+        release = (json.loads(proc.stdout).get("data") or {}).get("repository", {}).get(
+            "latestRelease"
+        )
+    except (AttributeError, TypeError, ValueError):
+        return None
+    if not isinstance(release, dict):
+        return None
+    commit = release.get("tagCommit")
+    if not isinstance(commit, dict):
+        return None
+    tag, sha = release.get("tagName"), commit.get("oid")
+    if not isinstance(tag, str) or not isinstance(sha, str):
+        return None
+
+    raw = _gh_out(["release", "download", tag, "-R", slug, "-p", "SHA256SUMS", "-O", "-"])
+    sums: dict[str, str] = {}
+    for line in (raw or "").splitlines():
+        parts = line.split()
+        if len(parts) == 2:
+            sums[parts[1].lstrip("*")] = parts[0]
+    rel = Release(tag, sha, sums)
     cache[slug] = rel
+    _save_release(slug, rel)
     return rel
 
 

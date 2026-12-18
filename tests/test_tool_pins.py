@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from subprocess import CompletedProcess
@@ -33,19 +34,29 @@ jobs:
 """
 
 
-def _gh(args: list[str], **_: Any) -> CompletedProcess[str]:
-    out = {
-        "api repos/Rethunk-Tech/rethunk-gate-cli/releases/latest": "v0.12.0",
-        "api repos/Rethunk-Tech/rethunk-gate-cli/commits/v0.12.0": _NEW_SHA,
-        "release download v0.12.0": f"{_NEW_SUM}  gate-linux-amd64\n",
-    }
-    key = next(k for k in out if " ".join(args).startswith(k))
-    return CompletedProcess(args, 0, stdout=out[key], stderr="")
+def _gh(args: list[str], **kwargs: Any) -> CompletedProcess[str]:
+    if "graphql" in args:
+        out = json.dumps(
+            {
+                "data": {
+                    "repository": {
+                        "latestRelease": {
+                            "tagName": "v0.12.0",
+                            "tagCommit": {"oid": _NEW_SHA},
+                        }
+                    }
+                }
+            }
+        )
+    else:
+        out = f"{_NEW_SUM}  gate-linux-amd64\n"
+    return CompletedProcess(args, 0, stdout=out, stderr="")
 
 
 @pytest.fixture(autouse=True)
-def _fresh_releases() -> Iterator[None]:
+def _fresh_releases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     tool_pins.RELEASES.clear()
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     yield
     tool_pins.RELEASES.clear()
 
@@ -89,3 +100,32 @@ jobs:
     with patch("repo_ops_upgrade.tool_pins.run_gh", side_effect=_gh):
         bumps, _ = scan_actions(tmp_path, apply=False)
     assert [b for b in bumps if (b.detail or "").startswith("tool pin")] == []
+
+
+def test_latest_release_uses_graphql_and_persists_successful_lookup() -> None:
+    calls: list[list[str]] = []
+
+    def lookup(args: list[str], **kwargs: Any) -> CompletedProcess[str]:
+        calls.append(args)
+        return _gh(args, **kwargs)
+
+    with patch("repo_ops_upgrade.tool_pins.run_gh", side_effect=lookup):
+        release = tool_pins.latest_release("Rethunk-Tech/rethunk-gate-cli", {})
+    assert release == tool_pins.Release("v0.12.0", _NEW_SHA, {"gate-linux-amd64": _NEW_SUM})
+    assert len(calls) == 2
+    assert "graphql" in calls[0]
+    assert "commits" not in " ".join(calls[0])
+
+    tool_pins.RELEASES.clear()
+    with patch("repo_ops_upgrade.tool_pins.run_gh", side_effect=AssertionError("cache miss")):
+        cached = tool_pins.latest_release("Rethunk-Tech/rethunk-gate-cli", {})
+    assert cached == release
+
+
+def test_timeout_does_not_cache_missing_release() -> None:
+    with patch("repo_ops_upgrade.tool_pins.run_gh", return_value=None) as lookup:
+        assert tool_pins.latest_release("Rethunk-Tech/rethunk-gate-cli", {}) is None
+        assert tool_pins.latest_release("Rethunk-Tech/rethunk-gate-cli", {}) is None
+    assert lookup.call_count == 2
+
+

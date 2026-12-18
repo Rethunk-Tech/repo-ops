@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repositories can set `verify_owned = ["path/*.lock.json"]` in `.repo-ops.toml` for verify-generated files: their changes are not treated as concurrent writes or committed unless the update touched them.
 - `tool-pins` ignores `releases/download` URLs whose tag is a shell variable (`v${RGIT_VERSION}`) instead of proposing a literal that desyncs the variable.
 - GitHub CLI lookups retry a timeout or HTTP 403/429 once, and transient action-tag failures are not cached in-process.
+- Owned tool pins use one GraphQL release lookup and a six-hour disk cache for successful results.
 
 ## [0.29.0] - 2026-12-14
 
