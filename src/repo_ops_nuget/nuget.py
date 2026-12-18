@@ -237,20 +237,23 @@ def _sdk_candidates(
         if roll is not None and roll.lower() == "disable":
             continue
         target = _sdk_target(current)
-        if target is None or target in seen:
+        if target is None:
             continue
         change = Change(SDK_NAME, current, target)
         if not target_within_hold(target, resolve_package_hold(ws, "dotnet")):
-            held.append(change)
+            if target not in seen:
+                held.append(change)
+                seen.add(target)
             continue
         usable = _installable(current, target)
         if usable is None:
             continue
         target = usable
         change = Change(SDK_NAME, current, target)
-        seen.add(target)
-        allowed.append(change)
         rewrites.append((path, current, target))
+        if target not in seen:
+            allowed.append(change)
+            seen.add(target)
     return allowed, held, rewrites
 
 

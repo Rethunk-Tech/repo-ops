@@ -79,6 +79,30 @@ def test_sdk_version_moves_to_the_newest_patch_in_its_band(tmp_path: Path, make_
     assert json.loads(global_json.read_text())["sdk"]["version"] == "10.0.104"
 
 
+def test_each_global_json_rewrites_a_shared_sdk_target_once_in_the_report(
+    tmp_path: Path, make_workspace
+) -> None:
+    global_jsons = [tmp_path / "global.json", tmp_path / "src" / "global.json"]
+    global_jsons[1].parent.mkdir()
+    for path in global_jsons:
+        path.write_text(json.dumps({"sdk": {"version": "10.0.100"}}) + "\n")
+    _project(tmp_path)
+    ws = make_workspace(tmp_path, ecosystem="dotnet", manager="nuget", label="x")
+
+    with patch.object(nuget, "_feed_versions", return_value=("1.0.4",)):
+        changes, held = nuget.check_nuget(ws)
+        nuget.apply_nuget(ws)
+
+    assert [(change.name, change.from_ver, change.to) for change in changes] == [
+        (nuget.SDK_NAME, "10.0.100", "10.0.104")
+    ]
+    assert held == []
+    assert [json.loads(path.read_text())["sdk"]["version"] for path in global_jsons] == [
+        "10.0.104",
+        "10.0.104",
+    ]
+
+
 def test_roll_forward_disable_leaves_the_pin_at_its_own_policy(
     tmp_path: Path, make_workspace
 ) -> None:
