@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import shutil
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -451,6 +453,35 @@ def test_go_work_use_declares_its_go_work_write(tmp_path: Path, make_workspace) 
     begin_write_log()
     go_mod._apply_go_work_directive(ws)
     assert (tmp_path / "go.work").resolve() in end_write_log()
+
+
+def test_write_log_is_owned_by_each_thread(tmp_path: Path, init_git_repo) -> None:
+    from repo_ops_core.filesystem import begin_write_log, end_write_log, guarded_write
+
+    init_git_repo(tmp_path)
+    paths = {name: tmp_path / f"{name}.txt" for name in ("a", "b")}
+    for path in paths.values():
+        path.write_text("before\n")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-q", "-m", "init")
+
+    barrier = threading.Barrier(2)
+
+    def write_and_read_log(name: str) -> set[Path]:
+        begin_write_log()
+        barrier.wait(timeout=10)
+        guarded_write(paths[name], f"{name}\n".encode(), tmp_path)
+        barrier.wait(timeout=10)
+        return end_write_log()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = {name: pool.submit(write_and_read_log, name) for name in paths}
+        results = {name: future.result() for name, future in futures.items()}
+
+    assert results == {name: {path.resolve()} for name, path in paths.items()}
+    assert {line[3:] for line in git(tmp_path, "status", "--short").splitlines()} == {
+        path.name for path in paths.values()
+    }
 
 
 def test_named_root_sibling_manifest_is_not_foreign_dirt(
