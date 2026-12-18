@@ -6,7 +6,6 @@ import argparse
 import importlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -129,10 +128,7 @@ def _scope_argv(argv: list[str]) -> list[str] | None:
     """The argv that re-runs this command in its own memory-capped user scope, or None to run in place."""
     if not argv or argv[0] not in _SCOPED_COMMANDS or _in_own_scope():
         return None
-    if (
-        shutil.which("systemd-run") is None
-        or not os.environ.get("DBUS_SESSION_BUS_ADDRESS", "").strip()
-    ):
+    if not os.environ.get("DBUS_SESSION_BUS_ADDRESS", "").strip():
         return None
     return [
         *scope_prefix(GATE_MEMORY_DEFAULT, extra=["--collect", f"--unit=repo-ops-{os.getpid()}"]),
@@ -147,7 +143,10 @@ def main(argv: list[str] | None = None) -> int:
     # Only the console entry (argv None) re-execs; a caller passing argv runs in its own process.
     scoped = _scope_argv(sys.argv[1:]) if argv is None else None
     if scoped is not None:
-        return subprocess.run(scoped, check=False).returncode
+        try:
+            return subprocess.run(scoped, check=False).returncode
+        except FileNotFoundError:
+            pass
     # Parallel workers run `git status` in umbrella repos while sibling workers
     # `git add` in their submodules; status's opportunistic index refresh
     # recurses into submodules and takes their index.lock, failing the add
