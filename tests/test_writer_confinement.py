@@ -238,6 +238,27 @@ def test_guarded_write_refuses_an_outside_target(tmp_path: Path) -> None:
     assert outside.read_text(encoding="utf-8") == "keep\n"
 
 
+def test_guarded_write_replaces_atomically_and_preserves_mode(tmp_path: Path) -> None:
+    from repo_ops_core.filesystem import guarded_write
+
+    target = tmp_path / "manifest"
+    target.write_bytes(b"old")
+    target.chmod(0o640)
+    link = tmp_path / "link"
+    link.symlink_to(target)
+
+    with patch("repo_ops_core.filesystem.os.replace", side_effect=OSError("interrupted")):
+        with pytest.raises(OSError, match="interrupted"):
+            guarded_write(link, b"new", tmp_path)
+    assert target.read_bytes() == b"old"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["link", "manifest"]
+
+    guarded_write(link, b"new", tmp_path)
+    assert link.is_symlink()
+    assert target.read_bytes() == b"new"
+    assert target.stat().st_mode & 0o777 == 0o640
+
+
 def test_lockfile_for_names_the_manager_lockfile(tmp_path: Path) -> None:
     assert workspaces.lockfile_for(tmp_path, "npm").name == "package-lock.json"
     assert workspaces.lockfile_for(tmp_path, "pnpm").name == "pnpm-lock.yaml"
