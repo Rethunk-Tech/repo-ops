@@ -787,7 +787,11 @@ def run_post_apply_commits(
 
     def _process(bundle: RepoBundle) -> CommitOutcome:
         gitlinks = (submodule_gitlink_map or {}).get(bundle.git_repo)
-        return execute_commit_plan(plan_repo_commit(bundle, extra_gitlink_paths=gitlinks))
+        try:
+            plan = plan_repo_commit(bundle, extra_gitlink_paths=gitlinks)
+        except (subprocess.SubprocessError, OSError) as exc:
+            return CommitOutcome(bundle.git_repo, bundle.label, "failed", detail=str(exc))
+        return execute_commit_plan(plan)
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         # Submit in label order so futures list is already sorted.

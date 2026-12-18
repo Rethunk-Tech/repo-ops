@@ -295,6 +295,40 @@ def test_commit_timeout_is_a_failed_outcome_not_a_crash(
     assert "timed out" in (outcome.detail or "")
 
 
+@pytest.mark.parametrize(
+    "error", [OSError("file disappeared"), subprocess.SubprocessError("git failed")]
+)
+def test_planning_failure_does_not_abort_other_repos(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, error: Exception
+) -> None:
+    failed = _ws_bundle(tmp_path / "a", label="a")
+    good = _ws_bundle(tmp_path / "b", label="b")
+
+    def plan(bundle, **kwargs):
+        if bundle is failed:
+            raise error
+        return post_apply_commit.CommitPlan(bundle.git_repo, bundle.label, "message")
+
+    monkeypatch.setattr(post_apply_commit, "plan_repo_commit", plan)
+    monkeypatch.setattr(
+        post_apply_commit,
+        "execute_commit_plan",
+        lambda plan: post_apply_commit.CommitOutcome(plan.git_repo, plan.label, "committed"),
+    )
+    outcomes, exit_code = post_apply_commit.run_post_apply_commits(
+        {failed.git_repo: failed, good.git_repo: good}
+    )
+    assert [(o.git_repo, o.label, o.status) for o in outcomes] == [
+        (failed.git_repo, "a", "failed"),
+        (good.git_repo, "b", "committed"),
+    ]
+    assert outcomes[0].detail == str(error)
+    assert exit_code == 1
+    captured = capsys.readouterr()
+    assert f"[commit fail] a: {error}" in captured.err
+    assert "[commit] b: committed" in captured.out
+
+
 def test_conventional_commit_writes(tmp_path: Path, init_git_repo) -> None:
     bundle = _bundle(tmp_path, init_git_repo=init_git_repo)
     lock = tmp_path / "package-lock.json"
