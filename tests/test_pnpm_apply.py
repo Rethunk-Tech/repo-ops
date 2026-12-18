@@ -23,6 +23,29 @@ def _fake_run_ok(cmd, cwd, timeout=600, env=None):
     return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
 
+def test_pnpm_recursive_update_runs_once_for_workspace(tmp_path: Path, make_workspace) -> None:
+    import json
+
+    (tmp_path / "package.json").write_text(json.dumps({"workspaces": ["packages/*"]}))
+    member = tmp_path / "packages" / "app"
+    member.mkdir(parents=True)
+    (member / "package.json").write_text("{}")
+    calls = []
+
+    def run(cmd, cwd, timeout=600, env=None):
+        calls.append((cmd, cwd))
+        return _fake_run_ok(cmd, cwd, timeout, env)
+
+    with (
+        patch("repo_ops_js_pnpm.pnpm.run", side_effect=run),
+        patch(_OUTDATED, return_value=([], [])),
+    ):
+        apply_pnpm(make_workspace(tmp_path, ecosystem="node", manager="pnpm", label="demo"))
+
+    assert [cwd for cmd, cwd in calls if cmd[:2] == ["pnpm", "update"]] == [tmp_path]
+    assert [cwd for cmd, cwd in calls if cmd == ["pnpm", "install"]] == [tmp_path]
+
+
 # ---------------------------------------------------------------------------
 # ghost-bump guard wired into apply_pnpm
 # ---------------------------------------------------------------------------

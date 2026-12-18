@@ -458,16 +458,17 @@ def _apply_pnpm_dir(ws: Workspace, root: Path) -> list[Change]:
     changes, behind = _pnpm_outdated(ws)
     # Without an outdated direct dep the update stays within ranges: it is still
     # what refreshes transitive lockfile entries.
-    proc = run(
-        ["pnpm", "update", "-r", *(["--latest"] if changes else [])],
-        ws.path,
-        timeout=TIMEOUT_APPLY,
-    )
-    if proc.returncode != 0:
-        raise RuntimeError(failure_text(proc, "pnpm update failed"))
-    proc2 = run(["pnpm", "install"], ws.path, timeout=TIMEOUT_APPLY)
-    if proc2.returncode != 0:
-        raise RuntimeError(failure_text(proc2, "pnpm install failed"))
+    if ws.path == root:
+        proc = run(
+            ["pnpm", "update", "-r", *(["--latest"] if changes else [])],
+            ws.path,
+            timeout=TIMEOUT_APPLY,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(failure_text(proc, "pnpm update failed"))
+        proc2 = run(["pnpm", "install"], ws.path, timeout=TIMEOUT_APPLY)
+        if proc2.returncode != 0:
+            raise RuntimeError(failure_text(proc2, "pnpm install failed"))
     if changes:
         blocked = unresolved_targets(ws, changes)
         behind = fold_blocked_into_behind(blocked, behind)
