@@ -1239,7 +1239,7 @@ def _run_actionlint_batch(
             timeout=60,
         )
     except subprocess.TimeoutExpired:
-        return {**results, **{wf: ("actionlint timed out", "error") for wf in uncached}}
+        return {**results, **dict.fromkeys(uncached, ("actionlint timed out", "error"))}
 
     output = proc.stderr.strip() or proc.stdout.strip()
     by_file: dict[Path, list[str]] = {wf: [] for wf in uncached}
