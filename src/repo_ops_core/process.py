@@ -39,42 +39,19 @@ def once_cached[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
     return wrapper
 
 
-LOG_LEVEL_NAMES = frozenset({"debug", "info", "warning", "error"})
-
-
 def set_verbose(enabled: bool) -> None:
     global VERBOSE
     VERBOSE = enabled
 
 
-def configure_logging(level: str | None) -> None:
-    """Configure the stdlib root logger for the given *level* string.
-
-    Accepted values: ``'debug'``, ``'info'``, ``'warning'``, ``'error'``
-    (case-insensitive).  Passing ``None`` is a no-op so callers can
-    unconditionally forward ``args.log_level`` even when the argument
-    was not parsed.
-
-    Uses ``logging.basicConfig(force=True)`` (Python ≥ 3.8) so the call
-    is idempotent and safe to invoke after any third-party logging setup.
-    When *level* is ``'debug'``, also sets the process-level VERBOSE flag
-    so subprocess commands are echoed to stderr (same as ``--verbose``).
-    """
-    if level is None:
-        return
-    normalized = level.lower()
-    if normalized not in LOG_LEVEL_NAMES:
-        return
-    numeric = getattr(logging, normalized.upper(), None)
-    if not isinstance(numeric, int):
-        return
+def configure_logging() -> None:
+    """Configure debug logging and subprocess echo for verbose mode."""
     logging.basicConfig(
-        level=numeric,
+        level=logging.DEBUG,
         format="%(levelname)s %(name)s %(message)s",
         force=True,
     )
-    if normalized == "debug":
-        set_verbose(True)
+    set_verbose(True)
 
 
 # Config-write targets redirected for repo commands; package caches stay shared.

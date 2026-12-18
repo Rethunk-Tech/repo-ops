@@ -171,7 +171,7 @@ def default_jobs() -> int:
 def wire_verbose(args: argparse.Namespace) -> None:
     """Turn --verbose into subprocess echo and debug logging."""
     if getattr(args, "verbose", False):
-        configure_logging("debug")
+        configure_logging()
 
 
 def build_upgrade_parser(*, apply: bool) -> argparse.ArgumentParser:
