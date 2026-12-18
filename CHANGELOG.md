@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - NuGet rewrites every global.json sharing an SDK target while reporting the bump once.
 - Repositories can set `verify_owned = ["path/*.lock.json"]` in `.repo-ops.toml` for verify-generated files: their changes are not treated as concurrent writes or committed unless the update touched them.
 - `tool-pins` ignores `releases/download` URLs whose tag is a shell variable (`v${RGIT_VERSION}`) instead of proposing a literal that desyncs the variable.
+- GitHub CLI lookups retry a timeout or HTTP 403/429 once, and transient action-tag failures are not cached in-process.
 
 ## [0.29.0] - 2026-12-14
 

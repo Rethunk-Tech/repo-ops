@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import time
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -178,6 +179,48 @@ def test_a_failed_gh_lookup_is_counted_and_never_cached(tmp_path: Path, monkeypa
     save_tag_cache_from(store)
     on_disk = json.loads((tmp_path / "repo-ops" / "action-tags.json").read_text())
     assert list(on_disk) == ["gone/repo"]
+    actions_mod.reset_failed_lookups()
+
+
+def test_gh_retries_once_after_timeout_and_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    from repo_ops_core import gh
+
+    success = subprocess.CompletedProcess(["gh"], 0, stdout="ok", stderr="")
+    timed_out = subprocess.TimeoutExpired(["gh"], 1)
+    with patch("repo_ops_core.gh.subprocess.run", side_effect=[timed_out, success]) as run:
+        proc, reason = gh.run_gh_checked(["api", "repos/x/y"], timeout=1)
+    assert proc is success
+    assert not reason
+    assert run.call_count == 2
+
+    rate_limited = subprocess.CompletedProcess(
+        ["gh"], 1, stdout="", stderr="HTTP 429\nRetry-After: 0.25"
+    )
+    with (
+        patch("repo_ops_core.gh.subprocess.run", side_effect=[rate_limited, success]) as run,
+        patch("repo_ops_core.gh.time.sleep") as sleep,
+    ):
+        proc, reason = gh.run_gh_checked(["api", "repos/x/y"], timeout=1)
+    assert proc is success
+    assert not reason
+    assert run.call_count == 2
+    sleep.assert_called_once_with(0.25)
+
+
+def test_failed_transport_lookup_is_retried_on_the_next_pin() -> None:
+    from repo_ops_upgrade import actions as actions_mod
+
+    actions_mod.reset_failed_lookups()
+    store: dict = {}
+    success = _make_tags_proc("v4", "v4.2.1")
+    with patch(
+        "repo_ops_upgrade.actions.run_gh_checked",
+        side_effect=[(None, "gh timed out"), (success, "")],
+    ) as lookup:
+        assert action_tag_info("actions/checkout", cache=store) is None
+        assert store == {}
+        assert action_tag_info("actions/checkout", cache=store) is not None
+    assert lookup.call_count == 2
     actions_mod.reset_failed_lookups()
 
 

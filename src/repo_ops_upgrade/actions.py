@@ -797,8 +797,10 @@ def action_tag_info(action: str, *, cache: dict[str, dict | None] | None = None)
     if proc is None:
         print(f"WARN: {reason} for {action}", file=sys.stderr)
         _FAILED_LOOKUPS.add(repo)
+        return None
     elif proc.returncode != 0 and "not found" not in proc.stderr.lower():
         _FAILED_LOOKUPS.add(repo)
+        return None
     elif proc.returncode == 0 and proc.stdout.strip():
         pairs: list[tuple[str, str]] = []
         for raw_line in proc.stdout.splitlines():
