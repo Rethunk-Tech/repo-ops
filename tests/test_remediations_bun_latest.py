@@ -316,6 +316,20 @@ def test_bun_manifest_paths_skip_git_ignored_dirs(tmp_path: Path) -> None:
     assert remediations._bun_manifest_paths(tmp_path) == (tmp_path / "package.json",)
 
 
+def test_bun_manifest_cache_refreshes_after_pin_and_external_writes(tmp_path: Path) -> None:
+    manifest = tmp_path / "package.json"
+    _manifest(manifest, "1.4.2")
+    read = remediations.read_json_file
+    with patch.object(remediations, "read_json_file", wraps=read) as reads:
+        assert remediations._bun_manifests(tmp_path)[0][2] == "1.4.2"
+        assert remediations._bun_manifests(tmp_path)[0][2] == "1.4.2"
+        assert reads.call_count == 1
+        remediations._write_pm_pin(manifest, "bun", "1.4.4", tmp_path)
+        assert remediations._bun_manifests(tmp_path)[0][2] == "1.4.4"
+        _manifest(manifest, "1.5.0")
+        assert remediations._bun_manifests(tmp_path)[0][2] == "1.5.0"
+
+
 def test_pm_runtime_version_is_cached_per_workspace(
     tmp_path: Path, make_proc, make_workspace
 ) -> None:

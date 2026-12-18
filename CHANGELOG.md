@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Bun pin detection reuses unchanged parsed manifests across workspaces.
 - NuGet SDK release-index failures no longer cache incomplete results.
 - Scoped `plan`, `apply` and `gates` avoid a redundant executable lookup; profilers must attach to the scoped child to measure the work.
 - Fleet gates reuse fresh results by default; `--force` reruns them, and ordinary sweeps no longer enable push-only fuzz or isolation.

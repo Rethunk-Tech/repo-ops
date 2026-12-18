@@ -418,14 +418,19 @@ def _bun_manifest_paths(root: Path) -> tuple[Path, ...]:
     """Every ``package.json`` path under *root* outside the pruned dirs.
 
     Cached because detect, report, apply and the hook's own ``files`` callback
-    each ask. Paths only: the pins are re-read, so a manifest an earlier
-    workspace repinned is never seen at its stale version.
+    each ask.
     """
     return tuple(
         directory / "package.json"
         for directory, names in iter_scanned_dirs(root, prune=git_ignored_dirs(root))
         if "package.json" in names
     )
+
+
+@functools.lru_cache(maxsize=4096)
+def _bun_manifest(path: Path, mtime: int, ctime: int, size: int) -> dict[str, Any] | None:
+    del mtime, ctime, size
+    return read_json_file(path)
 
 
 def _bun_manifests(root: Path) -> list[tuple[Path, dict[str, Any], str]]:
@@ -436,7 +441,11 @@ def _bun_manifests(root: Path) -> list[tuple[Path, dict[str, Any], str]]:
     """
     found: list[tuple[Path, dict[str, Any], str]] = []
     for path in _bun_manifest_paths(root):
-        pkg = read_json_file(path)
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        pkg = _bun_manifest(path, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
         if not pkg:
             continue
         parsed = parse_package_manager(pkg)
@@ -474,6 +483,7 @@ def _write_pm_pin(path: Path, name: str, version: str, root: Path) -> None:
         root,
         appender="packageManager pin",
     )
+    _bun_manifest.cache_clear()
 
 
 def _detected_pm_targets(ws: Workspace) -> list[tuple[Path, str, str, str]]:
