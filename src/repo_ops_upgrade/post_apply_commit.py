@@ -210,7 +210,7 @@ def upgrade_scoped_paths(
         try:
             rel = wr.workspace.path.resolve().relative_to(bundle.git_repo.resolve())
         except ValueError:
-            rel = Path(".")
+            continue
         # A root bun/yarn/npm/pnpm apply can rewrite a member package.json as a
         # side effect of the lockfile bump without recording that path in
         # owned_edits. Register declared members before the owned_edits skip so

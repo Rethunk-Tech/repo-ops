@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Go major-version checks retry transient proxy failures instead of caching them as missing versions.
 - Commit subjects now classify compose variants, `.dockerfile` names, and Pipfile-only changes.
 - Post-apply commit planning errors fail only the affected repository and preserve the report.
+- Workspaces outside a repository no longer match its root lockfiles and manifests for post-apply commits.
 - Failed container registry tag queries retain their report-only plan message.
 - `isolate_user_config` reads and writes seeded tool configs as UTF-8 with `surrogateescape`.
 - Pooled HTTP responses satisfy the buffered IO type expected by urllib.

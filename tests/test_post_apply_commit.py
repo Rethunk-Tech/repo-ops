@@ -659,6 +659,14 @@ def test_upgrade_scoped_paths_no_prefix_without_owned_edits(tmp_path: Path, init
     assert scoped == []
 
 
+def test_upgrade_scoped_paths_outside_workspace_does_not_match_root(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    bundle = _ws_bundle(repo, path=tmp_path / "outside", manager="npm")
+
+    assert post_apply_commit.upgrade_scoped_paths(bundle, ["package.json", "package-lock.json"]) == []
+
+
 def test_upgrade_scoped_paths_root_exact_path(tmp_path: Path, init_git_repo) -> None:
     """Root-workspace name match must not fire for a subdirectory path.
 
