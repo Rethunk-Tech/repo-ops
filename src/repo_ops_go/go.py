@@ -852,13 +852,12 @@ def _apply_tools_mod(ws: Workspace) -> None:
     flag = f"-modfile={modfile}"
     targets = [f"{c.name}@{c.to}" for c in _tools_mod_changes(ws)]
     targets = [t for t in targets if _valid_go_get_target(t)]
+    # No `go mod tidy -modfile`: tidy walks the main module's packages too, so it copies their requires into
+    # tools.mod (yaml v4.0.0 into actionlint's graph breaks its build) and rewrites tools.mod even with no update.
     for i in range(0, len(targets), _GO_GET_BATCH):
         proc = _go(["get", flag, "--", *targets[i : i + _GO_GET_BATCH]], ws.path, TIMEOUT_APPLY)
         if proc.returncode != 0:
             _raise_classified(proc.stderr, "go get (tools.mod) failed", ws.path)
-    proc = _go(["mod", "tidy", flag], ws.path, timeout=TIMEOUT_APPLY)
-    if proc.returncode != 0:
-        _raise_classified(proc.stderr, "go mod tidy (tools.mod) failed", ws.path)
 
 
 def _apply_go(ws: Workspace, local_targets: list[str] | None = None) -> None:

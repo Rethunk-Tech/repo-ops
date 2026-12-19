@@ -541,3 +541,22 @@ def test_newer_major_rows_retries_proxy_failure(
             ]
     finally:
         go._newer_major_latest.cache_clear()
+
+
+def test_apply_tools_mod_never_tidies(tmp_path, make_workspace) -> None:
+    """tidy under -modfile copies the main module's requires into tools.mod; only go get may touch it."""
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
+    (ws.path / "tools.mod").write_text("module example.com/main/tools\n")
+    calls: list[list[str]] = []
+
+    def fake_go(args, cwd, timeout):
+        calls.append(args)
+        return completed_proc(0, "", "")
+
+    with (
+        patch.object(go, "_go", side_effect=fake_go),
+        patch.object(go, "_tools_mod_changes", return_value=[]),
+    ):
+        go._apply_tools_mod(ws)
+
+    assert not any(a[:2] == ["mod", "tidy"] for a in calls)
