@@ -416,6 +416,7 @@ def _sandboxed_argv(
     *,
     network: bool = True,
     scrub_auth: bool = False,
+    writable: tuple[str, ...] = (),
 ) -> list[str]:
     """Wrap *cmd* in bubblewrap: repo writable, ``/`` read-only, ``$HOME`` a throwaway overlay.
 
@@ -484,6 +485,8 @@ def _sandboxed_argv(
     # Throwaway overlay: tests may write under $HOME; the writes vanish with the run.
     mounts.append((home, _throwaway_mount(home)))
     mounts += [(p, ["--bind", p, p]) for p in [*caches, cwd_s, *isolated]]
+    # Opt-in binds that persist: a command whose job is to change a host install dir.
+    mounts += [(p, ["--bind", p, p]) for p in writable if Path(p).is_dir()]
     runtime = _runtime_dir_mount()
     if runtime:
         mounts.append((runtime[2], runtime))
@@ -700,6 +703,7 @@ def run(
     stdin: str | None = None,
     network: bool = True,
     scrub_auth: bool = False,
+    writable: tuple[str, ...] = (),
 ) -> subprocess.CompletedProcess[str]:
     cwd_path = Path(cwd)
     if not cwd_path.is_dir():
@@ -735,7 +739,12 @@ def run(
             # An online run is the one that verifies; trust inherited from an offline parent must not skip that.
             merged.pop("PNPM_CONFIG_TRUST_LOCKFILE", None)
         sandboxed = _sandboxed_argv(
-            cmd, cwd_path, merged.get("PATH", ""), network=network, scrub_auth=scrub_auth
+            cmd,
+            cwd_path,
+            merged.get("PATH", ""),
+            network=network,
+            scrub_auth=scrub_auth,
+            writable=writable,
         )
         scope = _memory_scope(_checkout_root(cwd_path.resolve()))
         real_runtime = os.environ.get("XDG_RUNTIME_DIR")

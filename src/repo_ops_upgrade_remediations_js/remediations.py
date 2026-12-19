@@ -386,10 +386,19 @@ def _bun_upgrade(ws: Workspace, target: str) -> None:
     before = _pm_runtime_version("bun", ws)
     if before is None or semver_tuple(before) >= semver_tuple(target):
         return
-    proc = run(["bun", "upgrade"], ws.path, timeout=TIMEOUT_APPLY)
+    # The sandbox's $HOME is a throwaway overlay, so bun's install dir is the one writable bind;
+    # read from the host env because run() swaps in the isolated one.
+    bun_dir = os.environ.get("BUN_INSTALL") or str(Path.home() / ".bun")
+    proc = run(["bun", "upgrade"], ws.path, timeout=TIMEOUT_APPLY, writable=(bun_dir,))
     _PM_RUNTIME_VERSIONS.clear()
     after = _pm_runtime_version("bun", ws) or "?"
     print(f"bun upgrade: {before} → {after}", file=sys.stderr, flush=True)
+    if proc.returncode == 0 and semver_tuple(after) < semver_tuple(target) and after == before:
+        print(
+            f"WARN bun upgrade exited 0 but bun is still {after}, behind {target}",
+            file=sys.stderr,
+            flush=True,
+        )
     if proc.returncode != 0:
         print(
             f"WARN bun upgrade failed: {stderr_tail(proc.stderr or proc.stdout or '')}",

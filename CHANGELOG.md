@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `bun upgrade` now persists: the sandbox binds only the bun install dir (`$BUN_INSTALL` or `~/.bun`) writable, and a clean exit that leaves bun behind the pin prints a WARN.
+
 - Go major-version checks retry transient proxy failures instead of caching them as missing versions.
 - Commit subjects now classify compose variants, `.dockerfile` names, and Pipfile-only changes.
 - Post-apply commit planning errors fail only the affected repository and preserve the report.

@@ -340,3 +340,36 @@ def test_pm_runtime_version_is_cached_per_workspace(
         assert remediations._pm_runtime_version("bun", ws) == "1.4.2"
     assert run.call_count == 1
     remediations._PM_RUNTIME_VERSIONS.clear()
+
+
+def test_bun_upgrade_binds_the_bun_dir_and_warns_when_the_version_did_not_move(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    make_proc,
+    make_workspace,
+) -> None:
+    bun_dir = tmp_path / "bun-install"
+    bun_dir.mkdir()
+    monkeypatch.setenv("BUN_INSTALL", str(bun_dir))
+    remediations._BUN_UPGRADE_DONE = False
+    seen: list[dict[str, object]] = []
+
+    def fake_run(cmd: list[str], *args: object, **kwargs: object):
+        if cmd == ["bun", "upgrade"]:
+            seen.append(kwargs)
+        return make_proc(stdout="1.4.2")
+
+    try:
+        with (
+            patch.object(remediations, "run", side_effect=fake_run),
+            patch.object(remediations, "_PM_RUNTIME_VERSIONS", {}),
+        ):
+            remediations._bun_upgrade(
+                make_workspace(tmp_path, ecosystem="node", manager="bun", label="test"), "1.4.4"
+            )
+    finally:
+        remediations._BUN_UPGRADE_DONE = False
+
+    assert seen[0]["writable"] == (str(bun_dir),)
+    assert "WARN bun upgrade exited 0 but bun is still 1.4.2" in capsys.readouterr().err
