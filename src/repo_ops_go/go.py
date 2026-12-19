@@ -523,13 +523,24 @@ def _requires_held_module_over_ceiling(ws: Workspace, path: str, version: str) -
     )
 
 
-def _go_list_updates(ws: Workspace) -> Iterator[dict]:
+# Tool-only modfile beside go.mod, for tools whose pins conflict with the module's own.
+_TOOLS_MOD = "tools.mod"
+
+
+def _tools_modfile(ws: Workspace) -> str | None:
+    return _TOOLS_MOD if (ws.path / _TOOLS_MOD).is_file() else None
+
+
+def _go_list_updates(ws: Workspace, modfile: str | None = None) -> Iterator[dict]:
     """``go list -m -u all`` modules; one whose metadata cannot load is logged and skipped.
 
     Without ``-e`` a single unfetchable release (an upstream tag the module proxy cannot
     serve) fails the listing for every other module in the repo.
     """
-    proc = _go(["list", "-m", "-u", "-e", "-json", "all"], ws.path, timeout=TIMEOUT_LIST_UPDATES)
+    flag = [f"-modfile={modfile}"] if modfile else []
+    proc = _go(
+        ["list", *flag, "-m", "-u", "-e", "-json", "all"], ws.path, timeout=TIMEOUT_LIST_UPDATES
+    )
     if proc.returncode != 0:
         _raise_classified(proc.stderr, "go list failed", ws.path)
     for mod in _iter_go_list_modules(proc.stdout):
@@ -560,10 +571,11 @@ def _screened_go_updates(
     recorded: set[str] | None = None,
     *,
     read_recorded: bool = True,
+    modfile: str | None = None,
 ) -> Iterator[tuple[str, str, str]]:
     """``(path, current, target)`` for each recorded require that has a held, screened update."""
     have_recorded = not read_recorded
-    for mod in _go_list_updates(ws):
+    for mod in _go_list_updates(ws, modfile):
         update = mod.get("Update")
         if not update:
             continue
@@ -588,11 +600,24 @@ def _changes_from_go_list_json(
     recorded: set[str] | None = None,
     *,
     read_recorded: bool = True,
+    modfile: str | None = None,
 ) -> list[Change]:
     return [
         Change(path, cur or "?", new)
-        for path, cur, new in _screened_go_updates(ws, recorded, read_recorded=read_recorded)
+        for path, cur, new in _screened_go_updates(
+            ws, recorded, read_recorded=read_recorded, modfile=modfile
+        )
     ]
+
+
+def _tools_mod_changes(ws: Workspace) -> list[Change]:
+    modfile = _tools_modfile(ws)
+    requires = _gomod_requires(ws, modfile) if modfile else None
+    if requires is None:
+        return []
+    return _filter_held_go_changes(
+        ws, _changes_from_go_list_json(ws, set(requires), read_recorded=False, modfile=modfile)
+    )
 
 
 def _explicit_go_get_targets(ws: Workspace) -> list[str]:
@@ -737,6 +762,8 @@ def check_go(ws: Workspace) -> tuple[list[Change], list[Change]]:
         ),
     )
 
+    dep_changes += _tools_mod_changes(ws)
+
     # Prepend go.work directive sync changes (textual parse, no subprocess).
     go_work_dir = _go_work_dirs.get(ws.path.resolve())
     work_changes: list[Change] = []
@@ -781,6 +808,10 @@ def tidy_go_module(ws: Workspace) -> None:
 def apply_go(ws: Workspace) -> None:
     if not guard_tool_writes(ws.git_repo, "go", ws.path / "go.mod", ws.path / "go.sum"):
         return
+    if _tools_modfile(ws) and not guard_tool_writes(
+        ws.git_repo, "go", ws.path / _TOOLS_MOD, ws.path / "tools.sum"
+    ):
+        return
     if not _use_local_tags:
         _apply_go(ws)
         return
@@ -807,6 +838,22 @@ def apply_go(ws: Workspace) -> None:
         _local_pins_taken.extend(accepted)
 
 
+def _apply_tools_mod(ws: Workspace) -> None:
+    modfile = _tools_modfile(ws)
+    if not modfile:
+        return
+    flag = f"-modfile={modfile}"
+    targets = [f"{c.name}@{c.to}" for c in _tools_mod_changes(ws)]
+    targets = [t for t in targets if _valid_go_get_target(t)]
+    for i in range(0, len(targets), _GO_GET_BATCH):
+        proc = _go(["get", flag, "--", *targets[i : i + _GO_GET_BATCH]], ws.path, TIMEOUT_APPLY)
+        if proc.returncode != 0:
+            _raise_classified(proc.stderr, "go get (tools.mod) failed", ws.path)
+    proc = _go(["mod", "tidy", flag], ws.path, timeout=TIMEOUT_APPLY)
+    if proc.returncode != 0:
+        _raise_classified(proc.stderr, "go mod tidy (tools.mod) failed", ws.path)
+
+
 def _apply_go(ws: Workspace, local_targets: list[str] | None = None) -> None:
     # 1. Sync go.work directive first (prevents downstream go list failures).
     _apply_go_work_directive(ws)
@@ -823,5 +870,6 @@ def _apply_go(ws: Workspace, local_targets: list[str] | None = None) -> None:
         if proc.returncode != 0:
             _raise_classified(proc.stderr, "go get failed", ws.path)
     tidy_go_module(ws)
+    _apply_tools_mod(ws)
     _raise_on_downgrade(before, _gomod_requires(ws))
     _enforce_version_ceilings(ws)

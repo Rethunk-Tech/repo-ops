@@ -86,6 +86,40 @@ def test_check_go_reuses_one_workspace_gomod_parse(tmp_path, make_workspace) -> 
     assert commands.count(["mod", "edit", "-json"]) == 1
 
 
+def test_check_go_plans_tools_mod_updates(tmp_path, make_workspace) -> None:
+    ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
+    (ws.path / "tools.mod").write_text("module example.com/main/tools\n")
+    tool = {
+        "Path": "example.com/tool",
+        "Version": "v1.0.0",
+        "Update": {"Path": "example.com/tool", "Version": "v1.1.0"},
+    }
+
+    def fake_go(args, cwd, timeout):
+        if args[:3] == ["mod", "edit", "-json"]:
+            required = [{"Path": "example.com/tool", "Version": "v1.0.0"}] if len(args) > 3 else []
+            return completed_proc(0, json.dumps({"Require": required}), "")
+        if args == ["list", "-modfile=tools.mod", "-m", "-u", "-e", "-json", "all"]:
+            return completed_proc(0, json.dumps(tool), "")
+        if args == ["list", "-m", "-u", "-e", "-json", "all"]:
+            return completed_proc(0, "", "")
+        raise AssertionError(f"unexpected go command: {args}")
+
+    with (
+        patch.object(go, "_go", side_effect=fake_go),
+        patch.object(go, "_held_target", side_effect=lambda _ws, _path, _current, target: target),
+        patch.object(
+            go, "_screened_target", side_effect=lambda _ws, _path, _current, target: target
+        ),
+        patch.object(go, "_newer_major_latest", return_value=None),
+        patch.object(go, "has_active_holds", return_value=False),
+        patch.object(go.localtags, "local_pins", return_value=[]),
+    ):
+        changes, _ = check_go(ws)
+
+    assert [(c.name, c.to) for c in changes] == [("example.com/tool", "v1.1.0")]
+
+
 def _fake_run_with_gomod(list_stdout: str, require_paths: list[str]):
     """Dispatching fake for go.run: answers go list and go mod edit -json."""
     gomod = json.dumps(
