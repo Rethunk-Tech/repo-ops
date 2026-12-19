@@ -40,7 +40,7 @@ jobs:
           install-args: --locked --group dev
       - uses: Rethunk-Tech/gh-actions/setup-bun@87cc6c4b486ae89f253f44bc5fa028e21ceaaf35 # v1.38
         with:
-          node-version: "24"
+          node-version: "26"
           skip-install: "true"
       - name: Enable Corepack (yarn)
         run: corepack enable
