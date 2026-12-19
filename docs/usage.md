@@ -59,8 +59,8 @@ Pinned toolchain versions move too, only upward, keeping the pin's precision (`1
 | rust | a version `channel` in `rust-toolchain.toml` or `rust-toolchain` (`stable`/`beta`/`nightly` stay; Cargo `rust-version` is never touched) | newest stable |
 | python | a version in `.python-version` (`requires-python` is never touched) | newest stable CPython |
 | node | a version in `.nvmrc` / `.node-version` (`lts/*` and aliases stay), or an exact `engines.node` (`>=` floors stay) | newest LTS release |
-| pnpm, bun, npm, yarn (Berry) | `packageManager` | registry latest (`@yarnpkg/cli-dist` for Yarn Berry; Yarn Classic follows the local runtime) (a remediation; bun also runs `bun upgrade` and repins every nested `package.json` in the repo) |
-| bun | `bun-version:` in a workflow (a literal version; `latest` and `${{ … }}` are left alone) | registry latest, same version as the pin |
+| pnpm, bun, npm, yarn (Berry) | `packageManager` | registry latest (`@yarnpkg/cli-dist` for Yarn Berry; Yarn Classic follows the local runtime) (a remediation; bun is capped at the host Bun, with a warning when the host trails the registry, and repins every nested `package.json` in the repo) |
+| bun | `bun-version:` in a workflow (a literal version; `latest` and `${{ … }}` are left alone) | registry latest capped at the host Bun, same version as the pin |
 | uv | `uv-version:`, or `version:` on an `astral-sh/setup-uv` step, in a workflow (a literal version) | PyPI latest |
 | gate | the `rethunk-gate-cli` install pin in a workflow: `go install .../cmd/gate@vX.Y.Z` (or a commit SHA with a `# vX.Y.Z` comment), or a release-download URL with its `sha256sum -c` line | newest release of `rethunk-gate-cli` |
 | any Go tool, any npm tool | `go install <module>@vX.Y.Z` or `npx`/`bunx <package>@X.Y.Z` on a workflow line, named by module path or package name (`@latest`, no version and non-semver refs are left alone; a `v` prefix is kept) | newest release on proxy.golang.org (go), the npm registry (npm) |
@@ -70,7 +70,7 @@ Hold one with `[[hold]]` named `go`, `rust`, `python`, `node`, `dotnet`, `uv` or
 
 ### Remediations
 
-After an update, `apply` runs the fixes the new versions need: Biome schema migration, Playwright browsers, a declared codegen script, the `packageManager` pin (bun: every `package.json` in the repo that pins `bun@…`, plus `bun upgrade` once per sweep when the local bun trails), literal `bun-version:` workflow inputs, and Biome formatting of rewritten manifests for Node; `gofmt` for Go; `ruff check --fix` and `ruff format` for Python; `cargo fmt` for Rust. `plan` lists them.
+After an update, `apply` runs the fixes the new versions need: Biome schema migration, Playwright browsers, a declared codegen script, the `packageManager` pin (bun: every `package.json` in the repo that pins `bun@…`, capped at the host Bun), literal `bun-version:` workflow inputs, and Biome formatting of rewritten manifests for Node; `gofmt` for Go; `ruff check --fix` and `ruff format` for Python; `cargo fmt` for Rust. `plan` lists them.
 
 ### Verify
 

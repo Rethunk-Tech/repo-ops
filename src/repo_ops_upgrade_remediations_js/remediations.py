@@ -311,7 +311,7 @@ def apply_codegen(ws: Workspace, ctx: dict[str, Any]) -> ApplyResult:
 
 
 # Each sandboxed ``--version`` spawn is costly and a plan asks the same
-# workspace several times; ``_bun_upgrade`` is the only thing that changes it.
+# workspace several times.
 _PM_RUNTIME_VERSIONS: dict[tuple[str, Path], str | None] = {}
 
 
@@ -355,56 +355,48 @@ def _pm_registry_latest(name: str) -> str | None:
 def _pm_target_version(name: str, ws: Workspace) -> str | None:
     """Newest of the local runtime and the registry's latest release.
 
-    A host whose manager lags the registry would otherwise hold the pin back.
+    Bun is capped at the host version, so CI never runs a Bun newer than the
+    pin; the other managers take the registry when the host lags.
     """
     registry = _pm_registry_latest(name)
     if name == "yarn":
         pin = parse_package_manager(read_json_file(ws.path / "package.json") or {})
         if pin is None or semver_tuple(pin[1])[0] < 2:
             registry = None
-    found = [v for v in (_pm_runtime_version(name, ws), registry) if v]
+    runtime = _pm_runtime_version(name, ws)
+    if name == "bun" and runtime and registry:
+        return runtime if semver_tuple(runtime) <= semver_tuple(registry) else registry
+    found = [v for v in (runtime, registry) if v]
     return max(found, key=semver_tuple, default=None)
 
 
-_BUN_UPGRADE_LOCK = threading.Lock()
-_BUN_UPGRADE_DONE = False
+_BUN_TRAILS_LOCK = threading.Lock()
+_BUN_TRAILS_WARNED = False
 
 
-def _bun_upgrade(ws: Workspace, target: str) -> None:
-    """Move the host's bun to *target* once per sweep, logging both versions.
+def _warn_bun_trails(ws: Workspace, pins: list[str]) -> None:
+    """Warn once per sweep when a bun pin is held below the registry by a lagging host.
 
-    The pin is the version the fleet resolves against, so a host still on an
-    older bun would otherwise install with a runtime nobody else runs. The
-    once-per-sweep state is module-wide because a sweep visits every workspace
-    from this one process.
+    Module-wide state because a sweep runs repos in a thread pool.
     """
-    global _BUN_UPGRADE_DONE
-    with _BUN_UPGRADE_LOCK:
-        if _BUN_UPGRADE_DONE:
-            return
-        _BUN_UPGRADE_DONE = True
-    before = _pm_runtime_version("bun", ws)
-    if before is None or semver_tuple(before) >= semver_tuple(target):
+    global _BUN_TRAILS_WARNED
+    host = _pm_runtime_version("bun", ws)
+    registry = _pm_registry_latest("bun")
+    if not host or not registry or semver_tuple(host) >= semver_tuple(registry):
         return
-    # The sandbox's $HOME is a throwaway overlay, so bun's install dir is the one writable bind;
-    # read from the host env because run() swaps in the isolated one.
-    bun_dir = os.environ.get("BUN_INSTALL") or str(Path.home() / ".bun")
-    proc = run(["bun", "upgrade"], ws.path, timeout=TIMEOUT_APPLY, writable=(bun_dir,))
-    _PM_RUNTIME_VERSIONS.clear()
-    after = _pm_runtime_version("bun", ws) or "?"
-    print(f"bun upgrade: {before} → {after}", file=sys.stderr, flush=True)
-    if proc.returncode == 0 and semver_tuple(after) < semver_tuple(target) and after == before:
-        print(
-            f"WARN bun upgrade exited 0 but bun is still {after}, behind {target}",
-            file=sys.stderr,
-            flush=True,
-        )
-    if proc.returncode != 0:
-        print(
-            f"WARN bun upgrade failed: {stderr_tail(proc.stderr or proc.stdout or '')}",
-            file=sys.stderr,
-            flush=True,
-        )
+    if not any(semver_tuple(p) < semver_tuple(registry) for p in pins):
+        return
+    with _BUN_TRAILS_LOCK:
+        if _BUN_TRAILS_WARNED:
+            return
+        _BUN_TRAILS_WARNED = True
+    print(
+        f"WARN host bun {host} trails registry {registry}: update the host Bun "
+        "(bun upgrade, or deckhand apply bun; a deckhand hold may be the cause); "
+        "pins stay at the host version, across a major too",
+        file=sys.stderr,
+        flush=True,
+    )
 
 
 @functools.cache
@@ -460,6 +452,7 @@ def _bun_pin_targets(ws: Workspace) -> list[tuple[Path, dict[str, Any], str, str
     target = _pm_target_version("bun", ws)
     if target is None:
         return []
+    _warn_bun_trails(ws, [pinned for _p, _k, pinned in manifests])
     return [
         (path, pkg, pinned, target)
         for path, pkg, pinned in manifests
@@ -524,8 +517,6 @@ def apply_pm_pin(ws: Workspace, ctx: dict[str, Any]) -> ApplyResult:
     actual = _pm_target_version(name, ws)
     if actual is None:
         return False, f"packageManager pin (failed: {name} --version)"
-    if name == "bun":
-        _bun_upgrade(ws, actual)
     moved = 0
     if pm_field and semver_tuple(actual) > semver_tuple(pm_field[1]):
         _write_pm_pin(pkg_path, name, actual, ws.git_repo)
@@ -577,13 +568,16 @@ def _bun_version_bumps(ws: Workspace) -> list[tuple[Path, str]]:
     if target is None:
         return []
     bumps: list[tuple[Path, str]] = []
+    literal: list[str] = []
     for wf in discover_workflow_files(ws.git_repo):
         text = wf.read_text(encoding="utf-8", errors="replace")
+        literal += [m.group("version") for m in _BUN_VERSION_LINE_RE.finditer(text)]
         if any(
             semver_tuple(m.group("version")) < semver_tuple(target)
             for m in _BUN_VERSION_LINE_RE.finditer(text)
         ):
             bumps.append((wf, target))
+    _warn_bun_trails(ws, literal)
     return bumps
 
 

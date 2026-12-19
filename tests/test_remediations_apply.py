@@ -325,12 +325,12 @@ def test_apply_pm_pin_success(tmp_path: Path) -> None:
     assert pkg["packageManager"] == "bun@1.1.0"
 
 
-def test_pm_pin_moves_to_registry_latest_past_a_stale_runtime(tmp_path: Path) -> None:
+def test_bun_pin_is_capped_at_the_host_when_the_registry_is_ahead(tmp_path: Path) -> None:
     (tmp_path / "package.json").write_text(json.dumps({"packageManager": "bun@1.4.0"}))
     ws = _sample_workspace(tmp_path)
     with (
-        patch.object(remediations, "_pm_runtime_version", return_value="1.4.0"),
-        patch.object(remediations, "_pm_registry_latest", return_value="1.4.2"),
+        patch.object(remediations, "_pm_runtime_version", return_value="1.4.2"),
+        patch.object(remediations, "_pm_registry_latest", return_value="1.4.4"),
     ):
         assert remediations.detect_pm_pin(ws, {}) is True
         ok, _ = remediations.apply_pm_pin(ws, {})

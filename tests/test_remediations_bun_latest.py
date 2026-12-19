@@ -23,13 +23,13 @@ def test_nested_manifests_outside_the_declared_workspaces_still_move(
     tmp_path: Path, make_proc, make_workspace
 ) -> None:
     """A fixture or app dir is nobody's workspace, so nothing else reaches its pin."""
-    _manifest(tmp_path / "package.json", "1.4.2")
+    _manifest(tmp_path / "package.json", "1.4.1")
     fixtures = tmp_path / ".github" / "test-fixtures" / "a" / "package.json"
-    _manifest(fixtures, "1.4.3")
-    _manifest(tmp_path / "frontend" / "package.json", "1.4.3")
+    _manifest(fixtures, "1.4.2")
+    _manifest(tmp_path / "frontend" / "package.json", "1.4.2")
 
     with (
-        patch.object(remediations, "_pm_runtime_version", return_value="1.4.2"),
+        patch.object(remediations, "_pm_runtime_version", return_value="1.4.3"),
         patch.object(remediations, "_pm_registry_latest", return_value="1.4.4"),
         patch.object(remediations, "run", return_value=make_proc()),
     ):
@@ -46,7 +46,7 @@ def test_nested_manifests_outside_the_declared_workspaces_still_move(
     assert ok is True
     assert "3 manifest(s)" in detail
     for path in (tmp_path / "package.json", fixtures, tmp_path / "frontend" / "package.json"):
-        assert json.loads(path.read_text())["packageManager"] == "bun@1.4.4"
+        assert json.loads(path.read_text())["packageManager"] == "bun@1.4.3"
 
 
 def test_node_modules_manifests_are_not_pins(tmp_path: Path, make_workspace) -> None:
@@ -83,69 +83,25 @@ def test_engines_bun_floor_is_a_minimum_not_a_pin(tmp_path: Path, make_workspace
     assert ">=1.0.0" in (tmp_path / "package.json").read_text()
 
 
-def test_bun_upgrade_runs_once_per_sweep_and_logs_both_versions(
+def test_trailing_host_bun_caps_the_pin_and_warns_once_per_sweep(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], make_proc, make_workspace
 ) -> None:
-    _manifest(tmp_path / "package.json", "1.4.2")
-    remediations._BUN_UPGRADE_DONE = False
-    runtime = {"version": "1.4.2"}
-    calls: list[list[str]] = []
-
-    def fake_run(
-        cmd: list[str], *args: object, **kwargs: object
-    ) -> subprocess.CompletedProcess[str]:
-        calls.append(list(cmd))
-        if cmd == ["bun", "upgrade"]:
-            runtime["version"] = "1.4.4"
-            return make_proc()
-        return make_proc(stdout=runtime["version"])
-
+    _manifest(tmp_path / "package.json", "1.4.0")
+    remediations._BUN_TRAILS_WARNED = False
     try:
         with (
-            patch.object(remediations, "run", side_effect=fake_run),
+            patch.object(remediations, "_pm_runtime_version", return_value="1.4.2"),
             patch.object(remediations, "_pm_registry_latest", return_value="1.4.4"),
+            patch.object(remediations, "run", return_value=make_proc()),
         ):
-            remediations.apply_pm_pin(
-                make_workspace(tmp_path, ecosystem="node", manager="bun", label="test"), {}
-            )
-            # A second workspace in the same sweep must not upgrade again.
-            other = tmp_path / "other"
-            _manifest(other / "package.json", "1.4.2")
-            remediations.apply_pm_pin(
-                make_workspace(other, ecosystem="node", manager="bun", label="test"), {}
-            )
+            ws = make_workspace(tmp_path, ecosystem="node", manager="bun", label="test")
+            remediations.apply_pm_pin(ws, {})
+            remediations.detect_pm_pin(ws, {})
     finally:
-        remediations._BUN_UPGRADE_DONE = False
-
-    assert [c for c in calls if c == ["bun", "upgrade"]] == [["bun", "upgrade"]]
-    assert "bun upgrade: 1.4.2 → 1.4.4" in capsys.readouterr().err
-
-
-def test_bun_upgrade_is_skipped_when_the_local_runtime_is_current(
-    tmp_path: Path, make_proc, make_workspace
-) -> None:
-    _manifest(tmp_path / "package.json", "1.4.3")
-    remediations._BUN_UPGRADE_DONE = False
-    calls: list[list[str]] = []
-
-    def fake_run(
-        cmd: list[str], *args: object, **kwargs: object
-    ) -> subprocess.CompletedProcess[str]:
-        calls.append(list(cmd))
-        return make_proc(stdout="1.4.4")
-
-    try:
-        with (
-            patch.object(remediations, "run", side_effect=fake_run),
-            patch.object(remediations, "_pm_registry_latest", return_value="1.4.4"),
-        ):
-            remediations.apply_pm_pin(
-                make_workspace(tmp_path, ecosystem="node", manager="bun", label="test"), {}
-            )
-    finally:
-        remediations._BUN_UPGRADE_DONE = False
-
-    assert ["bun", "upgrade"] not in calls
+        remediations._BUN_TRAILS_WARNED = False
+    pkg = json.loads((tmp_path / "package.json").read_text())
+    assert pkg["packageManager"] == "bun@1.4.2"
+    assert capsys.readouterr().err.count("host bun 1.4.2 trails registry 1.4.4") == 1
 
 
 def test_workflow_literal_bun_version_is_bumped_and_expressions_are_not(
@@ -197,7 +153,7 @@ def test_pin_rewrite_keeps_layout_and_non_ascii_text(
     )
 
     with (
-        patch.object(remediations, "_pm_runtime_version", return_value="1.4.2"),
+        patch.object(remediations, "_pm_runtime_version", return_value="1.4.4"),
         patch.object(remediations, "_pm_registry_latest", return_value="1.4.4"),
         patch.object(remediations, "run", return_value=make_proc()),
     ):
@@ -246,32 +202,6 @@ def test_yarn_registry_latest_reads_the_berry_package() -> None:
         assert _pm_registry_latest.__wrapped__("yarn") == "4.19.0"
 
     assert urls == ["https://registry.npmjs.org/@yarnpkg/cli-dist/latest"]
-
-
-def test_bun_upgrade_does_not_repeat_when_the_host_is_still_behind(
-    tmp_path: Path, make_proc, make_workspace
-) -> None:
-    remediations._BUN_UPGRADE_DONE = False
-    calls: list[list[str]] = []
-
-    def fake_run(
-        cmd: list[str], *args: object, **kwargs: object
-    ) -> subprocess.CompletedProcess[str]:
-        calls.append(list(cmd))
-        return make_proc(stdout="1.4.2")
-
-    try:
-        with patch.object(remediations, "run", side_effect=fake_run):
-            remediations._bun_upgrade(
-                make_workspace(tmp_path, ecosystem="node", manager="bun", label="test"), "1.4.4"
-            )
-            remediations._bun_upgrade(
-                make_workspace(tmp_path, ecosystem="node", manager="bun", label="test"), "1.4.4"
-            )
-    finally:
-        remediations._BUN_UPGRADE_DONE = False
-
-    assert calls.count(["bun", "upgrade"]) == 1
 
 
 def test_workflow_bun_version_ahead_of_the_target_is_not_downgraded(
@@ -340,36 +270,3 @@ def test_pm_runtime_version_is_cached_per_workspace(
         assert remediations._pm_runtime_version("bun", ws) == "1.4.2"
     assert run.call_count == 1
     remediations._PM_RUNTIME_VERSIONS.clear()
-
-
-def test_bun_upgrade_binds_the_bun_dir_and_warns_when_the_version_did_not_move(
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
-    make_proc,
-    make_workspace,
-) -> None:
-    bun_dir = tmp_path / "bun-install"
-    bun_dir.mkdir()
-    monkeypatch.setenv("BUN_INSTALL", str(bun_dir))
-    remediations._BUN_UPGRADE_DONE = False
-    seen: list[dict[str, object]] = []
-
-    def fake_run(cmd: list[str], *args: object, **kwargs: object):
-        if cmd == ["bun", "upgrade"]:
-            seen.append(kwargs)
-        return make_proc(stdout="1.4.2")
-
-    try:
-        with (
-            patch.object(remediations, "run", side_effect=fake_run),
-            patch.object(remediations, "_PM_RUNTIME_VERSIONS", {}),
-        ):
-            remediations._bun_upgrade(
-                make_workspace(tmp_path, ecosystem="node", manager="bun", label="test"), "1.4.4"
-            )
-    finally:
-        remediations._BUN_UPGRADE_DONE = False
-
-    assert seen[0]["writable"] == (str(bun_dir),)
-    assert "WARN bun upgrade exited 0 but bun is still 1.4.2" in capsys.readouterr().err

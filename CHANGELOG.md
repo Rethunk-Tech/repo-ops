@@ -13,9 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `apply --local-tags` takes those pins through a temporary file proxy (go.mod/go.sum only), refuses a tag not reachable from the clone's HEAD or a dirty clone, and lists each pin with its commit sha.
 - A module in a repository subdirectory (`sub/vX` tags) is refused with a stderr warning and its pin left unchanged.
 
+### Changed
+
+- bun pins and `bun-version:` inputs are capped at the host Bun and repo-ops no longer runs `bun upgrade`; a host trailing the registry prints one warning per sweep.
+
 ### Fixed
 
-- `bun upgrade` now persists: the sandbox binds only the bun install dir (`$BUN_INSTALL` or `~/.bun`) writable, and a clean exit that leaves bun behind the pin prints a WARN.
 - Go major-version checks retry transient proxy failures instead of caching them as missing versions.
 - Commit subjects now classify compose variants, `.dockerfile` names, and Pipfile-only changes.
 - Post-apply commit planning errors fail only the affected repository and preserve the report.

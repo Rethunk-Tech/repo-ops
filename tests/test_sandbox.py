@@ -523,19 +523,3 @@ def test_run_disables_session_bus_and_reaps_background_daemons(tmp_path: Path, m
     )
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout == "disabled:\n"
-
-
-def test_writable_binds_only_the_named_dir_beside_the_home_overlay(
-    monkeypatch, tmp_path: Path
-) -> None:
-    home = tmp_path / "home"
-    (home / ".bun").mkdir(parents=True)
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    monkeypatch.setattr(process.shutil, "which", lambda _: "/usr/bin/bwrap")
-    monkeypatch.setenv("HOME", str(home))
-    argv = process._sandboxed_argv(["bun", "upgrade"], repo, writable=(str(home / ".bun"),))
-    pairs = [tuple(argv[i : i + 3]) for i in range(len(argv) - 2)]
-    assert ("--bind", str(home / ".bun"), str(home / ".bun")) in pairs
-    assert ("--bind", str(home), str(home)) not in pairs
-    assert argv.index(str(home / ".bun")) > argv.index(str(home))
