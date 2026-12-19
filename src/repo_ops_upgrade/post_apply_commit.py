@@ -441,7 +441,7 @@ def classify_commit_subject(files: list[str]) -> str:
     has_ci = any(n.endswith(".yml") or n.endswith(".yaml") for n in names) and any(
         ".github" in norm_rel(p) for p in files
     )
-    has_go = any(n in ("go.mod", "go.sum") for n in names)
+    has_go = any(n in GO_LOCKFILES for n in names)
     has_rust = any(n == "cargo.lock" or (n.endswith(".toml") and "cargo" in n) for n in names)
     has_python = any(
         n

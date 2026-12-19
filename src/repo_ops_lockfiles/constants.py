@@ -17,7 +17,7 @@ PY_LOCKFILES = (
     "pdm.lock",
     "Pipfile.lock",
 )
-GO_LOCKFILES = ("go.sum", "go.mod")
+GO_LOCKFILES = ("go.sum", "go.mod", "tools.mod", "tools.sum")
 RUST_LOCKFILES = ("Cargo.lock",)
 DENO_LOCKFILES = ("deno.lock",)
 

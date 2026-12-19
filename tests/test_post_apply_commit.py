@@ -1287,3 +1287,9 @@ def test_failed_add_unstages_paths_added_before_it(tmp_path: Path, init_git_repo
         ["git", "diff", "--cached", "--name-only"], cwd=tmp_path, capture_output=True, text=True
     ).stdout
     assert staged == ""
+
+
+def test_tools_modfile_is_a_go_lockfile() -> None:
+    """A tools.mod bump (actionlint pinned apart from go.mod) is staged and titled as Go."""
+    assert {"tools.mod", "tools.sum"} <= post_apply_commit._lockfile_names_for_manager("go")
+    assert "Go" in post_apply_commit.classify_commit_subject(["tools.mod", "tools.sum"])

@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - bun pins and `bun-version:` inputs are capped at the host Bun and repo-ops no longer runs `bun upgrade`; a host trailing the registry prints one warning per sweep.
 
 ### Fixed
+- An apply that bumps a `tools.mod` now commits `tools.mod` and `tools.sum`.
 
 - Go major-version checks retry transient proxy failures instead of caching them as missing versions.
 - Commit subjects now classify compose variants, `.dockerfile` names, and Pipfile-only changes.
