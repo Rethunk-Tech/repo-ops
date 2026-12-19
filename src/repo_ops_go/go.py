@@ -612,11 +612,18 @@ def _changes_from_go_list_json(
 
 def _tools_mod_changes(ws: Workspace) -> list[Change]:
     modfile = _tools_modfile(ws)
-    requires = _gomod_requires(ws, modfile) if modfile else None
-    if requires is None:
+    document = _gomod_document(ws, modfile) if modfile else None
+    if document is None:
         return []
+    # Only the tools themselves move: tools.mod exists to keep each tool on the dependency versions it was
+    # released against, and bumping an indirect require there (actionlint's yaml rc) breaks the tool's build.
+    requires = {
+        r["Path"]
+        for r in document.get("Require") or []
+        if isinstance(r, dict) and isinstance(r.get("Path"), str) and not r.get("Indirect")
+    }
     return _filter_held_go_changes(
-        ws, _changes_from_go_list_json(ws, set(requires), read_recorded=False, modfile=modfile)
+        ws, _changes_from_go_list_json(ws, requires, read_recorded=False, modfile=modfile)
     )
 
 

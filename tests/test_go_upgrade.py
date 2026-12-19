@@ -94,13 +94,26 @@ def test_check_go_plans_tools_mod_updates(tmp_path, make_workspace) -> None:
         "Version": "v1.0.0",
         "Update": {"Path": "example.com/tool", "Version": "v1.1.0"},
     }
+    # The tool's own dependency must stay where the tool pinned it.
+    dep = {
+        "Path": "example.com/dep",
+        "Version": "v4.0.0-rc.3",
+        "Update": {"Path": "example.com/dep", "Version": "v4.0.0"},
+    }
 
     def fake_go(args, cwd, timeout):
         if args[:3] == ["mod", "edit", "-json"]:
-            required = [{"Path": "example.com/tool", "Version": "v1.0.0"}] if len(args) > 3 else []
+            required = (
+                [
+                    {"Path": "example.com/tool", "Version": "v1.0.0"},
+                    {"Path": "example.com/dep", "Version": "v4.0.0-rc.3", "Indirect": True},
+                ]
+                if len(args) > 3
+                else []
+            )
             return completed_proc(0, json.dumps({"Require": required}), "")
         if args == ["list", "-modfile=tools.mod", "-m", "-u", "-e", "-json", "all"]:
-            return completed_proc(0, json.dumps(tool), "")
+            return completed_proc(0, json.dumps(tool) + json.dumps(dep), "")
         if args == ["list", "-m", "-u", "-e", "-json", "all"]:
             return completed_proc(0, "", "")
         raise AssertionError(f"unexpected go command: {args}")
