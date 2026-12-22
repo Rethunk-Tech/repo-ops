@@ -11,6 +11,7 @@ from unittest.mock import patch
 import pytest
 
 from repo_ops_js_bun.bun import (
+    _catalog_flag,
     _exact_flag,
     apply_bun,
 )
@@ -422,6 +423,11 @@ def test_exact_flag_only_for_a_pinned_dependency() -> None:
     pkg = {"dependencies": {"a": "1.2.3", "b": "^1.2.3"}}
     assert _exact_flag("a", pkg) == ["--exact"]
     assert _exact_flag("b", pkg) == []
+
+
+def test_catalog_flag_only_for_a_catalog_reference() -> None:
+    pkg = {"dependencies": {"a": "catalog:", "b": "^1.2.3"}, "devDependencies": {"c": "catalog:t"}}
+    assert [_catalog_flag(n, pkg) for n in "abc"] == [["--catalog"], [], ["--catalog"]]
 
 
 def test_apply_bun_fails_when_bun_lock_lacks_an_optional_dependency(

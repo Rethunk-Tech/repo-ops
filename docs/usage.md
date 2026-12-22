@@ -37,7 +37,7 @@ Every dependency moves to its newest release, across semver ranges and, except f
 | npm | `npm update`, then `npm install <pkg>@latest` per gap |
 | pnpm | `pnpm update -r --latest`, including `catalog:` entries |
 | yarn (Berry) | `yarn up -R '*'`, then `yarn up <pkg>@latest` per gap, in an isolated snapshot for `plan` |
-| bun | `bun update` plus out-of-range packages from `bun outdated`, then `bun add <pkg>@<version>` |
+| bun | `bun update` plus out-of-range packages from `bun outdated`, then `bun add <pkg>@<version>` (`--catalog` for a `catalog:` entry) |
 | go | every `go list -m -u` update via batched `go get path@version`, then `go mod tidy` | A `tools.mod` beside go.mod gets the same list, get and tidy under `-modfile=tools.mod`.
 | rust | `cargo update`, plus Cargo.toml requirement bumps (including `[workspace.dependencies]`) |
 | nuget | literal `PackageReference`/`PackageVersion` pins in project, `.props` and `.targets` files and `global.json` `msbuild-sdks`, checked against nuget.org plus the feeds the projects and `NuGet.config` add; each bump is kept only when `dotnet restore` succeeds. `global.json` `sdk.version` moves to the newest SDK in the same feature band and major that is installed here (a bump the machine cannot install is not proposed, held or counted), unless `rollForward` pins it |

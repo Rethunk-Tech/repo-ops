@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `tools.mod` apply bumps only the tools it pins, never their indirect dependencies, which can break the tool's build.
 - An apply that bumps a `tools.mod` now commits `tools.mod` and `tools.sum`.
 
+- bun: an out-of-range bump or hold of a `catalog:` dependency moves the catalog entry instead of replacing the reference with a version.
 - Go major-version checks retry transient proxy failures instead of caching them as missing versions.
 - Commit subjects now classify compose variants, `.dockerfile` names, and Pipfile-only changes.
 - Post-apply commit planning errors fail only the affected repository and preserve the report.

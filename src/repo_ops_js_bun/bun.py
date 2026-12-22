@@ -142,6 +142,15 @@ def _exact_flag(name: str, pkg_data: dict[str, object]) -> list[str]:
     return ["--exact"] if found and found[1].strip()[:1].isdigit() else []
 
 
+def _catalog_flag(name: str, pkg_data: dict[str, object]) -> list[str]:
+    """``--catalog`` for a dep declared ``catalog:``; ``bun add`` otherwise replaces the reference with a version.
+
+    Bare ``--catalog`` keeps the catalog the package already names.
+    """
+    found = dep_section(pkg_data, name)
+    return ["--catalog"] if found and found[1].strip().startswith("catalog:") else []
+
+
 def targeted_bump_behind(
     ws: Workspace, behind: list[Change], *, root: Path | None = None
 ) -> tuple[list[Change], list[Change]]:
@@ -175,7 +184,9 @@ def targeted_bump_behind(
             else _exact_flag(name, pkg_data) or exact_install_flag(version, "--exact")
         )
         install = run(
-            with_ignore_scripts(["bun", "add", *exact, f"{name}@{version}"]),
+            with_ignore_scripts(
+                ["bun", "add", *exact, *_catalog_flag(name, pkg_data), f"{name}@{version}"]
+            ),
             ws.path,
             timeout=TIMEOUT_APPLY,
         )
@@ -242,16 +253,23 @@ def _finalize_bun_apply(
     covers those since they won't appear in ``changes``/``behind`` either).
     """
     applied, behind = targeted_bump_behind(ws, behind, root=root)
+    pkg_data = read_json_file(ws.path / "package.json") or {}
     held = enforce_candidate_holds(
         ws,
-        direct_dependency_names(read_json_file(ws.path / "package.json") or {}),
+        direct_dependency_names(pkg_data),
         changes,
         applied,
         behind,
         manager="bun",
         run_install=lambda name, spec: run(
             with_ignore_scripts(
-                ["bun", "add", *exact_install_flag(spec, "--exact"), f"{name}@{spec}"]
+                [
+                    "bun",
+                    "add",
+                    *exact_install_flag(spec, "--exact"),
+                    *_catalog_flag(name, pkg_data),
+                    f"{name}@{spec}",
+                ]
             ),
             ws.path,
             timeout=TIMEOUT_APPLY,
