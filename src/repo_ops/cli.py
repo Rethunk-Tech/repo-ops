@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from repo_ops_core.process import GATE_MEMORY_DEFAULT, scope_prefix
+from repo_ops_core.process import GATE_MEMORY_DEFAULT, _no_expand_flag, scope_prefix
 
 
 def _lazy(module: str, attr: str, **fixed: object) -> Callable[..., Any]:
@@ -130,8 +130,13 @@ def _scope_argv(argv: list[str]) -> list[str] | None:
         return None
     if not os.environ.get("DBUS_SESSION_BUS_ADDRESS", "").strip():
         return None
+    extra = ["--collect", f"--unit=repo-ops-{os.getpid()}"]
+    if _no_expand_flag():  # the same systemd generation takes OOMPolicy on a scope
+        # systemd's default stops the whole scope with the killed process, leaving every repo half
+        # applied; surviving fails that one gate, which is reverted and retried alone.
+        extra += ["-p", "OOMPolicy=continue"]
     return [
-        *scope_prefix(GATE_MEMORY_DEFAULT, extra=["--collect", f"--unit=repo-ops-{os.getpid()}"]),
+        *scope_prefix(GATE_MEMORY_DEFAULT, extra=extra),
         sys.executable,
         "-m",
         "repo_ops.cli",

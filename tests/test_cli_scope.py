@@ -5,6 +5,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from repo_ops import cli
+from repo_ops_core.process import _no_expand_flag
 
 
 def _argv(
@@ -22,6 +23,8 @@ def test_apply_reruns_in_a_capped_scope() -> None:
     assert argv is not None
     assert argv[:4] == ["systemd-run", "--user", "--scope", "--quiet"]
     assert "MemoryMax=24G" in argv
+    # One process over the cap must not take the run, and its rollback, with it.
+    assert ("OOMPolicy=continue" in argv) == bool(_no_expand_flag())
     assert argv[-4:] == ["-m", "repo_ops.cli", "apply", "/some/repo"]
 
 
