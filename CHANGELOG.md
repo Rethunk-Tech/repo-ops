@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - bun pins and `bun-version:` inputs are capped at the host Bun and repo-ops no longer runs `bun upgrade`; a host trailing the registry prints one warning per sweep.
 
 ### Fixed
+
+- bun: a package `bun audit` flags is updated across the whole workspace, so a member that does not depend on it no longer fails the repo.
+- A failed repo whose workspaces edited the same file is rolled back to its original state instead of being left half-updated and dirty.
+- A failed verify no longer reports a sibling workspace's updates as another writer's changes.
 - A `tools.mod` apply no longer runs `go mod tidy -modfile`, which copied the main module's requires into tools.mod and rewrote it with no update.
 - A `tools.mod` apply bumps only the tools it pins, never their indirect dependencies, which can break the tool's build.
 - An apply that bumps a `tools.mod` now commits `tools.mod` and `tools.sum`.

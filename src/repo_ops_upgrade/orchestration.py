@@ -544,9 +544,14 @@ def _process_workspace_body(
                             ws, result.owned_edits, before_tree
                         )
                         reverted_ok = outcome.ok
-                        if outcome.foreign:
-                            result.foreign = sorted({*result.foreign, *outcome.foreign})
-                            result.error = note_foreign_changes(result.error, outcome.foreign)
+                        foreign = outcome.foreign
+                        if refresh and applied_tree is not None:
+                            # What siblings applied before this verify is theirs to undo.
+                            late = set(tree_diff(ws.git_repo, applied_tree) or [])
+                            foreign = [rel for rel in foreign if rel in late]
+                        if foreign:
+                            result.foreign = sorted({*result.foreign, *foreign})
+                            result.error = note_foreign_changes(result.error, foreign)
                     except (
                         RuntimeError,
                         OSError,

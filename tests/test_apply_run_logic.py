@@ -251,3 +251,36 @@ def test_rollback_vetoed_repo_prints_failing_workspace_and_foreign_list_once(
     for wr in passing:
         assert wr.status == "skip"
         assert wr.error == "reverted: another workspace in this repo failed"
+
+
+def test_rollback_vetoed_repo_unwinds_a_file_two_workspaces_edited(
+    tmp_path: Path, init_git_repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The later edit is undone first, or the earlier one comes back and leaves the checkout dirty."""
+    init_git_repo(tmp_path, commit=True, filename="package.json", content="old\n")
+    manifest = tmp_path / "package.json"
+    before = capture_worktree_state(tmp_path)
+    manifest.write_bytes(b"second\n")
+    reinstalled: list[Path] = []
+    monkeypatch.setattr(
+        "repo_ops_upgrade.run.reinstall_from_lockfile",
+        lambda ws: reinstalled.append(ws.path) or True,
+    )
+
+    def _result(status: str, was: bytes, now: bytes, disposition: str | None) -> WorkspaceResult:
+        return WorkspaceResult(
+            workspace=_ws(tmp_path),
+            status=status,
+            verify_fail_disposition=disposition,
+            reverted_ok=disposition is None,
+            owned_edits={"package.json": OwnedEdit(before=was, from_head=False, applied=now)},
+        )
+
+    failed = _result("fail", b"old\n", b"first\n", "FAILED_WITH_CHANGES")
+    sibling = _result("ok", b"first\n", b"second\n", None)
+    _rollback_vetoed_repo(tmp_path, before, [failed, sibling])
+
+    assert manifest.read_bytes() == b"old\n"
+    assert sibling.reverted_ok
+    assert failed.verify_fail_disposition == "FAILED_CLEAN"
+    assert reinstalled == [tmp_path]

@@ -133,3 +133,45 @@ def test_deferred_verify_sees_every_sibling_workspace_applied(
     for run in pending:
         run()
     assert all(r.status != "fail" and r.verify_error is None for r in results)
+
+
+def test_a_failed_deferred_verify_does_not_blame_a_sibling_workspace(
+    tmp_path, monkeypatch, init_git_repo, make_workspace
+):
+    """A sibling applied before the verify ran, so its edit is this run's, not another writer's."""
+    init_git_repo(tmp_path, commit=True, filename="a.txt", content="0\n")
+    wss = [
+        make_workspace(tmp_path / name, ecosystem="node", manager="npm", git_repo=tmp_path)
+        for name in ("a", "b")
+    ]
+    for ws in wss:
+        ws.path.mkdir()
+        (ws.path / "package.json").write_text("{}\n", encoding="utf-8")
+    subprocess.run(["git", "add", "a", "b"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-m", "b"], cwd=tmp_path, check=True)
+
+    def _apply(workspace: Any) -> list:
+        (workspace.path / "package.json").write_text('{"name":"x"}\n', encoding="utf-8")
+        return []
+
+    monkeypatch.setattr(orchestration.ecosystems, "apply_workspace", _apply)
+    monkeypatch.setattr(orchestration, "dispatch_remediations", lambda *a, **k: None)
+    monkeypatch.setattr(orchestration.verify_mod, "verify_workspace", lambda *a, **k: "boom")
+    pending: list = []
+    results = [
+        orchestration._process_workspace_body(
+            WorkspaceResult(workspace=ws),
+            do_apply=True,
+            do_verify=True,
+            allow_dirty=False,
+            on_verify_fail="revert",
+            repo_started_dirty=False,
+            deferred_verify=pending,
+        )
+        for ws in wss
+    ]
+    pending[0]()
+    assert results[0].verify_error == "boom"
+    assert results[0].foreign == []
+    assert "another writer" not in (results[0].error or "")
+    assert (wss[0].path / "package.json").read_text() == "{}\n"

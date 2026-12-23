@@ -53,6 +53,7 @@ from repo_ops_upgrade import (
 from repo_ops_upgrade import discovery as workspace_discovery
 from repo_ops_upgrade.discovery import DiscoveryDiagnostics
 from repo_ops_upgrade.post_apply import (
+    FAILED_CLEAN,
     WorktreeState,
     capture_worktree_state,
     note_foreign_changes,
@@ -105,9 +106,11 @@ def _rollback_vetoed_repo(
 ) -> None:
     """Undo the passing siblings of a failed workspace, touching only their own edits."""
     tree_ok = repo_before is not None
-    for wr in results:
-        # A verify-failed workspace already reverted and reinstalled itself.
-        if wr.status == "skip" or wr.verify_fail_disposition is not None:
+    # Newest first: two workspaces can edit one file (a root's bun and container updates), and
+    # undoing the later edit is what uncovers the bytes the earlier one wrote. That includes a
+    # verify-failed workspace, whose own revert had to leave such a file alone.
+    for wr in reversed(results):
+        if wr.status == "skip":
             continue
         tree_ok = rollback_owned_edits(repo, wr.owned_edits) and tree_ok
     foreign = tree_diff(repo, repo_before) if repo_before is not None else None
@@ -137,7 +140,9 @@ def _rollback_vetoed_repo(
     }
     installed: dict[tuple[str, Path], bool] = {}
     for wr in results:
-        if wr.status == "skip" or wr.verify_fail_disposition is not None:
+        # A verify-failed workspace that fully reverted has reinstalled itself.
+        verify_failed = wr.verify_fail_disposition is not None
+        if wr.status == "skip" or (verify_failed and wr.reverted_ok):
             continue
         ws = wr.workspace
         target = ws.path
@@ -155,7 +160,12 @@ def _rollback_vetoed_repo(
         if wr.status == "ok":
             wr.status = "skip"
             wr.error = "reverted: another workspace in this repo failed"
-        wr.reverted_ok = wr.reverted_ok and tree_ok and installed_ok and not foreign
+        reverted = tree_ok and installed_ok and not foreign
+        if verify_failed and reverted and not wr.adopted_dirty:
+            wr.reverted_ok = True
+            wr.verify_fail_disposition = FAILED_CLEAN
+        else:
+            wr.reverted_ok = wr.reverted_ok and reverted
 
 
 def _drop_archived(
