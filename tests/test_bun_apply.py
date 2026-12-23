@@ -83,7 +83,7 @@ def test_apply_bun_updates_packages_bun_audit_flags(ghost_ws: Workspace) -> None
     ):
         apply_bun(ghost_ws)
 
-    assert ["bun", "update", "--ignore-scripts", "--", "node-forge"] in calls
+    assert ["bun", "update", "-r", "--ignore-scripts", "--", "node-forge"] in calls
 
 
 def test_apply_bun_targeted_bump_defers_ghost_to_retry(monkeypatch, ghost_ws: Workspace) -> None:
@@ -371,7 +371,7 @@ def test_apply_bun_audit_skips_held_package_and_reports_it(ghost_ws: Workspace) 
     ):
         behind = apply_bun(ghost_ws)
 
-    assert ["bun", "update", "--ignore-scripts", "--", "node-forge"] in calls
+    assert ["bun", "update", "-r", "--ignore-scripts", "--", "node-forge"] in calls
     assert behind == [Change("lodash", "unknown", "4.17.20")]
 
 
@@ -464,7 +464,7 @@ def test_apply_bun_audit_ignores_dash_prefixed_names(ghost_ws: Workspace) -> Non
     ):
         apply_bun(ghost_ws)
 
-    assert ["bun", "update", "--ignore-scripts", "--", "node-forge"] in calls
+    assert ["bun", "update", "-r", "--ignore-scripts", "--", "node-forge"] in calls
 
 
 @pytest.mark.integration

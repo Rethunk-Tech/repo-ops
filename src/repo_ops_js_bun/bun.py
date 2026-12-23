@@ -211,6 +211,8 @@ def _update_advised(ws: Workspace, skip: set[str]) -> list[Change]:
 
     A plain update only moves direct dependencies, so a transitive lockfile entry
     with a fixed release in range survives the apply and fails CI's audit gate.
+    ``-r`` because the audit covers the whole lockfile, and bun refuses a name the
+    member it runs in does not depend on.
     """
     proc = run(["bun", "audit", "--json"], ws.path, timeout=TIMEOUT_CHECK)
     try:
@@ -233,7 +235,9 @@ def _update_advised(ws: Workspace, skip: set[str]) -> list[Change]:
             held.append(Change(name, installed, rule.max_version))
     if names:
         proc = run(
-            with_ignore_scripts(["bun", "update", "--", *names]), ws.path, timeout=TIMEOUT_APPLY
+            with_ignore_scripts(["bun", "update", "-r", "--", *names]),
+            ws.path,
+            timeout=TIMEOUT_APPLY,
         )
         if proc.returncode != 0:
             raise RuntimeError(failure_text(proc, "bun update failed"))
