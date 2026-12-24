@@ -483,6 +483,9 @@ def _parse_workflow_images(text: str) -> list[dict[str, Any]]:
 
     ``${{ ... }}`` values are resolved at run time, so they are not pins.
     """
+    # Round-trip parsing is slow and discovery reads every workflow; few of them name an image.
+    if "container" not in text and "services" not in text:
+        return []
     from ruamel.yaml import YAMLError
 
     from repo_ops_core.filesystem import round_trip_yaml

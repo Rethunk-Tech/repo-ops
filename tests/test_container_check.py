@@ -429,3 +429,13 @@ def test_fetch_tags_downloads_once_per_image_and_retries_failures() -> None:
         assert container._fetch_tags("golang") == ["1.0"]
         assert container._fetch_tags("golang") == ["1.0"]
     assert dl.call_count == 2
+
+
+def test_workflow_naming_no_image_is_not_yaml_parsed(monkeypatch: pytest.MonkeyPatch) -> None:
+    from repo_ops_container.container import _parse_workflow_images
+
+    def refuse() -> None:
+        raise AssertionError("parsed")
+
+    monkeypatch.setattr("repo_ops_core.filesystem.round_trip_yaml", refuse)
+    assert _parse_workflow_images("jobs:\n  t:\n    runs-on: ubuntu-latest\n") == []
