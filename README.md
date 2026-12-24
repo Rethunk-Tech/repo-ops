@@ -33,7 +33,7 @@ Install, prerequisites, and uninstall: [HUMANS.md](HUMANS.md).
 
 ```bash
 repo-ops apply                    # sweep the default roots, commit each verified repo
-repo-ops apply /path/to/checkout  # one checkout, even if dirty
+repo-ops apply /path/to/checkout  # one checkout; dirty only if the dirt is its own
 repo-ops plan /path/to/checkout   # read-only preview, exit 1 on drift, 3 on failure
 repo-ops dependabot --close       # close Dependabot PRs the sweep superseded
 ```
