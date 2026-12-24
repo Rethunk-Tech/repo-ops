@@ -52,7 +52,7 @@ def test_plan_lists_and_apply_crosses_the_upper_bound(tmp_path: Path) -> None:
     ws = Workspace(path=proj, ecosystem="py", manager="uv", git_repo=proj, label=".")
     before = manifest.read_text()
 
-    with patch("repo_ops_py.direct_requirements._pypi_latest", return_value="2.0"):
+    with patch("repo_ops_py.uv_lock.pypi_latest", return_value="2.0"):
         changes, blocked = check_uv_lock(ws)
         assert changes == [Change("fxpkg", "1.0", "2.0")]
         assert blocked == []
