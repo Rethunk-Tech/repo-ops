@@ -411,10 +411,12 @@ def test_newer_major_latest_skips_major_with_only_prereleases() -> None:
 
     go._newer_major_latest.cache_clear()
     docs = {
-        "https://proxy.golang.org/example.com/mod/v2/@latest": {"Version": "v2.0.0-beta.2"},
+        "https://proxy.golang.org/cached-only/example.com/mod/v2/@latest": {
+            "Version": "v2.0.0-beta.2"
+        },
     }
     lists = {
-        "https://proxy.golang.org/example.com/mod/v2/@v/list": "v2.0.0-alpha.1\nv2.0.0-beta.2\n"
+        "https://proxy.golang.org/cached-only/example.com/mod/v2/@v/list": "v2.0.0-alpha.1\nv2.0.0-beta.2\n"
     }
     try:
         with (
@@ -431,10 +433,12 @@ def test_newer_major_latest_names_stable_when_latest_is_prerelease() -> None:
 
     go._newer_major_latest.cache_clear()
     docs = {
-        "https://proxy.golang.org/example.com/mod/v2/@latest": {"Version": "v2.1.0-rc.1"},
+        "https://proxy.golang.org/cached-only/example.com/mod/v2/@latest": {
+            "Version": "v2.1.0-rc.1"
+        },
     }
     lists = {
-        "https://proxy.golang.org/example.com/mod/v2/@v/list": "v2.0.0\nv2.1.0-rc.1\n",
+        "https://proxy.golang.org/cached-only/example.com/mod/v2/@v/list": "v2.0.0\nv2.1.0-rc.1\n",
     }
     try:
         with (
@@ -451,8 +455,8 @@ def test_newer_major_latest_walks_to_highest_stable_major() -> None:
 
     go._newer_major_latest.cache_clear()
     docs = {
-        "https://proxy.golang.org/example.com/mod/v2/@latest": {"Version": "v2.1.0"},
-        "https://proxy.golang.org/example.com/mod/v3/@latest": {"Version": "v3.4.1"},
+        "https://proxy.golang.org/cached-only/example.com/mod/v2/@latest": {"Version": "v2.1.0"},
+        "https://proxy.golang.org/cached-only/example.com/mod/v3/@latest": {"Version": "v3.4.1"},
     }
     try:
         with (
@@ -469,11 +473,13 @@ def test_newer_major_latest_skips_prerelease_only_higher_major() -> None:
 
     go._newer_major_latest.cache_clear()
     docs = {
-        "https://proxy.golang.org/example.com/mod/v2/@latest": {"Version": "v2.1.0"},
-        "https://proxy.golang.org/example.com/mod/v3/@latest": {"Version": "v3.0.0-rc.1"},
+        "https://proxy.golang.org/cached-only/example.com/mod/v2/@latest": {"Version": "v2.1.0"},
+        "https://proxy.golang.org/cached-only/example.com/mod/v3/@latest": {
+            "Version": "v3.0.0-rc.1"
+        },
     }
     lists = {
-        "https://proxy.golang.org/example.com/mod/v3/@v/list": "v3.0.0-alpha.1\nv3.0.0-rc.1\n",
+        "https://proxy.golang.org/cached-only/example.com/mod/v3/@v/list": "v3.0.0-alpha.1\nv3.0.0-rc.1\n",
     }
     try:
         with (
@@ -508,7 +514,7 @@ def test_newer_major_rows_retries_proxy_failure(
     ws = make_workspace(tmp_path, ecosystem="go", manager="go", label="mod")
     document = {"Require": [{"Path": "example.com/mod", "Version": "v1.0.0"}]}
     docs = {
-        "https://proxy.golang.org/example.com/mod/v2/@latest": {
+        "https://proxy.golang.org/cached-only/example.com/mod/v2/@latest": {
             "Version": "v2.0.0-rc.1" if endpoint == "list" else "v2.0.0"
         }
     }

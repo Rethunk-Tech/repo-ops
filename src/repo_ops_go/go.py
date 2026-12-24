@@ -632,7 +632,9 @@ def _explicit_go_get_targets(ws: Workspace) -> list[str]:
     return [spec for spec in specs if _valid_go_get_target(spec)]
 
 
-_PROXY = "https://proxy.golang.org"
+# Cached content only: most probed majors do not exist, and a miss the proxy has not cached makes it try
+# the origin for up to a minute. A major nobody has fetched through the proxy yet is not reported.
+_PROXY = "https://proxy.golang.org/cached-only"
 _MAJOR_SUFFIX = re.compile(r"^(?P<base>.+?)(?:/v(?P<slash>[2-9]|[1-9]\d+)|\.v(?P<dot>\d+))$")
 
 
