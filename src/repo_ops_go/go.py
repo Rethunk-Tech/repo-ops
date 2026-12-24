@@ -843,7 +843,8 @@ def apply_go(ws: Workspace) -> None:
     if not accepted:
         _apply_go(ws)
         return
-    with tempfile.TemporaryDirectory(prefix="repo-ops-goproxy-") as tmp:
+    # Not the default temp dir: the sandbox puts an empty /tmp over the host's, which hides the proxy.
+    with tempfile.TemporaryDirectory(prefix="repo-ops-goproxy-", dir="/var/tmp") as tmp:
         token = _extra_env.set(localtags.build_proxy(accepted, Path(tmp)))
         try:
             _apply_go(ws, [f"{p.module}@{p.tag}" for p in accepted])

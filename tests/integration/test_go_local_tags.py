@@ -46,6 +46,10 @@ def fleet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Worksp
     _commit_all(leaf, "two")
     git(leaf, "tag", "v1.1.0")
 
+    # Without gate the sandbox keeps only the caches named in the environment, and the fake module
+    # stays out of the operator's own cache.
+    for var in ("GOMODCACHE", "GOCACHE"):
+        monkeypatch.setenv(var, str(tmp_path / var))
     monkeypatch.setattr(owned, "owned_orgs", lambda: {"acme"})
     monkeypatch.setattr(localtags, "clone_roots", lambda: (str(roots),))
     monkeypatch.setattr(localtags, "_on_remote", lambda clone, tag: False)
