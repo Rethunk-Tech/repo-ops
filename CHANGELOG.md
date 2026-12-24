@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - bun pins and `bun-version:` inputs are capped at the host Bun and repo-ops no longer runs `bun upgrade`; a host trailing the registry prints one warning per sweep.
 - Go: the newer-major report asks proxy.golang.org for cached content only, so a missing major no longer stalls a check for up to a minute; a major nobody has fetched through the proxy yet is not listed.
+- Go: the update query runs up to 16 module lookups at once instead of the worker's CPU share, so a repo with many `GOPRIVATE` modules checks about three times faster.
 - Discovery no longer parses workflows that name no `container` or `services`.
 
 ### Fixed

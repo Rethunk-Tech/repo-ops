@@ -80,10 +80,16 @@ def local_pins_taken() -> list[localtags.LocalPin]:
     return list(_local_pins_taken)
 
 
+# go sizes its module-lookup queue by GOMAXPROCS, so the per-worker CPU share (often 4) would also
+# cap network waits: a GOPRIVATE module costs an SSH login of about a second.
+_LIST_LOOKUPS = "16"
+
+
 def _go(args: list[str], cwd: Path, timeout: float) -> subprocess.CompletedProcess[str]:
-    return run(
-        ["go", *args], cwd, timeout=timeout, env={**GO_MODULE_MODE_ENV, **(_extra_env.get() or {})}
-    )
+    env = {**GO_MODULE_MODE_ENV, **(_extra_env.get() or {})}
+    if "-u" in args:
+        env["GOMAXPROCS"] = _LIST_LOOKUPS
+    return run(["go", *args], cwd, timeout=timeout, env=env)
 
 
 def register_go_work_dir(ws_path: Path, go_work_dir: Path) -> None:

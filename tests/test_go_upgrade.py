@@ -566,3 +566,13 @@ def test_apply_tools_mod_never_tidies(tmp_path, make_workspace) -> None:
         go._apply_tools_mod(ws)
 
     assert not any(a[:2] == ["mod", "tidy"] for a in calls)
+
+
+def test_update_query_is_not_held_to_the_worker_cpu_share(monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("GOMAXPROCS", "1")
+    with patch.object(go, "run") as run:
+        go._go(["list", "-m", "-u", "all"], tmp_path, 1)
+        go._go(["mod", "tidy"], tmp_path, 1)
+    update, tidy = (call.kwargs["env"] for call in run.call_args_list)
+    assert int(update["GOMAXPROCS"]) > 1
+    assert "GOMAXPROCS" not in tidy
