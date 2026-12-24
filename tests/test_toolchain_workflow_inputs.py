@@ -369,7 +369,7 @@ def test_go_install_prefix_miss_is_silent_when_a_prefix_resolves(
     def _open(url: str, **_k: object) -> _Body:
         if url.endswith("/github.com/acme/lint/@latest"):
             return _Body()
-        raise HTTPError(url, 404, "Not Found", None, None)  # type: ignore[arg-type]
+        raise HTTPError(url, 404, "Not Found", None, None)  # type: ignore[arg-type]  # the code under test reads neither headers nor body
 
     monkeypatch.undo()  # drop the autouse offline _fetch stub: this test needs the real one
     monkeypatch.setattr(toolchains, "open_url", _open)

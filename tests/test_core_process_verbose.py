@@ -74,4 +74,4 @@ def test_once_cached_runs_once_for_racing_threads() -> None:
         futures = [pool.submit(fact) for _ in range(4)]
         assert {f.result() for f in futures} == {7}
     assert len(calls) == 1
-    fact.cache_clear()  # type: ignore[attr-defined]
+    fact.cache_clear()  # type: ignore[attr-defined]  # once_cached sets it on the wrapper

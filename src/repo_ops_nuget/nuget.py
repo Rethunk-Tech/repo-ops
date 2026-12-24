@@ -178,7 +178,7 @@ def _clear_sdk_caches() -> None:
     _sdk_index.cache_clear()
 
 
-sdk_versions.cache_clear = _clear_sdk_caches  # type: ignore[attr-defined]
+sdk_versions.cache_clear = _clear_sdk_caches  # type: ignore[attr-defined]  # gives the function functools.cache's reset
 
 
 def _sdk_band(version: str) -> tuple[int, int, int]:

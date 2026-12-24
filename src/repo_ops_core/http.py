@@ -60,7 +60,7 @@ class _GuardedRedirectHandler(urllib.request.HTTPRedirectHandler):
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
         if new is None:
             return None
-        new._repo_ops_allowed_host = allowed_host  # type: ignore[attr-defined]
+        new._repo_ops_allowed_host = allowed_host  # type: ignore[attr-defined]  # redirects re-check the host off the request
         old = urllib.parse.urlsplit(req.full_url)
         hop = urllib.parse.urlsplit(newurl)
         if (old.scheme.lower(), old.hostname, old.port) != (
@@ -111,7 +111,7 @@ class _PooledResponse(io.BufferedIOBase):
         reusable = self._response.isclosed() and not self._response.will_close
         self._response.close()
         if reusable:
-            key = self._connection._repo_ops_pool_key  # type: ignore[attr-defined]
+            key = self._connection._repo_ops_pool_key  # type: ignore[attr-defined]  # set where the connection is opened
             with _POOL_LOCK:
                 _CONNECTIONS.setdefault(key, []).append(self._connection)
         else:
@@ -133,7 +133,7 @@ class _PooledHTTPHandler(urllib.request.HTTPHandler):
         for attempt in range(2):
             if connection is None:
                 connection = cls(host, port, timeout=getattr(req, "_timeout", None))
-                connection._repo_ops_pool_key = key  # type: ignore[attr-defined]
+                connection._repo_ops_pool_key = key  # type: ignore[attr-defined]  # read back when the response closes
             elif connection.sock is not None:
                 connection.sock.settimeout(getattr(req, "_timeout", None))
             headers = dict(req.headers)
@@ -183,10 +183,9 @@ def open_url(
     including raising ``urllib.error.HTTPError`` for a non-2xx status.
     """
     _check_url(url, allowed_host)
-    # S310 asks for exactly the allowlist enforced above; this is where it lives.
-    request = urllib.request.Request(url, headers=headers or {}, method=method)  # noqa: S310
-    request._repo_ops_allowed_host = allowed_host  # type: ignore[attr-defined]
-    request._timeout = timeout  # type: ignore[attr-defined]
+    request = urllib.request.Request(url, headers=headers or {}, method=method)  # noqa: S310 - scheme checked by _check_url
+    request._repo_ops_allowed_host = allowed_host  # type: ignore[attr-defined]  # read by the redirect handler
+    request._timeout = timeout  # type: ignore[attr-defined]  # read by the pooled handler
     return _OPENER.open(request, timeout=timeout)
 
 

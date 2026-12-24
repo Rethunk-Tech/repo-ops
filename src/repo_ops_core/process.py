@@ -35,7 +35,7 @@ def once_cached[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
         with lock:
             return cached(*args, **kwargs)
 
-    wrapper.cache_clear = cached.cache_clear  # type: ignore[attr-defined]
+    wrapper.cache_clear = cached.cache_clear  # type: ignore[attr-defined]  # keeps functools.cache's reset on the wrapper
     return wrapper
 
 
@@ -352,7 +352,7 @@ def _runtime_dir_mount() -> list[str]:
 
 def _host_tmp_reads(cwd: str, path_env: str) -> list[str]:
     """Host ``/tmp`` paths the command still reads under the tmpfs: PATH tools, and the tree above *cwd*."""
-    tmp = Path("/tmp")  # noqa: S108
+    tmp = Path("/tmp")  # noqa: S108 - compared against, never written
     reads = [
         p for p in path_env.split(os.pathsep) if p and tmp in Path(p).parents and Path(p).is_dir()
     ]
@@ -459,7 +459,7 @@ def _sandboxed_argv(
         "--proc",
         "/proc",
         "--tmpfs",
-        "/tmp",  # noqa: S108
+        "/tmp",  # noqa: S108 - a private tmpfs in the sandbox
         # The user namespace shows root-owned includes as nobody's and ssh refuses them, even for
         # an ssh a test runs with its own -i/-o and no -F.
         "--tmpfs",
@@ -495,7 +495,7 @@ def _sandboxed_argv(
     if scrub_auth:
         argv.extend(_secret_masks(home, [p for p, _ in mounts]))
         for path in _AUTH_COPIES:
-            if Path(path).is_file() and Path("/tmp") not in Path(path).parents:  # noqa: S108
+            if Path(path).is_file() and Path("/tmp") not in Path(path).parents:  # noqa: S108 - compared against, never written
                 argv.extend(["--ro-bind", "/dev/null", path])
         for real, copy in _SCRUBBED_OVER:
             if Path(real).is_file() and Path(copy).is_file():
@@ -670,7 +670,7 @@ def _secret_masks(home: str, bound: list[str]) -> list[str]:
 def _tmp_parent_dirs(paths: list[str]) -> list[str]:
     flags: list[str] = []
     seen: set[str] = set()
-    tmp = Path("/tmp")  # noqa: S108
+    tmp = Path("/tmp")  # noqa: S108 - compared against, never written
     for raw in paths:
         path = Path(raw)
         if tmp not in path.parents:
