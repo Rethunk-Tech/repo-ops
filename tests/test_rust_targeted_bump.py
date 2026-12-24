@@ -612,3 +612,47 @@ def test_check_rust_keeps_prerelease_updates(tmp_path: Path, make_workspace, mak
     assert [(c.name, c.from_ver, c.to) for c in changes] == [
         ("foo", "1.0.0-beta.1", "1.0.0-beta.2")
     ]
+
+
+@pytest.mark.parametrize("restores", [True, False])
+def test_apply_rust_puts_back_a_crate_cargo_update_lowered(
+    tmp_path: Path, make_workspace, make_proc, restores: bool
+) -> None:
+    (tmp_path / "Cargo.toml").write_text(
+        '[package]\nname = "demo"\nversion = "0.1.0"\n', encoding="utf-8"
+    )
+    lock = tmp_path / "Cargo.lock"
+
+    def write_lock(libc: str, rand: str) -> None:
+        # Two majors of rand: the older one leaving is not a downgrade.
+        lock.write_text(
+            f'version = 4\n\n[[package]]\nname = "libc"\nversion = "{libc}"\n\n'
+            f'[[package]]\nname = "rand"\nversion = "{rand}"\n',
+            encoding="utf-8",
+        )
+
+    write_lock("0.2.192", "0.9.1")
+    calls: list[list[str]] = []
+
+    def fake_run(cmd, *_args, env=None, **_kwargs):
+        calls.append(cmd)
+        allowed = (env or {}).get("CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE") == "allow"
+        if cmd == ["cargo", "update"]:
+            write_lock("0.2.191", "0.10.0")
+        elif "--precise" in cmd and allowed and restores:
+            write_lock(cmd[-1], "0.10.0")
+        return make_proc()
+
+    ws = make_workspace(tmp_path, ecosystem="rust", manager="rust", label="crate")
+    with (
+        patch("repo_ops_rust.rust.run", side_effect=fake_run),
+        patch("repo_ops_rust.rust._cargo_latest_direct_changes", return_value=[]),
+    ):
+        if restores:
+            apply_rust(ws)
+            assert 'version = "0.2.192"' in lock.read_text(encoding="utf-8")
+        else:
+            with pytest.raises(RuntimeError, match=r"libc 0\.2\.192 -> 0\.2\.191"):
+                apply_rust(ws)
+    assert ["cargo", "update", "-p", "libc@0.2.191", "--precise", "0.2.192"] in calls
+    assert not any("rand" in part for cmd in calls for part in cmd)

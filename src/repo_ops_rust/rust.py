@@ -636,6 +636,50 @@ def check_rust(
     return promote_unheld(ws, in_range, _cargo_latest_direct_changes(ws))
 
 
+def _lowered_crates(
+    ws: Workspace, before: bytes | None, after: bytes | None
+) -> list[tuple[str, str, str]]:
+    """``(name, old, new)`` for each crate locked below a compatible *before* version its hold allows."""
+    old, new = _cargo_locked_packages(before), _cargo_locked_packages(after)
+    return [
+        (name, was, now)
+        for name, now in sorted(new - old)
+        for gone, was in sorted(old - new)
+        if gone == name
+        and _cargo_requirement_satisfied(was, now)
+        and target_within_hold(was, _resolve_crate_hold(ws, name))
+    ]
+
+
+def _restore_lowered_crates(ws: Workspace, before: bytes | None) -> None:
+    """Put back each crate ``cargo update`` resolved below its committed version.
+
+    A repo's ``global-min-publish-age`` hides a release that is too young, even one already locked.
+    """
+    lockfile = ws.path / "Cargo.lock"
+    lowered = _lowered_crates(ws, before, snapshot_file(lockfile, ws.git_repo))
+    if not lowered:
+        return
+    for name, was, now in lowered:
+        run(
+            ["cargo", "update", "-p", f"{name}@{now}", "--precise", was],
+            ws.path,
+            timeout=TIMEOUT_APPLY,
+            # The age limit refuses even --precise; the repo had already taken this version.
+            env={"CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE": "allow"},
+        )
+    after = snapshot_file(lockfile, ws.git_repo)
+    if _cargo_locked_packages(after) == _cargo_locked_packages(before):
+        # Nothing moved: drop what cargo rewired between versions the lock already had.
+        restore_file(lockfile, before, ws.git_repo)
+        return
+    lowered = _lowered_crates(ws, before, after)
+    if lowered:
+        raise RuntimeError(
+            "cargo update downgraded " + ", ".join(f"{n} {was} -> {now}" for n, was, now in lowered)
+        )
+
+
 def apply_rust(ws: Workspace) -> list[Change] | None:
     lockfile = ws.path / "Cargo.lock"
     if not guard_tool_writes(
@@ -649,6 +693,7 @@ def apply_rust(ws: Workspace) -> list[Change] | None:
     # A registry lookup that fails must do so before cargo update rewrites the
     # lockfile; the result is cached for the targeted bumps below.
     _cargo_latest_direct_changes(ws)
+    before = snapshot_file(lockfile, ws.git_repo)
     proc = run(["cargo", "update"], ws.path, timeout=TIMEOUT_APPLY)
     if proc.returncode != 0:
         raise RuntimeError(failure_text(proc, "cargo update failed"))
@@ -663,4 +708,5 @@ def apply_rust(ws: Workspace) -> list[Change] | None:
         if proc.returncode != 0:
             raise RuntimeError(failure_text(proc, "cargo update failed"))
         _enforce_version_ceilings(ws)
+    _restore_lowered_crates(ws, before)
     return remaining

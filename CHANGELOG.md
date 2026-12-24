@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Rust: `apply` puts back a crate `cargo update` resolved below its committed version (a repo's `global-min-publish-age` hides a release that is still too young), and fails when it cannot.
 - bun: a package `bun audit` flags is updated across the whole workspace, so a member that does not depend on it no longer fails the repo.
 - A failed repo whose workspaces edited the same file is rolled back to its original state instead of being left half-updated and dirty.
 - A gate that runs out of memory fails its own repo instead of ending the whole run with every repo half-applied.
