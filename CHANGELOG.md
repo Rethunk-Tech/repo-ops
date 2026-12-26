@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A sweep skips every workspace of a dirty repo, not only the first.
+- Discovery no longer skips a repository, or a named root, for being called `build`, `out`, `vendor`, `target`, `coverage` or another pruned name.
 - Holds match Python names under PEP 503 normalization and NuGet ids without case.
 - Version requirements are read whole: space-separated constraints, bare wildcards such as `1.2.*` and parentheses.
 - Version comparisons keep the fourth and later segments, so `1.2.3.4` no longer satisfies `==1.2.3`.

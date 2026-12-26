@@ -554,3 +554,20 @@ def test_discover_all_warns_on_a_missing_root(tmp_path: Path) -> None:
     diag = DiscoveryDiagnostics()
     assert discover_all([str(tmp_path / "nope")], diagnostics=diag) == []
     assert [w["message"] for w in diag.warnings] == ["root not found"]
+
+
+def test_repo_or_named_root_with_a_skip_dir_name_is_not_pruned(tmp_path: Path):
+    for rel in ("org/build", "coverage/plain", "org/dist/pkg"):
+        subprocess.run(["git", "init", "-q", str(tmp_path / rel)], check=True)
+    # A gitlink root: `.git` is a file.
+    (tmp_path / "gitdirs").mkdir()
+    separate = f"--separate-git-dir={tmp_path / 'gitdirs' / 'target'}"
+    subprocess.run(["git", "init", "-q", separate, str(tmp_path / "org/target")], check=True)
+
+    def found(root: Path) -> set[str]:
+        return {
+            Path(p).relative_to(tmp_path).as_posix() for p in discover_repos([str(root)]).values()
+        }
+
+    assert found(tmp_path / "org") == {"org/build", "org/target"}
+    assert found(tmp_path / "coverage") == {"coverage/plain"}

@@ -19,7 +19,8 @@ def discover_repos(roots: list[str]) -> dict[str, str]:
     ``find`` does not follow symlinks (safer for large monorepo trees).
     Both sides of the dedup key are os.path.realpath-normalised so that a
     symlinked repo and its canonical path map to the same key.
-    Prunes directories in SKIP_DIRS except ``.git`` (we must match repo roots).
+    Prunes directories in SKIP_DIRS except ``.git`` (we must match repo roots), but never a
+    repository root or a named root for its name.
     After printing a ``.git`` directory, prune so ``find`` does not descend into it.
 
     Missing or non-directory roots emit a WARN on stderr and are skipped
@@ -51,9 +52,18 @@ def discover_repos(roots: list[str]) -> dict[str, str]:
         cmd.extend(
             [
                 str(root_path),
+                # The named root is never tested, so its own name cannot prune it.
+                "-mindepth",
+                "1",
                 "(",
                 *prune_expr,
                 ")",
+                "!",
+                "-exec",
+                "test",
+                "-e",
+                "{}/.git",
+                ";",
                 "-prune",
                 "-o",
                 "(",
