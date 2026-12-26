@@ -726,6 +726,9 @@ def _run_upgrade_body(
         # and a rollback after that would otherwise sit on top of their edits.
         # Siblings' own applied-but-uncommitted edits are expected, so after the
         # first workspace the tree is compared with its state after the last one.
+        # A tree found dirty is never that baseline: every later workspace is told
+        # it is dirty too, unless the dirt was adopted as repo-ops' own leftover.
+        found_dirty = False
         repo_before = capture_worktree_state(bundle.git_repo) if rollback_on_veto else None
         expected: WorktreeState | None = None
         started_dirty = is_git_dirty(bundle.git_repo) if apply and allow_dirty else None
@@ -734,7 +737,9 @@ def _run_upgrade_body(
         for wr in bundle.workspaces:
             dirty = started_dirty
             if apply and not allow_dirty:
-                if expected is None:
+                if found_dirty:
+                    dirty = True
+                elif expected is None:
                     dirty = is_git_dirty(bundle.git_repo)
                 else:
                     dirty = capture_worktree_state(bundle.git_repo) != expected
@@ -751,6 +756,7 @@ def _run_upgrade_body(
             results.append(updated)
             if apply and not allow_dirty:
                 expected = capture_worktree_state(bundle.git_repo)
+                found_dirty = found_dirty or bool(dirty and not updated.adopted_dirty)
         for verify in pending:
             verify()
         if apply:

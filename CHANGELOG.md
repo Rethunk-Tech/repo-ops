@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A sweep skips every workspace of a dirty repo, not only the first.
 - Go: `apply --local-tags` finds its temporary proxy when the temp directory is `/tmp`, which the sandbox hides.
 - Rust: `apply` puts back a crate `cargo update` resolved below its committed version (a repo's `global-min-publish-age` hides a release that is still too young), and fails when it cannot.
 - bun: a package `bun audit` flags is updated across the whole workspace, so a member that does not depend on it no longer fails the repo.
