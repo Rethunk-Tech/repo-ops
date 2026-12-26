@@ -20,10 +20,11 @@ def semver_tuple(v: str) -> tuple[int, ...]:
     return tuple(parts)
 
 
-def version_parts(version: str) -> tuple[int, int, int, int]:
-    """Extract a padded (major, minor, patch, release) key from anywhere in *version*.
+def version_parts(version: str) -> tuple[int, int, int, tuple[int, ...], int]:
+    """Extract a padded (major, minor, patch, further segments, release) key from anywhere in *version*.
 
-    The fourth component is 1 for a release and 0 for a prerelease, so a
+    Trailing zeros of the further segments are dropped, so ``1.2.3.0`` equals
+    ``1.2.3``. The last component is 1 for a release and 0 for a prerelease, so a
     prerelease sorts below its release (an rc lock moves to the release).
 
     Unlike :func:`semver_tuple` (which normalizes a version string that
@@ -32,14 +33,17 @@ def version_parts(version: str) -> tuple[int, int, int, int]:
     ``v``/prefix or trailing metadata.
     """
     stripped = version.strip().lstrip("vV")
-    match = re.search(r"\d+(?:\.\d+){0,2}", stripped)
+    match = re.search(r"\d+(?:\.\d+)*", stripped)
     if match is None:
-        return (0, 0, 0, 1)
+        return (0, 0, 0, (), 1)
     parts = [int(part) for part in match.group(0).split(".")]
     padded = [*parts, 0, 0, 0][:3]
+    extra = parts[3:]
+    while extra and extra[-1] == 0:
+        extra.pop()
     rest = stripped[match.end() :]
     is_release = 0 if rest.startswith("-") else 1
-    return padded[0], padded[1], padded[2], is_release
+    return padded[0], padded[1], padded[2], tuple(extra), is_release
 
 
 # Mirrors golang.org/x/mod/module.IsPseudoVersion, with the leading "v" optional.
