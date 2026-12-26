@@ -14,7 +14,7 @@ With no `root`, every command scans the default roots (the lines of `bosun roots
 
 Each apply holds a lock in the checkout's git dir until it has committed; a repo another apply holds is skipped, and refusing a named root exits 1 (3 for `plan`).
 
-`--exclude PAT` (substring or glob, matched against a repo's label and path) is unioned with the config `exclude` lists, so a flag can never pull a permanently excluded repo back in. A named root is never excluded. Scan roots must be existing directories. A named root is canonicalized (``Path.resolve``), so a symlink root is followed to its target; the inner ``find`` walk does not follow nested directory symlinks.
+`--exclude PAT` (substring or glob, matched against a repo's label, path and last path segment, so `archived-*` matches `Org/archived-foo`) is unioned with the config `exclude` lists, so a flag can never pull a permanently excluded repo back in. A named root is never excluded. Scan roots must be existing directories. A named root is canonicalized (``Path.resolve``), so a symlink root is followed to its target; the inner ``find`` walk does not follow nested directory symlinks.
 
 ## plan and apply
 

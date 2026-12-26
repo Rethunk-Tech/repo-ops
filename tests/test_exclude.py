@@ -39,3 +39,8 @@ def test_workspace_matches_exclude_uses_repo_relative_path() -> None:
     assert workspace_matches_exclude(repo, repo / "go/__patterns/go-mod", ["go/__patterns/*"])
     assert not workspace_matches_exclude(repo, repo / "mobile-api", ["mobile"])
     assert not workspace_matches_exclude(repo, repo, ["*"])
+
+
+def test_glob_matches_the_repo_directory_name_under_a_relative_label() -> None:
+    assert repo_matches_exclude("Org/archived-foo", "/src/Org/archived-foo", ["archived-*"])
+    assert not repo_matches_exclude("Org/foo", "/src/Org/foo", ["archived-*"])

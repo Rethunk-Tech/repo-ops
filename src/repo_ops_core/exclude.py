@@ -8,12 +8,13 @@ from pathlib import Path
 
 
 def repo_matches_exclude(label: str, path_str: str, patterns: list[str]) -> bool:
-    """Return whether any pattern matches a repository label or path."""
+    """Return whether any pattern matches a repository label, path or directory name."""
     return any(
         pattern in label
         or pattern in path_str
         or fnmatch.fnmatch(label, pattern)
         or fnmatch.fnmatch(path_str, pattern)
+        or fnmatch.fnmatch(Path(path_str).name, pattern)
         for pattern in patterns
     )
 
