@@ -1,6 +1,7 @@
 import subprocess
 from pathlib import Path
 
+from _git import git
 from pytest import CaptureFixture, MonkeyPatch
 
 from repo_ops_core.archived import (
@@ -121,6 +122,19 @@ def test_unpushed_commits_counts_local_only_commits(tmp_path: Path) -> None:
         check=True,
     )
     assert unpushed_commits(repo) == 1
+
+    # Every local branch counts, not only the checked-out one.
+    git(repo, "switch", "-qc", "side")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "y", "--allow-empty")
+    git(repo, "switch", "-q", "-")
+    assert unpushed_commits(repo) == 2
+
+
+def test_unpushed_count_that_git_cannot_give_is_not_zero(tmp_path: Path) -> None:
+    from repo_ops_core.archived import unpushed_commits
+
+    assert unpushed_commits(tmp_path) is None
+    assert "(unknown unpushed commits)" in archived_message(tmp_path, None)
 
 
 def test_scan_lists_orgs_concurrently(tmp_path: Path) -> None:

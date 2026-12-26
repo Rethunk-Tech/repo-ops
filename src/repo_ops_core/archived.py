@@ -18,8 +18,8 @@ ArchiveLister = Callable[[str], set[str] | None]
 
 @dataclass
 class ArchiveScan:
-    archived: dict[Path, int] = field(default_factory=dict)
-    """Archived clone to its count of commits not on any remote."""
+    archived: dict[Path, int | None] = field(default_factory=dict)
+    """Archived clone to its count of commits not on any remote, None if unknown."""
     unchecked_orgs: list[str] = field(default_factory=list)
 
 
@@ -38,9 +38,14 @@ def gh_archived_lister(org: str) -> set[str] | None:
         return None
 
 
-def unpushed_commits(repo: Path) -> int:
-    proc = run_git(repo, "rev-list", "--count", "HEAD", "--not", "--remotes")
-    return int(proc.stdout.strip()) if proc.returncode == 0 and proc.stdout.strip() else 0
+def unpushed_commits(repo: Path) -> int | None:
+    """Commits on any local branch (or a detached HEAD) that no remote has; None if git cannot say."""
+    proc = run_git(repo, "rev-list", "--count", "--branches", "HEAD", "--not", "--remotes")
+    return int(proc.stdout) if proc.returncode == 0 and proc.stdout.strip() else None
+
+
+def _unpushed_text(unpushed: int | None) -> str:
+    return f"{'unknown' if unpushed is None else unpushed} unpushed commits"
 
 
 def scan_archived(repos: list[Path], lister: ArchiveLister = gh_archived_lister) -> ArchiveScan:
@@ -69,8 +74,8 @@ def scan_archived(repos: list[Path], lister: ArchiveLister = gh_archived_lister)
     return scan
 
 
-def archived_message(repo: Path, unpushed: int) -> str:
-    return f"{repo}: archived upstream: delete the local clone ({unpushed} unpushed commits)"
+def archived_message(repo: Path, unpushed: int | None) -> str:
+    return f"{repo}: archived upstream: delete the local clone ({_unpushed_text(unpushed)})"
 
 
 def print_archive_report(scan: ArchiveScan, *, checked: int) -> None:
@@ -89,4 +94,4 @@ def print_archive_report(scan: ArchiveScan, *, checked: int) -> None:
     if scan.archived:
         print("archived upstream: delete the local clone")
         for repo, unpushed in sorted(scan.archived.items()):
-            print(f"  {repo} ({unpushed} unpushed commits)")
+            print(f"  {repo} ({_unpushed_text(unpushed)})")
