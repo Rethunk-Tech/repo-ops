@@ -225,6 +225,6 @@ def build_upgrade_parser(*, apply: bool) -> argparse.ArgumentParser:
             default=None,
             metavar="RUN",
             help="Re-run only failed and skipped paths from RUN's report.json "
-            "(newest run if RUN is omitted).",
+            "(newest apply run if RUN is omitted).",
         )
     return parser

@@ -373,7 +373,9 @@ def _resolve_report_path(run: str | None, *, apply_only: bool = False) -> Path:
     )
     if not candidates:
         raise FileNotFoundError(f"no runs with report.json under {root}")
-    return candidates[0] / "report.json"
+    # An apply outranks a later plan: it is the run whose failures need reading.
+    newest_apply = next((p for p in candidates if p.name.endswith("-apply")), candidates[0])
+    return newest_apply / "report.json"
 
 
 def _workspace_dicts(payload: object) -> list[dict]:
@@ -1223,7 +1225,7 @@ def build_report_parser() -> argparse.ArgumentParser:
         "run",
         nargs="?",
         default=None,
-        help="Run directory, report.json path, or run id (default: newest run)",
+        help="Run directory, report.json path, or run id (default: newest apply run, else newest run)",
     )
     parser.add_argument(
         "--list",

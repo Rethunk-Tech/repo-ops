@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Plans no longer evict apply runs (each command is pruned on its own), and `report` with no argument shows the newest apply rather than a later plan.
 - A sweep skips every workspace of a dirty repo, not only the first.
 - An exclude glob such as `archived-*` matches the repo directory name, not only the whole label or path.
 - Output from git, gh and repo commands that is not UTF-8 no longer raises `UnicodeDecodeError`.

@@ -264,7 +264,10 @@ def _run_alive(run: Path) -> bool:
 
 
 def _prune_runs(runs: Path) -> None:
-    """Prune old excess runs and cap recent runs without deleting live owners."""
+    """Prune old excess runs and cap recent runs without deleting live owners.
+
+    Each command is counted on its own, so frequent plans never evict an apply.
+    """
     try:
         dirs = sorted(p for p in runs.iterdir() if p.is_dir())
     except OSError:
@@ -275,6 +278,14 @@ def _prune_runs(runs: Path) -> None:
         # a live owner is still using them, however long it has run.
         if not _run_alive(run):
             shutil.rmtree(run / "env", ignore_errors=True)
+    kinds: dict[str, list[Path]] = {}
+    for run in dirs:
+        kinds.setdefault(run.name.rsplit("-", 1)[-1], []).append(run)
+    for same_kind in kinds.values():
+        _prune_kind(same_kind, now)
+
+
+def _prune_kind(dirs: list[Path], now: float) -> None:
     remaining = len(dirs)
     for index, old in enumerate(dirs):
         if _run_alive(old):

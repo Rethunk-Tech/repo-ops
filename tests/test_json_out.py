@@ -124,3 +124,16 @@ def test_prune_enforces_hard_cap_without_removing_live_runs(tmp_path: Path, monk
     assert not dead[0].exists()
     assert not dead[1].exists()
     assert all(run.exists() for run in dead[2:])
+
+
+def test_plans_never_evict_an_apply_run(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setattr("repo_ops_core.filesystem._RUNS_KEPT", 1)
+    monkeypatch.setattr("repo_ops_core.filesystem._RUNS_HARD_CAP", 2)
+    runs = tmp_path / "repo-ops" / "runs"
+    apply = runs / "20200101T000000.000000Z-apply"
+    apply.mkdir(parents=True)
+    for i in range(4):
+        (runs / f"20200102T00000{i}.000000Z-plan").mkdir()
+    new_run_dir("plan")
+    assert apply.is_dir()

@@ -22,9 +22,9 @@ Each apply holds a lock in the checkout's git dir until it has committed; a repo
 
 Shared flags: `root ...`, `--exclude PAT`, `--jobs N` (default `max(4, min(8, cpus/4))`), `-v` / `--verbose`, `--filter ECO` (`node|go|rust|py|dotnet|container|actions|submodules`), `--manager MANAGER`. `apply` also takes `--local-tags` (below), `--no-commit`, `--no-verify` (which implies `--no-commit`), and `--retry-failed [RUN]`.
 
-Every run writes `$XDG_STATE_HOME/repo-ops/runs/<utc>-<pid>-<cmd>/log` and `report.json` (the newest 50 runs are kept) and prints both paths last. `apply` then prints one line per failed, skipped or held package (first error line only). The human report lists only repos with something to show; `report.json` has every row plus a `summary` block.
+Every run writes `$XDG_STATE_HOME/repo-ops/runs/<utc>-<pid>-<cmd>/log` and `report.json` (the newest 50 runs of each command are kept, so plans never evict an apply) and prints both paths last. `apply` then prints one line per failed, skipped or held package (first error line only). The human report lists only repos with something to show; `report.json` has every row plus a `summary` block.
 
-`--retry-failed [RUN]` re-applies only the failed and skipped workspace paths, and repos whose commit failed (`commits` in the report), recorded in that run's `report.json` (newest run if omitted). A fleet sweep ends with a table of dirty-skipped repos: path, dirty-file count, and `repo-ops apply <path>` to name the checkout and update it anyway.
+`--retry-failed [RUN]` re-applies only the failed and skipped workspace paths, and repos whose commit failed (`commits` in the report), recorded in that run's `report.json` (newest apply run if omitted). `report` with no argument likewise shows the newest apply, or the newest run of another kind when there is no apply; its first line names the run and its kind. A fleet sweep ends with a table of dirty-skipped repos: path, dirty-file count, and `repo-ops apply <path>` to name the checkout and update it anyway.
 
 ### What moves
 

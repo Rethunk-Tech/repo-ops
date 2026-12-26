@@ -99,6 +99,14 @@ def test_report_prints_first_error_line_per_failed_skipped_held(
     assert f"held {held_ws}  lodash held <= 4.17.21" in out
     assert str(tmp_path / "ok") not in out
 
+    # A later plan does not hide the apply; naming the plan still shows it.
+    plan = "20260102T000000.000000Z-plan"
+    _write_run_report(state, plan, _payload() | {"mode": "plan"})
+    assert main_report([]) == 0
+    assert f"fail {failed}" in capsys.readouterr().out
+    assert main_report([plan]) == 0
+    assert f"{plan} (plan)" in capsys.readouterr().out
+
 
 def test_report_uses_named_run_not_newest(
     tmp_path: Path, init_git_repo: Any, monkeypatch: Any, capsys: Any
