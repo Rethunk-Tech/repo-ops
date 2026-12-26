@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A sweep skips every workspace of a dirty repo, not only the first.
+- Version requirements are read whole: space-separated constraints, bare wildcards such as `1.2.*` and parentheses.
 - Version comparisons keep the fourth and later segments, so `1.2.3.4` no longer satisfies `==1.2.3`.
 - The archived-clone notice counts unpushed commits on every local branch and says `unknown` when git cannot count.
 - Go: `apply --local-tags` finds its temporary proxy when the temp directory is `/tmp`, which the sandbox hides.

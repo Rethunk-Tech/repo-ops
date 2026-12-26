@@ -31,6 +31,13 @@ def _caret_upper_bound(parts: tuple[int, int, int], arity: int) -> tuple[int, in
     return (0, 0, patch + 1)
 
 
+def _constraints(alternative: str) -> list[str]:
+    """Split comma- or space-separated (PEP 508: maybe parenthesized) constraints."""
+    text = alternative.replace("(", " ").replace(")", " ")
+    text = re.sub(r"(~=|<=|>=|==|!=|[<>=~^])\s+", r"\1", text)
+    return [part for part in re.split(r"[\s,]+", text) if part]
+
+
 def _normalize_requirement(requirement: str) -> str:
     text = requirement.split(";", 1)[0].strip()
     text = re.sub(r"^\[[^\]]+\]", "", text).strip()
@@ -51,7 +58,7 @@ def requirement_satisfied(
     if not normalized or normalized == "*":
         return True
     for alternative in normalized.split("||"):
-        constraints = [part.strip() for part in alternative.split(",") if part.strip()]
+        constraints = _constraints(alternative)
         if not constraints:
             return True
         satisfied = True
@@ -82,8 +89,8 @@ def requirement_satisfied(
                 if not (candidate >= parts and candidate < upper):
                     satisfied = False
                     break
-            elif operator in ("==", "!=") and constraint.rstrip().endswith(".*"):
-                if (candidate[:n] == parts[:n]) != (operator == "=="):
+            elif match.group(1) in (None, "=", "==", "!=") and constraint.endswith(".*"):
+                if (candidate[:n] == parts[:n]) == (match.group(1) == "!="):
                     satisfied = False
                     break
             elif operator in ("=", "=="):
