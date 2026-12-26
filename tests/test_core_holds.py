@@ -342,3 +342,22 @@ def test_promote_unheld_moves_applicable_candidates_into_changes(
         changes, behind = promote_unheld(ws, [], [free, capped])
     assert changes == [free]
     assert behind == [capped]
+
+
+@pytest.mark.parametrize(
+    ("held", "package", "ecosystem", "matches"),
+    [
+        ("django", "Django", "py", True),
+        ("Zope_Interface", "zope.interface", "py", True),
+        ("newtonsoft.json", "Newtonsoft.Json", "dotnet", True),
+        ("Django", "django", "node", False),
+    ],
+)
+def test_resolve_hold_compares_names_as_the_ecosystem_does(
+    held: str, package: str, ecosystem: str, matches: bool
+) -> None:
+    rules = [HoldRule(package=held, max_version="1")]
+    found = resolve_hold(
+        rules, package=package, ecosystem=ecosystem, manager="m", workspace_rel="."
+    )
+    assert (found is not None) is matches

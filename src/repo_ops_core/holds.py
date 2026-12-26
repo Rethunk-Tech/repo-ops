@@ -140,10 +140,16 @@ def _is_expired(rule: HoldRule, today: date) -> bool:
     return expired
 
 
-def _matches_package(rule: HoldRule, package: str) -> bool:
-    if rule.package == package:
-        return True
-    return fnmatch.fnmatch(package, rule.package)
+def _package_key(name: str, ecosystem: str) -> str:
+    """*name* as its registry compares it: PEP 503 for Python, case-blind for NuGet."""
+    if ecosystem == "py":
+        return re.sub(r"[-_.]+", "-", name).lower()
+    return name.lower() if ecosystem == "dotnet" else name
+
+
+def _matches_package(rule: HoldRule, package: str, ecosystem: str) -> bool:
+    held, name = _package_key(rule.package, ecosystem), _package_key(package, ecosystem)
+    return held == name or fnmatch.fnmatch(name, held)
 
 
 # Discovery (repo_ops_upgrade/discovery.py) never assigns these — they're
@@ -234,7 +240,7 @@ def resolve_hold(
     candidates = [
         rule
         for rule in rules
-        if _matches_package(rule, package)
+        if _matches_package(rule, package, ecosystem)
         and _matches_ecosystem(rule, ecosystem, manager)
         and _matches_workspace(rule, workspace_rel)
         and not _is_expired(rule, today)
