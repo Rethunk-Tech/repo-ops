@@ -29,6 +29,7 @@ def run_git(
         ["git", "-C", str(repo_path), *args],
         capture_output=True,
         text=True,
+        errors="replace",
         timeout=effective_timeout,
         env=effective_env,
     )

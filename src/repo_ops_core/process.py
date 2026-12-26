@@ -754,6 +754,7 @@ def run(
         cwd=str(cwd_path),
         capture_output=True,
         text=True,
+        errors="replace",
         timeout=timeout,
         env=merged,
         input=stdin,

@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from repo_ops_core.git import git_repo_for, github_owner_repo, is_git_dirty, run_git
+from repo_ops_core.process import run
 
 
 def test_git_repo_for_finds_repo_root(tmp_path: Path) -> None:
@@ -95,3 +96,11 @@ def test_is_git_dirty_on_timeout_and_failed_marker_lookup(tmp_path: Path) -> Non
         assert is_git_dirty(tmp_path) is True
     with patch("repo_ops_core.git.run_git", side_effect=[ok, bad]):
         assert is_git_dirty(tmp_path) is True
+
+
+def test_non_utf8_output_does_not_raise(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    alias = ("-c", "alias.raw=!printf '\\377ok'", "raw")
+
+    assert run_git(tmp_path, *alias).stdout == "\ufffdok"
+    assert run(["git", *alias], tmp_path).stdout == "\ufffdok"

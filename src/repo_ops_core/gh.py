@@ -36,6 +36,7 @@ def run_gh_checked(
                 ["gh", *args],
                 capture_output=True,
                 text=True,
+                errors="replace",
                 timeout=timeout,
                 input=stdin,
                 check=False,
