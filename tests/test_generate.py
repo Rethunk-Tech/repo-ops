@@ -338,3 +338,47 @@ def test_generate_runs_before_a_gate_that_checks_generated_files(
     )
     assert result.verify_error is None
     assert result.status != "fail"
+
+
+@pytest.mark.parametrize("edited_by_another", [False, True])
+def test_failed_verify_keeps_its_cause_and_owns_generated_files(
+    tmp_path: Path, monkeypatch, init_git_repo, make_workspace, edited_by_another: bool
+) -> None:
+    wss, _bundles = _two_workspace_repo(
+        tmp_path, init_git_repo, make_workspace, "sh -c 'echo new > CREDITS'"
+    )
+    (tmp_path / "CREDITS").write_text("old\n")
+    subprocess.run(["git", "add", "CREDITS"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-qm", "credits"], cwd=tmp_path, check=True)
+
+    def _apply(workspace) -> list:
+        (workspace.path / "package.json").write_text('{"name":"changed"}\n')
+        return []
+
+    def _verify(*_a, **_k) -> str:
+        if edited_by_another:
+            (tmp_path / "CREDITS").write_text("theirs\n")
+        return "site gate exited 1"
+
+    monkeypatch.setattr(orchestration.ecosystems, "apply_workspace", _apply)
+    monkeypatch.setattr(orchestration, "dispatch_remediations", lambda *_a, **_k: None)
+    monkeypatch.setattr(orchestration.verify_mod, "verify_workspace", _verify)
+
+    result = orchestration._process_workspace_body(
+        WorkspaceResult(workspace=wss[0]),
+        do_apply=True,
+        do_verify=True,
+        allow_dirty=False,
+        on_verify_fail="revert",
+        repo_started_dirty=False,
+    )
+
+    assert result.verify_error == "site gate exited 1"
+    if edited_by_another:
+        assert (result.error or "").startswith("site gate exited 1; ")
+        assert result.foreign == ["CREDITS"]
+        assert (tmp_path / "CREDITS").read_text() == "theirs\n"
+    else:
+        assert result.error is None and result.foreign == []
+        assert result.reverted_ok
+        assert (tmp_path / "CREDITS").read_text() == "old\n"

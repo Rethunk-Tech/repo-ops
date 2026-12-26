@@ -513,9 +513,10 @@ def _process_workspace_body(
         if refresh:
             # Siblings applied since: their edits are not another writer's.
             applied_tree = capture_worktree_state(ws.git_repo)
+        generated: set[str] = set()
         try:
             # The gate may check generated files, so they must be fresh first.
-            verr = _record_generate(result)[0]
+            verr, generated = _record_generate(result)
             result.generated = True
             if not verr:
                 verr = verify_mod.verify_workspace(ws, owned_edits=result.owned_edits)
@@ -533,8 +534,17 @@ def _process_workspace_body(
                 if applied_tree
                 else None
             )
+            # What [generate] just wrote is this run's, unless its bytes changed since.
+            foreign_now = [
+                rel
+                for rel in foreign_now or []
+                if rel not in generated
+                or _file_bytes(ws.git_repo / rel) != result.owned_edits[rel].applied
+            ]
+            # Every note below follows the verify's own cause, never replaces it.
             if foreign_now:
-                result.error = f"verify ran while another writer changed: {', '.join(foreign_now)}"
+                note = f"verify ran while another writer changed: {', '.join(foreign_now)}"
+                result.error = f"{result.error or verr}; {note}"
                 result.foreign = sorted({*result.foreign, *foreign_now})
             if before_snap is not None:
                 reverted_ok = True
@@ -551,7 +561,7 @@ def _process_workspace_body(
                             foreign = [rel for rel in foreign if rel in late]
                         if foreign:
                             result.foreign = sorted({*result.foreign, *foreign})
-                            result.error = note_foreign_changes(result.error, foreign)
+                            result.error = note_foreign_changes(result.error or verr, foreign)
                     except (
                         RuntimeError,
                         OSError,
@@ -562,12 +572,7 @@ def _process_workspace_body(
                         # classify as revert failure rather than worker crash.
                         logger.warning("revert after verify fail failed: %s", exc)
                         reverted_ok = False
-                        prefix = result.error or ""
-                        result.error = (
-                            f"{prefix}; revert failed: {exc}".strip("; ")
-                            if prefix
-                            else f"revert failed: {exc}"
-                        )
+                        result.error = f"{result.error or verr}; revert failed: {exc}"
                     result.reverted_ok = reverted_ok
                 if result.adopted_dirty and reverted_ok and on_verify_fail == "revert":
                     # The leftovers were a killed run's own writes, never committed
@@ -582,11 +587,11 @@ def _process_workspace_body(
                             "adopted dirty manifests/lockfiles left by an earlier run "
                             "were reverted to HEAD"
                         )
-                        result.error = f"{result.error}; {note}" if result.error else note
+                        result.error = f"{result.error or verr}; {note}"
                     else:
                         result.reverted_ok = False
                         note = "could not revert adopted dirty files to HEAD"
-                        result.error = f"{result.error}; {note}" if result.error else note
+                        result.error = f"{result.error or verr}; {note}"
                 if result.reverted_ok and on_verify_fail == "revert":
                     inflight.forget(ws.git_repo, {*result.owned_edits, *adopted_hashes})
                 result.verify_fail_disposition = classify_verify_fail_disposition(
@@ -628,16 +633,17 @@ def _skipped_before_apply(result: WorkspaceResult) -> bool:
     return False
 
 
+def _file_bytes(path: Path) -> bytes | None:
+    return path.read_bytes() if path.is_file() else None
+
+
 def _record_generate(result: WorkspaceResult) -> tuple[str | None, set[str]]:
     """Run ``[generate].run`` and record the paths it changed as *result*'s owned edits."""
     ws = result.workspace
     generate_error, generate_rels = run_generate(ws.git_repo)
     for rel in generate_rels:
-        path = ws.git_repo / rel
         result.owned_edits[rel] = OwnedEdit(
-            before=None,
-            from_head=True,
-            applied=path.read_bytes() if path.is_file() else None,
+            before=None, from_head=True, applied=_file_bytes(ws.git_repo / rel)
         )
     if generate_rels:
         result.verify_skipped = False

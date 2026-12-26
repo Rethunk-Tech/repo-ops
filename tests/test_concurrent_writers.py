@@ -293,7 +293,9 @@ def test_a_verify_failure_with_a_foreign_writer_is_not_blamed_on_the_bump(
 
     out = _apply_and_fail_verify(ws, lambda root: (root / "README.md").write_text("agent\n"))
 
-    assert (out.error or "").startswith("verify ran while another writer changed: README.md")
+    assert (out.error or "").startswith(
+        f"{out.verify_error}; verify ran while another writer changed: README.md"
+    )
 
 
 def test_build_output_created_by_a_failing_verify_is_not_a_foreign_writer(
