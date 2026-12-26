@@ -73,7 +73,11 @@ def requirement_satisfied(
                 continue
             parts = version_parts(raw_version)
             n = raw_version.count(".") + 1
-            if operator == "^":
+            if match.group(1) in (None, "=", "==", "!=") and constraint.endswith(".*"):
+                if (candidate[:n] == parts[:n]) == (match.group(1) == "!="):
+                    satisfied = False
+                    break
+            elif operator == "^":
                 if not (candidate >= parts and candidate < _caret_upper_bound(parts[:3], n)):
                     satisfied = False
                     break
@@ -87,10 +91,6 @@ def requirement_satisfied(
                 # Cargo/Poetry tilde: ~1 → <2.0.0; ~1.2 / ~1.2.3 → next minor.
                 upper = (parts[0] + 1, 0, 0) if n <= 1 else (parts[0], parts[1] + 1, 0)
                 if not (candidate >= parts and candidate < upper):
-                    satisfied = False
-                    break
-            elif match.group(1) in (None, "=", "==", "!=") and constraint.endswith(".*"):
-                if (candidate[:n] == parts[:n]) == (match.group(1) == "!="):
                     satisfied = False
                     break
             elif operator in ("=", "=="):
