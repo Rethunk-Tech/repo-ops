@@ -77,6 +77,15 @@ def test_bumps_all_three_shapes_and_leaves_foreign_repos(
     assert "other/tool/cmd/x@v1.0.0" in text
 
 
+def test_a_lagging_latest_never_lowers_a_pin(tmp_path: Path, write_workflow: Any) -> None:
+    newer = _WORKFLOW.replace("v0.11.0", "v0.13.0").replace("v0.10.1", "v0.13.0")
+    wf = write_workflow(tmp_path, newer)
+    with patch("repo_ops_upgrade.tool_pins.run_gh", side_effect=_gh):
+        bumps, _ = scan_actions(tmp_path, apply=True)
+    assert [b for b in bumps if (b.detail or "").startswith("tool pin")] == []
+    assert wf.read_text(encoding="utf-8") == newer
+
+
 def test_plan_reports_without_writing(tmp_path: Path, write_workflow: Any) -> None:
     wf = write_workflow(tmp_path, _WORKFLOW)
     with patch("repo_ops_upgrade.tool_pins.run_gh", side_effect=_gh):

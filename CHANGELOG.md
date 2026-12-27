@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A tool pin in a workflow is never lowered: a remembered "latest release" older than the pin moved it back. The answer is now remembered for 15 minutes, not six hours, so a sweep soon after a release takes it.
+
 ## [0.30.0] - 2026-12-27
 
 ### Added

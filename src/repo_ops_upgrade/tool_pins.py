@@ -16,10 +16,11 @@ from pathlib import Path
 
 from repo_ops_core.filesystem import cache_dir, read_json_file, write_json_atomic
 from repo_ops_core.gh import run_gh
+from repo_ops_core.version_utils import semver_tuple
 from repo_ops_models import ActionBump
 
 _GH_TIMEOUT = 30
-_RELEASE_CACHE_MAX_AGE_S = 6 * 60 * 60
+_RELEASE_CACHE_MAX_AGE_S = 15 * 60
 _GO_INSTALL_RE = re.compile(
     r"(github\.com/(?P<slug>[\w.-]+/[\w.-]+)(?:/[\w./-]+)?@)"
     r"(?P<ref>v\d[\w.+-]*|[0-9a-f]{40})(?P<comment>[ \t]*#[ \t]*v\d[\w.+-]*)?"
@@ -129,6 +130,11 @@ def latest_release(slug: str, cache: dict[str, Release | None]) -> Release | Non
     return rel
 
 
+def _not_older(latest: str, pinned: str) -> bool:
+    """A cached or lagging "latest" must never lower a pin."""
+    return semver_tuple(latest) >= semver_tuple(pinned)
+
+
 def bump_tool_pins(
     path: Path,
     rel_path: str,
@@ -169,7 +175,7 @@ def bump_tool_pins(
         if m := _DOWNLOAD_RE.search(line):
             slug = m.group("slug")
             rel = release_for(slug)
-            if rel and rel.tag != m.group("tag"):
+            if rel and _not_older(rel.tag, m.group("tag")):
                 note(slug, m.group("tag"), rel.tag)
                 lines[i] = line[: m.start("tag")] + rel.tag + line[m.end("tag") :]
                 pending_sha = rel.sums.get(m.group("asset"))
@@ -181,7 +187,8 @@ def bump_tool_pins(
                 continue
             is_sha = not ref.startswith("v")
             new_ref = rel.sha if is_sha else rel.tag
-            if new_ref == ref:
+            pinned = (m.group("comment") or "").strip(" \t#") if is_sha else ref
+            if new_ref == ref or (pinned and not _not_older(rel.tag, pinned)):
                 continue
             note(slug, ref, new_ref)
             new = new_ref + (
