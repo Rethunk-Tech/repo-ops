@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `apply --local-tags` takes a pin whose module path has capital letters; it failed with `No such file or directory` while building the file proxy.
 - A failed verify leads with its own cause, and files `[generate].run` rewrote are no longer reported as another writer's.
 - Plans no longer evict apply runs (each command is pruned on its own), and `report` with no argument shows the newest apply rather than a later plan.
 - A sweep skips every workspace of a dirty repo, not only the first.

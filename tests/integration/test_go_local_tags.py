@@ -34,11 +34,11 @@ def _commit_all(repo: Path, msg: str) -> None:
 @pytest.fixture
 def fleet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Workspace]:
     roots = tmp_path / "roots"
-    leaf = roots / "acme" / "leaf"
+    leaf = roots / "Acme" / "leaf"
     leaf.mkdir(parents=True)
     git(leaf, "init", "-q")
-    git(leaf, "remote", "add", "origin", "https://github.com/acme/leaf.git")
-    (leaf / "go.mod").write_text("module github.com/acme/leaf\n\ngo 1.21\n")
+    git(leaf, "remote", "add", "origin", "https://github.com/Acme/leaf.git")
+    (leaf / "go.mod").write_text("module github.com/Acme/leaf\n\ngo 1.21\n")
     (leaf / "leaf.go").write_text("package leaf\n\nconst V = 1\n")
     _commit_all(leaf, "one")
     git(leaf, "tag", "v1.0.0")
@@ -58,14 +58,14 @@ def fleet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Worksp
     app.mkdir()
     git(app, "init", "-q")
     (app / "go.mod").write_text(
-        "module example.com/app\n\ngo 1.21\n\nrequire github.com/acme/leaf v1.0.0\n"
+        "module example.com/app\n\ngo 1.21\n\nrequire github.com/Acme/leaf v1.0.0\n"
     )
     (app / "main.go").write_text(
-        'package main\n\nimport "github.com/acme/leaf"\n\nfunc main() { _ = leaf.V }\n'
+        'package main\n\nimport "github.com/Acme/leaf"\n\nfunc main() { _ = leaf.V }\n'
     )
     sha = git(leaf, "rev-parse", "v1.0.0^{commit}").strip()
     env = localtags.build_proxy(
-        [localtags.LocalPin("github.com/acme/leaf", "", "v1.0.0", sha, leaf)], tmp_path / "seed"
+        [localtags.LocalPin("github.com/Acme/leaf", "", "v1.0.0", sha, leaf)], tmp_path / "seed"
     )
     token = go._extra_env.set({**env, "GOPROXY": env["GOPROXY"].split(",")[0]})
     try:
@@ -80,7 +80,7 @@ def test_plan_names_the_unpushed_tag_and_apply_takes_it(fleet: tuple[Path, Works
     leaf, ws = fleet
     _, behind = go.check_go(ws)
     rows = [(c.name, c.from_ver, c.to) for c in behind if "local tag" in c.to]
-    assert rows == [("github.com/acme/leaf", "v1.0.0", "pin behind local tag v1.1.0 (unpushed)")]
+    assert rows == [("github.com/Acme/leaf", "v1.0.0", "pin behind local tag v1.1.0 (unpushed)")]
 
     go.set_local_tags(True)
     try:
@@ -91,7 +91,7 @@ def test_plan_names_the_unpushed_tag_and_apply_takes_it(fleet: tuple[Path, Works
     sha = git(leaf, "rev-parse", "v1.1.0^{commit}").strip()
     assert [(p.tag, p.sha) for p in taken] == [("v1.1.0", sha)]
     assert "leaf v1.1.0" in (ws.path / "go.mod").read_text()
-    assert "github.com/acme/leaf v1.1.0 h1:" in (ws.path / "go.sum").read_text()
+    assert "github.com/Acme/leaf v1.1.0 h1:" in (ws.path / "go.sum").read_text()
     changed = {line[3:] for line in git(ws.path, "status", "--porcelain").splitlines()}
     assert changed == {"go.mod", "go.sum"}
 
@@ -111,5 +111,5 @@ def test_dirty_clone_is_refused(fleet: tuple[Path, Workspace]) -> None:
 def test_subdirectory_module_is_refused(
     fleet: tuple[Path, Workspace], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert localtags.local_pins({"github.com/acme/leaf/sub": "v1.0.0"}) == []
+    assert localtags.local_pins({"github.com/Acme/leaf/sub": "v1.0.0"}) == []
     assert "lives in a subdirectory (sub): local tags are not supported" in capsys.readouterr().err

@@ -185,6 +185,7 @@ def build_proxy(pins: list[LocalPin], dest: Path) -> dict[str, str]:
         # The file proxy URL-escapes "!" in a path, so serve both spellings.
         alt = dest / esc.replace("!", "%21")
         if "!" in esc and not alt.exists():
+            alt.parent.mkdir(parents=True, exist_ok=True)
             alt.symlink_to(dest / esc, target_is_directory=True)
     return {
         "GOFLAGS": "-mod=mod",
