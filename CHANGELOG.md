@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-27
+
 ### Added
 
 - Go: `plan` and `apply` also upgrade a `tools.mod` beside go.mod (for tools whose pins conflict with the module's own), with the same `go list`/`go get`/`go mod tidy` run under `-modfile=tools.mod`.
