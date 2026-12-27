@@ -1,6 +1,6 @@
 # Usage
 
-What `plan`, `apply`, `gates`, `dependabot`, `owned` and `report` do, how they are configured, and what they exit with. Flags: `repo-ops <cmd> --help`.
+What `plan`, `apply`, `gates`, `dependabot`, `inventory`, `owned` and `report` do, how they are configured, and what they exit with. Flags: `repo-ops <cmd> --help`.
 
 ## Roots
 
@@ -166,6 +166,10 @@ A workspace that depends on `expo` gets holds from the installed `expo/bundledNa
 
 `repo-ops report [RUN]` prints one line per failed, skipped or held package from that run's `report.json`, with only the first error line; for a `gates` run, one `FAIL` or `ERROR` line per repo with its failed gates and log paths. `repo-ops report --list` prints every run id, newest first, with its mode and exit code. RUN is a run directory, a `report.json` path, or a run id; the newest run is used when omitted. Read-only: it does not plan or apply.
 
+## inventory
+
+`repo-ops inventory [root...] [--filter ECO] [--json] [--exclude PATTERN]` lists every direct dependency in the checkouts under the roots, per ecosystem: the package, how many repos use it, the distinct version specs as written, and the repos. It reads manifests only (`package.json`, `go.mod` without `// indirect`, `Cargo.toml`, `pyproject.toml`, `Pipfile`, `requirements.in` or a lone `requirements.txt`, project and props files, Dockerfiles, compose, Helm values and workflow images, `uses:` refs, `.gitmodules`), queries nothing and writes nothing. Ownership, fork and `exclude` rules are those of `apply`; gitignored, vendored, worktree, `testdata` and fixture directories are left out. Deno imports are not listed.
+
 ## owned
 
 `repo-ops owned PATH... [--json]` applies the rule `plan`, `apply`, `gates` and `dependabot` use to skip checkouts, and prints the verdict per path: `owned`, or skipped as `excluded`, `not our org`, `fork` or `fork status unknown` (a `fork` has an `upstream` remote or a GitHub origin GitHub says is a fork; `fork status unknown` means GitHub could not say; `adopted` opts a fork back in). Read-only. bosun keeps its own copy of the rule for its tick and tests it against this command.
@@ -183,4 +187,5 @@ Lists open Dependabot PRs in repos with a GitHub remote (via `gh`) and marks eac
 | `gates` | no repo failed | a repo's gate failed or errored | `gate` not on `PATH`, or bad config | unused |
 | `dependabot` | success (including the default dry run) | `gh` unavailable, another error, or a close failed | bad config | unused |
 | `owned` | verdicts printed | unused | bad config | unused |
+| `inventory` | listing printed | unused | bad config or arguments | unused |
 | `report` | report.json read, or `--list` printed | no matching run or report.json | bad arguments | unused |

@@ -36,6 +36,7 @@ repo-ops apply                    # sweep the default roots, commit each verifie
 repo-ops apply /path/to/checkout  # one checkout; dirty only if the dirt is its own
 repo-ops plan /path/to/checkout   # read-only preview, exit 1 on drift, 3 on failure
 repo-ops dependabot --close       # close Dependabot PRs the sweep superseded
+repo-ops inventory                # every direct dependency in use, by ecosystem
 ```
 
 Every run writes a log and `report.json`; their paths are the last line printed.

@@ -56,6 +56,11 @@ _SUBCOMMANDS: dict[str, _Subcommand] = {
         _lazy("repo_ops_dependabot.dependabot", "build_dependabot_parser"),
         "List superseded Dependabot PRs; --close closes them",
     ),
+    "inventory": _Subcommand(
+        _lazy("repo_ops_upgrade.inventory", "main"),
+        _lazy("repo_ops_upgrade.inventory", "build_inventory_parser"),
+        "List every direct dependency across checkouts, by ecosystem (read-only)",
+    ),
     "owned": _Subcommand(
         _lazy("repo_ops_core.owned", "main_owned"),
         _lazy("repo_ops_core.owned", "build_owned_parser"),
@@ -88,7 +93,7 @@ def _resolve_version() -> str:
 
 
 _TOP_LEVEL_DESCRIPTION = """\
-Dependency maintenance for local checkouts (plan, apply, gates, dependabot, owned, report).
+Dependency maintenance for local checkouts (plan, apply, gates, dependabot, inventory, owned, report).
 
 When no root is passed, subcommands scan the default roots
 (see repo-ops plan --help).
@@ -101,6 +106,7 @@ examples:
   repo-ops apply --retry-failed
   repo-ops plan /path/to/checkout
   repo-ops report
+  repo-ops inventory --filter go
   repo-ops dependabot --close
 
 Use repo-ops <subcommand> --help for all flags on that subcommand.

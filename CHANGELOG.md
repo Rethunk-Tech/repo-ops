@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `repo-ops inventory` lists every direct dependency across checkouts by ecosystem, with the repos and version specs for each.
+
 ### Fixed
 
 - A repo whose ignored directories git cannot list is skipped with a message, instead of having its caches and vendored sources scanned and edited.
