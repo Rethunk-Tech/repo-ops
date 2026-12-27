@@ -55,8 +55,11 @@ def _node(path: Path) -> Iterator[Dep]:
     document = read_json_file(path) or {}
     for section in _NODE_SECTIONS:
         for name, spec in _table(document.get(section)).items():
-            if isinstance(spec, str) and not spec.startswith(_LOCAL_SPECS):
-                yield "node", name, spec
+            if not isinstance(spec, str):
+                continue
+            yield ("local:node" if spec.startswith(_LOCAL_SPECS) else "node"), name, spec
+    if isinstance(own := document.get("name"), str):
+        yield "provides:node", own, ""
 
 
 def _go(path: Path) -> Iterator[Dep]:
@@ -64,14 +67,22 @@ def _go(path: Path) -> Iterator[Dep]:
     direct = "\n".join(line for line in lines if "// indirect" not in line)
     for name, version in parse_go_mod_requires(direct).items():
         yield "go", name, version
+    for line in lines:
+        if line.startswith("module "):
+            yield "provides:go", line.split()[1].strip('"'), ""
 
 
 def _rust(path: Path) -> Iterator[Dep]:
-    for table in _cargo_dependency_tables(read_toml_file(path) or {}):
+    document = read_toml_file(path) or {}
+    if isinstance(own := _table(document.get("package")).get("name"), str):
+        yield "provides:rust", own, ""
+    for table in _cargo_dependency_tables(document):
         for name, value in table.items():
             if isinstance(value, str):
                 yield "rust", name, value
-            elif isinstance(value, dict) and not (value.get("workspace") or "path" in value):
+            elif isinstance(value, dict) and "path" in value:
+                yield "local:rust", str(value.get("package") or name), ""
+            elif isinstance(value, dict) and not value.get("workspace"):
                 spec = value.get("version") or ("git" if "git" in value else "*")
                 yield "rust", str(value.get("package") or name), str(spec)
 
@@ -97,6 +108,8 @@ def _pyproject(path: Path) -> Iterator[Dep]:
     tables = [poetry.get("dependencies"), poetry.get("dev-dependencies")]
     tables += [_table(g).get("dependencies") for g in _table(poetry.get("group")).values()]
     yield from _py_tables(tables)
+    if isinstance(own := project.get("name") or poetry.get("name"), str):
+        yield "provides:py", normalize_requirement_name(own), ""
 
 
 def _py_tables(tables: list[object]) -> Iterator[Dep]:
@@ -197,13 +210,19 @@ def _repo_deps(repo: Path, prune: frozenset[str], patterns: list[str]) -> Iterat
     yield from _submodules(repo)
 
 
-def collect(roots: list[str], exclude: list[str] | None = None) -> dict[str, list[dict]]:
-    """``{ecosystem: [{package, repos, versions}]}``, most-used package first."""
+def collect(roots: list[str], exclude: list[str] | None = None) -> dict:
+    """``{ecosystem: [{package, repos, versions}]}``, most-used package first.
+
+    ``checkouts`` maps each repo to its ``paths``, the names it ``provides`` and its
+    ``local`` (path or link) dependencies, each ``{ecosystem: [name]}``.
+    """
     kept = _unignored_repos(discover_repos(roots))
     foreign = owned.foreign_repos([Path(r) for r, _ in kept])
     global_exclude = load_global_config().get("exclude")
     named = {str(Path(r).resolve()) for r in roots}
     found: dict[str, dict[str, dict[str, set[str]]]] = {}
+    paths: dict[str, set[str]] = {}
+    names: dict[str, dict[str, dict[str, set[str]]]] = {}
     for repo_s, prune in kept:
         repo = Path(repo_s)
         if repo in foreign or _FIXTURE_DIRS & set(repo.parts):
@@ -215,10 +234,16 @@ def collect(roots: list[str], exclude: list[str] | None = None) -> dict[str, lis
         # Two clones of one origin are one repo.
         label = owned.origin_slug(repo) or repo_s
         own = merge_exclude_patterns(None, repo_exclude)
+        paths.setdefault(label, set()).add(repo_s)
         for eco, package, spec in _repo_deps(repo, prune, own):
+            kind, _, local_eco = eco.rpartition(":")
+            if kind:
+                by_eco = names.setdefault(label, {}).setdefault(kind, {})
+                by_eco.setdefault(local_eco, set()).add(package)
+                continue
             found.setdefault(eco, {}).setdefault(package, {}).setdefault(label, set()).add(spec)
     print(f"skipped {len(foreign)} repo(s) not our org or a fork", file=sys.stderr)
-    return {
+    result: dict = {
         eco: [
             {
                 "package": package,
@@ -229,6 +254,17 @@ def collect(roots: list[str], exclude: list[str] | None = None) -> dict[str, lis
         ]
         for eco, packages in sorted(found.items())
     }
+    result["checkouts"] = {
+        label: {
+            "paths": sorted(at),
+            **{
+                kind: {e: sorted(n) for e, n in names.get(label, {}).get(kind, {}).items()}
+                for kind in ("provides", "local")
+            },
+        }
+        for label, at in sorted(paths.items())
+    }
+    return result
 
 
 def _print_table(result: dict[str, list[dict]]) -> None:
@@ -274,10 +310,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_inventory_parser()
     args = parser.parse_args(argv)
     result = collect(resolve_scan_roots(args.roots or None, parser), args.exclude_patterns)
+    checkouts = result.pop("checkouts")
     if args.eco_filter:
         result = {eco: rows for eco, rows in result.items() if eco == args.eco_filter}
     if args.json_out:
-        print(json.dumps(result, indent=2))
+        print(json.dumps({**result, "checkouts": checkouts}, indent=2))
     else:
         _print_table(result)
     return 0

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `repo-ops inventory` lists every direct dependency across checkouts by ecosystem, with the repos and version specs for each.
+- `repo-ops inventory --json` adds `checkouts`: each repo's paths, the package and module names it provides, and its path or link dependencies.
 
 ### Fixed
 

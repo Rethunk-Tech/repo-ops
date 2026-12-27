@@ -19,7 +19,9 @@ def test_inventory_groups_direct_deps_across_repos(tmp_path: Path, monkeypatch, 
     for name, version in (("a", "^1.0.0"), ("b", "^2.0.0")):
         repo = root / name
         (repo / "test" / "fixtures").mkdir(parents=True)
-        (repo / "package.json").write_text(json.dumps({"dependencies": {"zod": version}}))
+        (repo / "package.json").write_text(
+            json.dumps({"name": name, "dependencies": {"zod": version, "s": "link:../s"}})
+        )
         (repo / "test" / "fixtures" / "package.json").write_text('{"dependencies":{"no":"1"}}')
         (repo / "go.mod").write_text(
             "module m\nrequire (\n\tx.io/a v1.0.0\n\tx.io/t v1.0.0 // indirect\n)\n"
@@ -33,7 +35,10 @@ def test_inventory_groups_direct_deps_across_repos(tmp_path: Path, monkeypatch, 
     assert main(["inventory", str(root), "--json"]) == 0
 
     result = json.loads(capsys.readouterr().out)
-    assert set(result) == {"container", "go", "node"}
+    assert set(result) == {"checkouts", "container", "go", "node"}
+    a = next(v for v in result["checkouts"].values() if v["paths"] == [str(root / "a")])
+    assert a["provides"] == {"go": ["m"], "node": ["a"]}
+    assert a["local"] == {"node": ["s"]}
     assert [(r["package"], r["versions"], len(r["repos"])) for r in result["node"]] == [
         ("zod", ["^1.0.0", "^2.0.0"], 2)
     ]
