@@ -13,6 +13,7 @@ import os
 import re
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
 from urllib.error import HTTPError
@@ -51,6 +52,16 @@ from repo_ops_core.version_utils import (
 from repo_ops_models import Change, Workspace
 
 _REGISTRY_WORKERS = 8
+# Cargo's units (src/util/time_span.rs); its month is the average one.
+_AGE_UNITS = {
+    "second": 1,
+    "minute": 60,
+    "hour": 3600,
+    "day": 86400,
+    "week": 604800,
+    "month": 2_629_746,
+}
+_AGE_KEY = "registry.global-min-publish-age"
 
 
 def _resolve_crate_hold(ws: Workspace, crate_name: str) -> HoldRule | None:
@@ -67,9 +78,9 @@ def _sparse_index_path(crate_name: str) -> str:
     return f"{name[:2]}/{name[2:4]}/{name}"
 
 
-def _parse_sparse_index(text: str, crate_name: str) -> tuple[str, ...]:
-    """Parse sparse-index line-JSON into the crate's non-yanked versions."""
-    versions: set[str] = set()
+def _parse_sparse_index(text: str, crate_name: str) -> dict[str, str | None]:
+    """Parse sparse-index line-JSON into non-yanked versions and their publish times."""
+    versions: dict[str, str | None] = {}
     for line in text.splitlines():
         if not line.strip():
             continue
@@ -81,13 +92,62 @@ def _parse_sparse_index(text: str, crate_name: str) -> tuple[str, ...]:
             raise RuntimeError(f"registry lookup returned invalid data for {crate_name}")
         version = entry.get("vers")
         if entry.get("yanked") is not True and isinstance(version, str):
-            versions.add(version)
-    return tuple(versions)
+            pubtime = entry.get("pubtime")
+            versions[version] = pubtime if isinstance(pubtime, str) else None
+    return versions
+
+
+def _cargo_min_publish_age(path: Path) -> int:
+    """Seconds Cargo's ``global-min-publish-age`` holds a release back in *path*; 0 when unset.
+
+    Read with Cargo's precedence: environment, then ``.cargo`` in *path* and each
+    parent, then ``CARGO_HOME``.
+    """
+    value: object = os.environ.get("CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE")
+    source = "CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE"
+    if value is None:
+        resolved = path.resolve()
+        home = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
+        for directory in [*(p / ".cargo" for p in (resolved, *resolved.parents)), home]:
+            # Cargo prefers the extensionless name when both exist.
+            config = directory / "config"
+            if not config.is_file():
+                config = directory / "config.toml"
+            if not config.is_file():
+                continue
+            document = read_toml_file(config)
+            if document is None:
+                raise RuntimeError(f"cannot read Cargo config {config}")
+            registry = document.get("registry")
+            if isinstance(registry, dict) and "global-min-publish-age" in registry:
+                value, source = registry["global-min-publish-age"], str(config)
+                break
+    if value is None or value == "0":
+        return 0
+    match = (
+        re.fullmatch(r"([0-9]+) ?(second|minute|hour|day|week|month)s?", value)
+        if isinstance(value, str)
+        else None
+    )
+    if match is None:
+        raise RuntimeError(
+            f"cannot parse {_AGE_KEY} {value!r} in {source}: expected "
+            '"N seconds/minutes/hours/days/weeks/months" or "0"'
+        )
+    return int(match[1]) * _AGE_UNITS[match[2]]
+
+
+def _comes_of_age(pubtime: str | None, age: int) -> datetime | None:
+    """When a release still too young becomes usable; None once it is (or has no publish time)."""
+    if not age or pubtime is None:
+        return None
+    of_age = datetime.fromisoformat(pubtime) + timedelta(seconds=age)
+    return of_age if of_age > datetime.now(UTC) else None
 
 
 @cache
-def _cargo_registry_versions(crate_name: str) -> tuple[str, ...]:
-    """Return published, non-yanked versions for a crate."""
+def _cargo_registry_versions(crate_name: str) -> dict[str, str | None]:
+    """Return published, non-yanked versions for a crate, with their publish times."""
     url = f"https://index.crates.io/{quote(_sparse_index_path(crate_name), safe='/')}"
     try:
         with open_url(
@@ -107,10 +167,10 @@ def _cargo_registry_versions(crate_name: str) -> tuple[str, ...]:
     return versions
 
 
-def _prefetch_registry_versions(crate_names: list[str]) -> dict[str, tuple[str, ...]]:
+def _prefetch_registry_versions(crate_names: list[str]) -> dict[str, dict[str, str | None]]:
     """Fetch versions concurrently; a failed crate is left out and re-raises on its serial read."""
 
-    def fetch(name: str) -> tuple[str, tuple[str, ...]] | None:
+    def fetch(name: str) -> tuple[str, dict[str, str | None]] | None:
         try:
             return name, _cargo_registry_versions(name)
         except RuntimeError:
@@ -347,7 +407,9 @@ def _cargo_manifest_dependencies_cached(contents: bytes) -> dict[str, list[tuple
 def _cargo_latest_direct_changes_cached(
     workspace_path: str,
     manifest_digest: str,
+    age: int,
 ) -> tuple[Change, ...]:
+    """Due changes, plus one with ``held_until`` per newer release still under *age*."""
     dependencies: dict[str, list[tuple[str, str]]] = {}
     for manifest in cargo_manifests(Path(workspace_path)):
         for name, entries in _cargo_manifest_dependencies(manifest).items():
@@ -358,24 +420,38 @@ def _cargo_latest_direct_changes_cached(
         # A prerelease is only a target for a requirement that already opts into
         # one: crates.io lists libc 1.0.0-alpha above every stable 0.2.
         opted_in = any(is_prerelease(requirement) for _, requirement in entries)
-        latest = max(
-            (
-                v
-                for v in prefetched.get(crate_name) or _cargo_registry_versions(crate_name)
-                if opted_in or not is_prerelease(v)
-            ),
+        releases = prefetched.get(crate_name) or _cargo_registry_versions(crate_name)
+        published = [v for v in releases if opted_in or not is_prerelease(v)]
+        newest = max(published, key=semver_tuple, default=None)
+        due = max(
+            (v for v in published if not age or _comes_of_age(releases[v], age) is None),
             key=semver_tuple,
             default=None,
         )
-        if latest is None or all(
-            _cargo_requirement_satisfied(latest, requirement) for _, requirement in entries
-        ):
+        if due is not None and _cargo_needs_bump(due, entries):
+            changes.append(Change(crate_name, entries[0][1], due))
+        if newest is None or newest == due or not _cargo_needs_bump(newest, entries):
             continue
-        # Yanked releases can leave the newest published version below the floor.
-        if any(version_parts(latest) < version_parts(req) for _, req in entries):
-            continue
-        changes.append(Change(crate_name, entries[0][1], latest))
+        if of_age := _comes_of_age(releases[newest], age):
+            changes.append(
+                Change(crate_name, entries[0][1], newest, held_until=of_age.date().isoformat())
+            )
     return tuple(changes)
+
+
+def _cargo_needs_bump(version: str, entries: list[tuple[str, str]]) -> bool:
+    if all(_cargo_requirement_satisfied(version, requirement) for _, requirement in entries):
+        return False
+    # Yanked releases can leave the newest published version below the floor.
+    return not any(version_parts(version) < version_parts(req) for _, req in entries)
+
+
+def _split_age_held(changes: list[Change]) -> tuple[list[Change], list[Change]]:
+    """``(due, held for their age)``."""
+    return (
+        [c for c in changes if not c.held_until],
+        [c for c in changes if c.held_until],
+    )
 
 
 def _cargo_latest_direct_changes(ws: Workspace) -> list[Change]:
@@ -385,14 +461,16 @@ def _cargo_latest_direct_changes(ws: Workspace) -> list[Change]:
     digest = hashlib.sha256()
     for manifest in manifests:
         digest.update(str(manifest).encode() + b"\0" + manifest.read_bytes() + b"\0")
+    age = _cargo_min_publish_age(ws.path)
     latest = _cargo_latest_direct_changes_cached(
         str(ws.path.resolve()),
         digest.hexdigest(),
+        age,
     )
-    return [_clamp_to_hold(ws, manifests, change) for change in latest]
+    return [c if c.held_until else _clamp_to_hold(ws, manifests, c, age) for c in latest]
 
 
-def _clamp_to_hold(ws: Workspace, manifests: list[Path], change: Change) -> Change:
+def _clamp_to_hold(ws: Workspace, manifests: list[Path], change: Change, age: int) -> Change:
     """Retarget a change whose latest is over its hold ceiling to the highest release within it.
 
     Stays on the latest (a report-only held row) when nothing within the
@@ -406,11 +484,14 @@ def _clamp_to_hold(ws: Workspace, manifests: list[Path], change: Change) -> Chan
         for manifest in manifests
         for _, req in _cargo_manifest_dependencies(manifest).get(change.name, [])
     ]
+    releases = _cargo_registry_versions(change.name)
     within = max(
         (
             v
-            for v in _cargo_registry_versions(change.name)
-            if not is_prerelease(v) and version_satisfies_ceiling(v, rule.max_version)
+            for v in releases
+            if not is_prerelease(v)
+            and version_satisfies_ceiling(v, rule.max_version)
+            and (not age or _comes_of_age(releases[v], age) is None)
         ),
         key=semver_tuple,
         default=None,
@@ -633,7 +714,9 @@ def check_rust(
         if m:
             changes.append(Change(m.group(1), m.group(2), m.group(3)))
     in_range = _filter_held_rust_changes(ws, changes)
-    return promote_unheld(ws, in_range, _cargo_latest_direct_changes(ws))
+    due, young = _split_age_held(_cargo_latest_direct_changes(ws))
+    changes, behind = promote_unheld(ws, in_range, due)
+    return changes, [*behind, *young]
 
 
 def _lowered_crates(
@@ -698,9 +781,8 @@ def apply_rust(ws: Workspace) -> list[Change] | None:
     if proc.returncode != 0:
         raise RuntimeError(failure_text(proc, "cargo update failed"))
     _enforce_version_ceilings(ws)
-    remaining, targeted_bump_landed = _apply_cargo_targeted_bumps(
-        ws, _cargo_latest_direct_changes(ws)
-    )
+    due, young = _split_age_held(_cargo_latest_direct_changes(ws))
+    remaining, targeted_bump_landed = _apply_cargo_targeted_bumps(ws, due)
     # A major bump pulls in a new dependency graph whose transitives a second
     # apply would still refresh; do it now, then re-clamp held crates.
     if targeted_bump_landed:
@@ -709,4 +791,4 @@ def apply_rust(ws: Workspace) -> list[Change] | None:
             raise RuntimeError(failure_text(proc, "cargo update failed"))
         _enforce_version_ceilings(ws)
     _restore_lowered_crates(ws, before)
-    return remaining
+    return [*remaining, *young]

@@ -26,11 +26,16 @@ class Change:
     to: str
     # Monorepo member directory relative to the result's workspace; "" is the workspace itself.
     member: str = ""
+    # Date a too-young release comes of age; set only on a behind-latest row held for its age.
+    held_until: str = ""
 
     def to_json(self) -> dict[str, str]:
         out = {"name": self.name, "from": self.from_ver, "to": self.to}
         if self.member:
             out["member"] = self.member
+        if self.held_until:
+            out["held"] = "min-publish-age"
+            out["held_until"] = self.held_until
         return out
 
 

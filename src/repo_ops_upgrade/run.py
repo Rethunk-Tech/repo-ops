@@ -408,6 +408,8 @@ def _package_digest_rows(payload: object) -> list[tuple[str, str, str]]:
             if not name:
                 continue
             err = f"{name} held <= {entry['held']}"
+            if until := entry.get("held_until"):
+                err = f"{name} {entry.get('to')} held, too young until {until}"
             reason = entry.get("hold_reason")
             if reason:
                 err = f"{err}, {reason}"

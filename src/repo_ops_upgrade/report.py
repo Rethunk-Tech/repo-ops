@@ -98,7 +98,9 @@ def _expo_reason(rule: HoldRule | None) -> str | None:
     return rule.reason if rule is not None and rule.source in ("expo",) else None
 
 
-def _format_behind_latest_annotation(rule: HoldRule | None) -> str:
+def _format_behind_latest_annotation(rule: HoldRule | None, held_until: str = "") -> str:
+    if held_until:
+        return f"(latest; held, too young until {held_until})"
     if rule is None:
         return "(latest)"
     annotation = f"(latest; held <= {rule.max_version}"
@@ -112,6 +114,10 @@ def _format_behind_latest_annotation(rule: HoldRule | None) -> str:
 def _is_coarse_row(change: Change) -> bool:
     """A lockfile-level ``changed → changed`` row names a file, not a package."""
     return change.from_ver == "changed" and change.to == "changed"
+
+
+def _package_key(wr: WorkspaceResult, change: Change) -> tuple[Path, str, str, str]:
+    return (wr.workspace.git_repo, wr.workspace.ecosystem, change.name, change.to)
 
 
 def build_run_summary(
@@ -131,10 +137,11 @@ def build_run_summary(
     verify_failures = 0
     actions_bumps = 0
     actions_failures = 0
-    packages_behind_latest = 0
-    packages_held = 0
+    # Distinct (repo, ecosystem, name, target): each lockfile repeats the same package.
+    behind: set[tuple[Path, str, str, str]] = set()
+    held: set[tuple[Path, str, str, str]] = set()
+    upgraded: set[tuple[Path, str, str, str]] = set()
     actions_behind_latest = 0
-    packages_upgraded = 0
     behind_latest_by_manager: dict[str, int] = {}
     held_by_manager_counts: dict[str, int] = {}
 
@@ -145,7 +152,7 @@ def build_run_summary(
         for wr in bundle.workspaces:
             if wr.status == "ok":
                 # A failed or rolled-back workspace's changes did not land.
-                packages_upgraded += sum(1 for c in wr.changes if not _is_coarse_row(c))
+                upgraded.update(_package_key(wr, c) for c in wr.changes if not _is_coarse_row(c))
                 workspaces_ok += 1
             elif wr.status == "fail":
                 workspaces_fail += 1
@@ -168,19 +175,16 @@ def build_run_summary(
                         )
             if wr.verify_error:
                 verify_failures += 1
-            n_behind = len(wr.behind_latest)
-            packages_behind_latest += n_behind
-            if n_behind:
-                manager = wr.workspace.manager
-                behind_latest_by_manager[manager] = (
-                    behind_latest_by_manager.get(manager, 0) + n_behind
-                )
-                n_held = sum(1 for rule in _behind_latest_holds(wr) if rule is not None)
-                packages_held += n_held
-                if n_held:
-                    held_by_manager_counts[manager] = (
-                        held_by_manager_counts.get(manager, 0) + n_held
-                    )
+            manager = wr.workspace.manager
+            for c, rule in zip(wr.behind_latest, _behind_latest_holds(wr), strict=True):
+                key = _package_key(wr, c)
+                if key in behind:
+                    continue
+                behind.add(key)
+                behind_latest_by_manager[manager] = behind_latest_by_manager.get(manager, 0) + 1
+                if rule is not None or c.held_until:
+                    held.add(key)
+                    held_by_manager_counts[manager] = held_by_manager_counts.get(manager, 0) + 1
         action_totals = bundle.actions_summary()
         actions_bumps += action_totals["bumps"]
         actions_failures += action_totals["failures"]
@@ -201,10 +205,10 @@ def build_run_summary(
         "actions_policy_violations": actions_policy_violations,
         "actions_lint_warnings": actions_lint_warnings,
         "discovery_skipped": discovery_skipped,
-        "packages_upgraded": packages_upgraded,
-        "packages_behind_latest": packages_behind_latest,
+        "packages_upgraded": len(upgraded),
+        "packages_behind_latest": len(behind),
         "packages_behind_latest_by_manager": behind_latest_by_manager,
-        "packages_held": packages_held,
+        "packages_held": len(held),
         "packages_held_by_manager": held_by_manager_counts,
         "actions_behind_latest": actions_behind_latest,
         "failure_count": count_failures(bundles)
@@ -449,7 +453,11 @@ def print_human_report(
                 print(f"    ... and {len(wr.changes) - top_n} more")
             if behind_n > 0:
                 behind_holds = _behind_latest_holds(wr)
-                held_n = sum(1 for rule in behind_holds if rule is not None)
+                held_n = sum(
+                    1
+                    for c, rule in zip(wr.behind_latest, behind_holds, strict=True)
+                    if rule is not None or c.held_until
+                )
                 if held_n == behind_n:
                     # Nothing was stuck; a hold pins every one of them.
                     print(
@@ -470,7 +478,7 @@ def print_human_report(
                 bname_w = column_width([c.name for c in shown_behind], "")
                 bfrom_w = column_width([c.from_ver for c in shown_behind], "")
                 for c, rule in zip(shown_behind, shown_holds, strict=True):
-                    annotation = _format_behind_latest_annotation(rule)
+                    annotation = _format_behind_latest_annotation(rule, c.held_until)
                     print(
                         f"      {format_cell(c.name, bname_w)} "
                         f"{format_cell(c.from_ver, bfrom_w)} → {c.to} {annotation}"

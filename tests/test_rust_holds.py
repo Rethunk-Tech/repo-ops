@@ -79,7 +79,7 @@ def test_cargo_registry_versions_failure_is_not_cached() -> None:
         _cargo_registry_versions(_CRATE)
     ok = _lines({"vers": "1.0.0"})
     with patch(_REGISTRY_CONNECTION, side_effect=_fake_open(ok, requests=requests)):
-        assert _cargo_registry_versions(_CRATE) == ("1.0.0",)
+        assert _cargo_registry_versions(_CRATE) == {"1.0.0": None}
     assert len(requests) == 2
 
 

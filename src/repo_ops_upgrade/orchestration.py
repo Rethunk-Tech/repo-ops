@@ -159,7 +159,8 @@ def process_workspace(
         unheld_behind = sum(
             1
             for c in out.behind_latest
-            if resolve_package_hold(
+            if not c.held_until
+            and resolve_package_hold(
                 replace(_ws, path=_ws.path / c.member) if c.member else _ws, c.name
             )
             is None

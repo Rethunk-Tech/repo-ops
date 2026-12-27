@@ -98,3 +98,21 @@ def test_no_holds_configured_output_and_summary_unchanged(tmp_path: Path, make_w
     assert "→ 7.0.0 (latest)" in out
     assert summary["packages_held"] == 0
     assert summary["packages_behind_latest"] == 1
+
+
+def test_summary_counts_a_package_once_across_lockfiles(tmp_path: Path, make_workspace) -> None:
+    results = [
+        WorkspaceResult(
+            make_workspace(tmp_path / sub, ecosystem="rust", manager="rust", git_repo=tmp_path),
+            changes=[Change("libc", "0.2.1", "0.2.2")],
+            behind_latest=[Change("js-sys", "=0.3.1", "0.3.2", held_until="2999-01-01")],
+        )
+        for sub in ("a", "b")
+    ]
+    bundle = RepoBundle(git_repo=tmp_path, label="demo", workspaces=results)
+
+    out, summary = _render_and_summarize(tmp_path, bundle)
+
+    assert summary["packages_upgraded"] == 1
+    assert summary["packages_behind_latest"] == summary["packages_held"] == 1
+    assert "held, too young until 2999-01-01" in out

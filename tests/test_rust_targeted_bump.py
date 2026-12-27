@@ -656,3 +656,32 @@ def test_apply_rust_puts_back_a_crate_cargo_update_lowered(
                 apply_rust(ws)
     assert ["cargo", "update", "-p", "libc@0.2.191", "--precise", "0.2.192"] in calls
     assert not any("rand" in part for cmd in calls for part in cmd)
+
+
+def test_check_rust_holds_releases_under_min_publish_age(
+    tmp_path: Path, monkeypatch, make_workspace, make_proc
+) -> None:
+    monkeypatch.delenv("CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE", raising=False)
+    (tmp_path / ".cargo").mkdir()
+    config = tmp_path / ".cargo" / "config.toml"
+    config.write_text('[registry]\nglobal-min-publish-age = "7 days"\n', encoding="utf-8")
+    crate = tmp_path / "crate"
+    crate.mkdir()
+    (crate / "Cargo.toml").write_text(
+        '[package]\nname = "demo"\nversion = "0.1.0"\n\n[dependencies]\nserde = "=1.0.0"\n',
+        encoding="utf-8",
+    )
+    ws = make_workspace(crate, ecosystem="rust", manager="rust", label="crate")
+    releases = {"1.0.1": "2000-01-01T00:00:00Z", "1.0.2": "2999-01-01T00:00:00Z"}
+
+    with (
+        patch("repo_ops_rust.rust.run", return_value=make_proc()),
+        patch("repo_ops_rust.rust._cargo_registry_versions", return_value=releases),
+    ):
+        changes, behind = check_rust(ws)
+        config.write_text('[registry]\nglobal-min-publish-age = "a week"\n', encoding="utf-8")
+        with pytest.raises(RuntimeError, match="cannot parse"):
+            check_rust(ws)
+
+    assert [(c.to, c.held_until) for c in changes] == [("1.0.1", "")]
+    assert [(c.to, c.held_until) for c in behind] == [("1.0.2", "2999-01-08")]
