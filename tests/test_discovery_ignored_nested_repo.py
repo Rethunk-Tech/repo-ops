@@ -37,8 +37,8 @@ def test_repo_inside_ignored_dir_with_network_origin_is_scanned(
     repo = tmp_path / "parent"
     repo.mkdir()
     init_git_repo(repo)
-    (repo / ".gitignore").write_text("tmp/\nlocal/\n")
-    child = repo / "tmp" / "child"
+    (repo / ".gitignore").write_text("tmp/\nkids/\nlocal/\n")
+    child = repo / "kids" / "child"
     child.mkdir(parents=True)
     init_git_repo(child)
     subprocess.run(
@@ -46,6 +46,14 @@ def test_repo_inside_ignored_dir_with_network_origin_is_scanned(
         check=True,
     )
     (child / "go.mod").write_text("module example.com/child\n\ngo 1.22\n")
+    scratch = repo / "tmp" / "scratch"
+    scratch.mkdir(parents=True)
+    init_git_repo(scratch)
+    subprocess.run(
+        ["git", "-C", str(scratch), "remote", "add", "origin", "https://github.com/o/s.git"],
+        check=True,
+    )
+    (scratch / "go.mod").write_text("module example.com/s\n\ngo 1.22\n")
     clone = repo / "local" / "clone"
     clone.mkdir(parents=True)
     init_git_repo(clone)
@@ -56,6 +64,7 @@ def test_repo_inside_ignored_dir_with_network_origin_is_scanned(
 
     assert child.resolve() in dirs
     assert clone.resolve() not in dirs
+    assert scratch.resolve() not in dirs
 
 
 def _workflow(repo: Path) -> None:

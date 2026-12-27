@@ -275,15 +275,17 @@ def _unignored_repos(repos: dict[str, str]) -> list[tuple[str, frozenset[str]]]:
 
     A repo inside a directory its parent ignores is scratch (a test clone), not a project,
     unless its origin is a network remote: some parents keep real child repos in ignored dirs.
+    Under an ignored ``tmp`` it is scratch whatever its origin: builds clone and delete there.
     """
     kept: list[tuple[str, frozenset[str]]] = []
     ignored: set[str] = set()
     # Sorted, so a parent repo is seen before the repos nested in it.
     for repo_s in sorted(set(repos.values())):
         real = os.path.realpath(repo_s)
-        if any(
-            real == d or real.startswith(d + os.sep) for d in ignored
-        ) and not _has_network_origin(repo_s):
+        under = [d for d in ignored if real == d or real.startswith(d + os.sep)]
+        if under and (
+            any(os.path.basename(d) == "tmp" for d in under) or not _has_network_origin(repo_s)
+        ):
             continue
         prune = git_ignored_dirs(Path(repo_s))
         ignored |= prune

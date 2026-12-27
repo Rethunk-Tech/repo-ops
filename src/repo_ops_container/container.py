@@ -110,7 +110,7 @@ def is_container_file_name(name: str, siblings: set[str]) -> bool:
 
 def is_container_workspace(directory: Path) -> bool:
     """True when *directory* has a Dockerfile, compose file, Helm values file or workflow image."""
-    with contextlib.suppress(PermissionError):
+    with contextlib.suppress(PermissionError, FileNotFoundError):
         names = {e.name for e in directory.iterdir() if e.is_file()}
         if any(is_container_file_name(n, names) for n in names):
             return True
@@ -143,7 +143,7 @@ def find_container_files(directory: Path) -> list[Path]:
     found: list[Path] = []
     resolved_paths: set[Path] = set()
 
-    with contextlib.suppress(PermissionError):
+    with contextlib.suppress(PermissionError, FileNotFoundError):
         entries = sorted(e for e in directory.iterdir() if e.is_file())
         names = {e.name for e in entries}
         for entry in entries:

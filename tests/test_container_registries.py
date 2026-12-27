@@ -37,6 +37,7 @@ from repo_ops_container.container import (
     apply_container,
     check_container,
     find_container_files,
+    is_container_workspace,
 )
 
 # ---------------------------------------------------------------------------
@@ -951,6 +952,12 @@ def test_find_container_files_matches_compose_variants(tmp_path: Path) -> None:
     (tmp_path / "compose.txt").write_text("")
     names = sorted(f.name for f in find_container_files(tmp_path))
     assert names == ["compose.override.yaml", "docker-compose.prod.yml", "web.compose.yml"]
+
+
+def test_vanished_directory_has_no_container_files(tmp_path: Path) -> None:
+    gone = tmp_path / "gone"
+    assert find_container_files(gone) == []
+    assert not is_container_workspace(gone)
 
 
 def test_compose_build_dedup_in_find_container_files(tmp_path: Path) -> None:

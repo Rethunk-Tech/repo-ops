@@ -724,6 +724,17 @@ def _run_upgrade_body(
     rollback_on_veto = commit and fleet
 
     def _process_repo(bundle: RepoBundle) -> list[WorkspaceResult]:
+        # One repo's unexpected error (its tree changing underfoot) fails that
+        # repo, never the sweep.
+        try:
+            return _apply_repo(bundle)
+        except Exception as exc:
+            for wr in bundle.workspaces:
+                wr.status = "fail"
+                wr.error = str(exc)
+            return bundle.workspaces
+
+    def _apply_repo(bundle: RepoBundle) -> list[WorkspaceResult]:
         results: list[WorkspaceResult] = []
         # Dirtiness is judged right before each workspace, not once per bundle: a
         # concurrent writer can touch the checkout at any point of a long sweep,
@@ -836,13 +847,7 @@ def _run_upgrade_body(
                 bundle.workspaces = [
                     WorkspaceResult(workspace=wr.workspace) for wr in bundle.workspaces
                 ]
-                try:
-                    all_results.extend(_process_repo(bundle))
-                except Exception as exc:
-                    for wr in bundle.workspaces:
-                        wr.status = "fail"
-                        wr.error = str(exc)
-                    all_results.extend(bundle.workspaces)
+                all_results.extend(_process_repo(bundle))
 
     # Key by (path, manager): a single directory can host multiple ecosystems
     # (e.g. npm + container). Path-only keys let the last worker overwrite the
