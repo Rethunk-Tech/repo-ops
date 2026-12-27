@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import http.client
 import io
+import socket
 import threading
 import urllib.parse
 from collections.abc import Iterator
@@ -178,6 +179,25 @@ def test_open_url_refuses_redirect_that_leaves_the_allowed_scheme(
             timeout=5,
             headers={"Authorization": "Basic c2VjcmV0"},
         )
+
+
+def test_open_url_times_out_after_a_redirect() -> None:
+    """The redirected request is a new object; losing the timeout there blocks forever."""
+    with socket.create_server(("127.0.0.1", 0)) as silent, _serve(_RedirectHandler) as url:
+        target = f"http://127.0.0.1:{silent.getsockname()[1]}/"
+        errors: list[BaseException] = []
+
+        def fetch() -> None:
+            try:
+                open_url(f"{url}?to={urllib.parse.quote(target, safe='')}", timeout=0.2)
+            except OSError as exc:
+                errors.append(exc)
+
+        worker = threading.Thread(target=fetch, daemon=True)
+        worker.start()
+        worker.join(5)
+        assert not worker.is_alive()
+        assert errors
 
 
 def test_redirect_location_strips_crlf() -> None:

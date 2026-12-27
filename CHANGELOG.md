@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A registry that redirects and then stops answering no longer hangs the sweep: the request timeout now applies to every redirect hop.
 - A repo whose ignored directories git cannot list is skipped with a message, instead of having its caches and vendored sources scanned and edited.
 - A directory that vanishes mid-run no longer crashes the sweep, and an unexpected error while applying one repo fails that repo only.
 - A repo cloned under a parent's ignored `tmp/` is never scanned, whatever its origin.

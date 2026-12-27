@@ -132,10 +132,10 @@ class _PooledHTTPHandler(urllib.request.HTTPHandler):
         cls = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
         for attempt in range(2):
             if connection is None:
-                connection = cls(host, port, timeout=getattr(req, "_timeout", None))
+                connection = cls(host, port, timeout=req.timeout)
                 connection._repo_ops_pool_key = key  # type: ignore[attr-defined]  # read back when the response closes
             elif connection.sock is not None:
-                connection.sock.settimeout(getattr(req, "_timeout", None))
+                connection.sock.settimeout(req.timeout)
             headers = dict(req.headers)
             headers.update(req.unredirected_hdrs)
             try:
@@ -185,7 +185,6 @@ def open_url(
     _check_url(url, allowed_host)
     request = urllib.request.Request(url, headers=headers or {}, method=method)  # noqa: S310 - scheme checked by _check_url
     request._repo_ops_allowed_host = allowed_host  # type: ignore[attr-defined]  # read by the redirect handler
-    request._timeout = timeout  # type: ignore[attr-defined]  # read by the pooled handler
     return _OPENER.open(request, timeout=timeout)
 
 
