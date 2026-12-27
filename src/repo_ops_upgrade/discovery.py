@@ -520,7 +520,7 @@ def discover_workspaces_in_root(
     diagnostics.kept_repos.extend(kept)
     for repo_s, prune in kept:
         dir_iter.extend(iter_scanned_dirs(Path(repo_s), prune=prune))
-    if not dir_iter:
+    if not repos:
         dir_iter = list(iter_scanned_dirs(root))
 
     for mdir, names in dir_iter:

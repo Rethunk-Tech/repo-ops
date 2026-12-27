@@ -106,3 +106,17 @@ def test_nested_repo_workspace_is_found_once(tmp_path: Path, init_git_repo) -> N
     paths = [Path(w.path).resolve() for w in found]
 
     assert paths == [nested.resolve()]
+
+
+def test_repo_whose_ignored_dirs_git_cannot_list_is_left_alone(
+    tmp_path: Path, init_git_repo
+) -> None:
+    repo = tmp_path / "parent"
+    cache = repo / "tmp" / "crate"
+    cache.mkdir(parents=True)
+    init_git_repo(repo)
+    (repo / ".gitignore").write_text("tmp/\n")
+    (cache / "go.mod").write_text("module example.com/cached\n\ngo 1.22\n")
+    (repo / ".git" / "index").write_bytes(b"not an index")
+
+    assert discover_all([str(tmp_path)]) == []

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -78,6 +79,15 @@ def git_ignored_dirs(repo: Path) -> frozenset[str]:
                 repo,
                 timeout=FIND_TIMEOUT,
             )
+            if proc.returncode != 0 and (key / ".git").exists():
+                # Ignored trees cannot be told apart: leave the repo out of this
+                # walk, uncached, rather than edit files in its caches.
+                print(
+                    f"repo-ops: skipping {repo}: git cannot list its ignored directories: "
+                    f"{(proc.stderr or '').strip()}",
+                    file=sys.stderr,
+                )
+                return frozenset({os.path.realpath(repo)})
             _GIT_IGNORED_DIRS_CACHE[key] = (
                 frozenset(
                     os.path.realpath(repo / entry)
