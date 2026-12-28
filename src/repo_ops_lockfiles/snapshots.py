@@ -148,7 +148,10 @@ def package_json_paths(ws_path: Path) -> list[Path]:
         if not pattern or Path(pattern).is_absolute():
             continue
         for match in ws_path.glob(pattern):
+            # "packages/*" also matches plain files; only a manifest itself counts as one.
             pkg = match / "package.json" if match.is_dir() else match
+            if pkg.name != "package.json":
+                continue
             if (
                 pkg.is_file()
                 and pkg not in paths
