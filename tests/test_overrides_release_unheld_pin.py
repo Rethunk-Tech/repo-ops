@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from repo_ops_js.overrides import release_unheld_pin
+from repo_ops_js.overrides import align_direct_overrides, release_unheld_pin
 
 
 def _write_package(tmp_path: Path, data: dict[str, object]) -> Path:
@@ -140,3 +140,13 @@ def test_release_unheld_pin_keeps_nested_block_siblings_and_manifest_format(
     text = package_path.read_text(encoding="utf-8")
     assert '\n\t"n": "café"' in text and text.endswith("\n")
     assert package_path.stat().st_mode & 0o777 == 0o644
+
+
+def test_align_direct_overrides_follows_the_direct_range(tmp_path: Path) -> None:
+    pkg = tmp_path / "package.json"
+    pkg.write_text(
+        '{"dependencies": {"katex": "^0.19.4"},'
+        ' "overrides": {"katex": "^0.19.1", "other": "1.0.0"}}'
+    )
+    align_direct_overrides(tmp_path)
+    assert json.loads(pkg.read_text())["overrides"] == {"katex": "^0.19.4", "other": "1.0.0"}

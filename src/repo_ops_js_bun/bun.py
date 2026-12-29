@@ -27,7 +27,7 @@ from repo_ops_js.holds import (
     resolve_package_hold,
     resolved,
 )
-from repo_ops_js.overrides import release_unheld_pin
+from repo_ops_js.overrides import align_direct_overrides, release_unheld_pin
 from repo_ops_js.targeted_bump import run_targeted_bumps
 from repo_ops_js.workspaces import (
     apply_with_members,
@@ -285,6 +285,7 @@ def _finalize_bun_apply(
     # leaves the mirror holding "latest" against a caret manifest. A plain
     # install rewrites the mirror from package.json. Runs even when nothing was
     # outdated, so a stale mirror is refreshed too.
+    align_direct_overrides(ws.path)
     run(with_ignore_scripts(["bun", "install"]), ws.path, timeout=TIMEOUT_APPLY)
     missing = bun_lock_missing_optionals(root / "bun.lock")
     if missing:

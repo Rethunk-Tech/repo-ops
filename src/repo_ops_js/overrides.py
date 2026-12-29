@@ -116,6 +116,32 @@ def release_unheld_pin(mdir: Path, pkg_name: str) -> bool:
     return changed
 
 
+def align_direct_overrides(mdir: Path) -> None:
+    """Move an ``overrides`` entry for a direct dependency to that dependency's range.
+
+    npm rejects the manifest (EOVERRIDE) when the two differ, and a range bump
+    only rewrites the dependency.
+    """
+    for pkg_path in package_json_paths(mdir):
+        data = read_json_file(pkg_path)
+        if not isinstance(data, dict) or not isinstance(data.get("overrides"), dict):
+            continue
+        direct: dict[str, object] = {}
+        for key in ("dependencies", "devDependencies", "optionalDependencies"):
+            direct.update(data.get(key) or {})
+        stale = {
+            name: direct[name]
+            for name, spec in data["overrides"].items()
+            if isinstance(spec, str)
+            and not spec.startswith(("$", *PROTOCOL_PREFIXES))
+            and name in direct
+            and spec != direct[name]
+        }
+        if stale:
+            data["overrides"].update(stale)
+            write_manifest_json(pkg_path, data, mdir, "align-direct-override")
+
+
 PROTOCOL_PREFIXES = (
     "workspace:",
     "file:",
