@@ -941,6 +941,25 @@ def test_online_gates_join_the_vuln_scan_in_the_online_pass(
     log.warning.assert_called_once()
 
 
+def test_verify_env_reaches_every_gate_call(
+    tmp_path: Path, make_workspace, gate_on_path: None
+) -> None:
+    ws = make_workspace(tmp_path, manager="rust", ecosystem="rust", label="demo")
+    (tmp_path / ".repo-ops.toml").write_text('[verify]\nenv = { FULL_GATE = "1" }\n')
+    seen: list[str | None] = []
+    listing = json.dumps({"gates": [{"name": "lint"}]})
+
+    def fake_run(cmd: list[str], cwd: Path, **kw: Any) -> CompletedProcess[str]:
+        if cmd[0] == "gate":
+            seen.append(kw["env"].get("FULL_GATE"))
+        return _ok(stdout=_FRESH if cmd == _GATE_RECORD else listing)
+
+    with patch("repo_ops_upgrade.verify.run", side_effect=fake_run):
+        assert verify_workspace(ws) is None
+
+    assert seen == ["1", "1", "1"]
+
+
 def test_nested_vuln_gate_runs_in_the_online_pass(
     tmp_path: Path, make_workspace, gate_on_path: None
 ) -> None:

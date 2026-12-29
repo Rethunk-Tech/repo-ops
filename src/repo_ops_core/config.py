@@ -34,7 +34,7 @@ class ConfigError(ValueError):
 
 _KEYS = {
     "": {"owned_orgs", "adopted", "exclude", "hold", "verify", "soup", "generate", "verify_owned"},
-    "verify": {"script", "skip", "timeout", "network", "online_gates"},
+    "verify": {"script", "skip", "timeout", "network", "online_gates", "env"},
     "soup": {"path"},
     "generate": {"run"},
     "hold": {"package", "max_version", "until", "ecosystem", "workspace", "reason"},

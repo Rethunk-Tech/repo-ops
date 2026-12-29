@@ -134,6 +134,7 @@ skip = true             # skip verify for this repo or workspace
 timeout = 120           # seconds per verify command (default 1800)
 network = true          # let the declared gates reach the network (default false: they run offline, after a go mod download / cargo fetch)
 online_gates = ["publish:jsr"]   # gates that run in the online pass beside vuln, with every gate needing one (default: vuln and any gate that is one plain `docker build`)
+env = { MORTAR_FULL_GATE = "1" }   # set on the gate runs, e.g. to satisfy a gate's `requires`
 
 [soup]
 path = "docs/SOUP.md"   # repo-relative table whose `name` | `version` rows follow each bump

@@ -265,7 +265,10 @@ def _gate_verify(
         return f"gate not on PATH; verify of {ws.path} needs the gate CLI"
     # JSON, not the --list text: a multi-line inline gate script prints lines
     # indented like gate names, and scraping them ran ``gate run git``.
-    net = _load_verify_profile(ws).get("network") is True
+    profile = _load_verify_profile(ws)
+    net = profile.get("network") is True
+    # A gate's ``requires`` can read these; without them its skip leaves the record partial.
+    gate_env: dict[str, str] = profile.get("env") or {}
     if not net:
         # The gates below run offline: what they build and test with must already be local.
         for fetch in _prefetch_commands(ws):
@@ -283,6 +286,7 @@ def _gate_verify(
         ws.path,
         timeout=timeout,
         source=source,
+        env=gate_env or None,
         network=net,
         scrub_auth=True,
     )
@@ -307,7 +311,7 @@ def _gate_verify(
         return f"gate detects no gate for {ws.path}{detail}"
     # gate's own per-gate timeout would race this process's; 0 disables it and
     # leaves the caller's verify timeout the single authority.
-    extra = _load_verify_profile(ws).get("online_gates") or []
+    extra = profile.get("online_gates") or []
     unknown = [n for n in extra if n not in names]
     if unknown and not net:
         logger.warning("verify.online_gates names no gate in %s: %s", ws.path, ", ".join(unknown))
@@ -326,7 +330,9 @@ def _gate_verify(
     floating = ws.manager == "nuget" and _has_floating_nuget_versions(ws.path)
     for index, (pass_names, online) in enumerate(passes):
         online = online or floating
-        pass_env = _NUGET_OFFLINE_ENV if ws.manager == "nuget" and not online else {}
+        pass_env = {**gate_env}
+        if ws.manager == "nuget" and not online:
+            pass_env.update(_NUGET_OFFLINE_ENV)
         if installed or index > 0:
             pass_env = {**pass_env, "GATE_NO_INSTALL": "1"}
         proc = _timed_run(
@@ -357,6 +363,7 @@ def _gate_verify(
         ws.path,
         timeout=timeout,
         source=source,
+        env=gate_env or None,
         network=net,
         scrub_auth=True,
     )
@@ -368,10 +375,10 @@ def _gate_verify(
     if fresh:
         return None
     if reason == "partial":
-        holes = view.get("holes")
-        return f"gate recorded a partial run for {ws.path}: not every gate ran" + (
-            f" ({holes})" if holes else ""
-        )
+        return (
+            f"gate recorded a partial run for {ws.path}: not every gate ran "
+            "(`gate record` names the skipped ones; [verify.env] can satisfy a `requires`)"
+        ) + (f": {view['holes']}" if isinstance(view.get("holes"), list) else "")
     return f"gate recorded no fresh passing run for {ws.path}: {reason}"
 
 
@@ -383,7 +390,7 @@ def _load_verify_profile(ws: Workspace) -> dict[str, Any]:
     layer lets one workspace opt out (a self-test fixture that is broken on
     purpose) without skipping verify for its siblings.
     Keys: ``script`` (str), ``skip`` (bool), ``timeout`` (int seconds), ``network`` (bool),
-    ``online_gates`` (list of str).
+    ``online_gates`` (list of str), ``env`` (table of str, set on the gate runs).
     """
     layers = [
         (Path("global config"), load_global_config()),
@@ -407,6 +414,11 @@ def _load_verify_profile(ws: Workspace) -> dict[str, Any]:
             isinstance(gates, list) and all(isinstance(g, str) for g in gates)
         ):
             raise ConfigError(where, f"verify.online_gates must be a list of str, got {gates!r}")
+        env = table.get("env")
+        if env is not None and not (
+            isinstance(env, dict) and all(isinstance(x, str) for x in env.values())
+        ):
+            raise ConfigError(where, f"verify.env must be a table of str, got {env!r}")
         profile.update(table)
     return profile
 
