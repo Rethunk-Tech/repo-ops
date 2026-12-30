@@ -470,9 +470,14 @@ def test_git_commands_take_pathspecs_literally(monkeypatch, tmp_path: Path) -> N
     assert seen["env"]["GIT_LITERAL_PATHSPECS"] == "1"
 
 
-def test_uv_commands_discover_the_repos_own_uv_toml(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(process, "_ISOLATED_ENV", {"UV_CONFIG_FILE": "/operator/uv.toml"})
-    seen = _spawned(monkeypatch, tmp_path, ["uv", "sync"])
+@pytest.mark.parametrize("cmd", [["uv", "sync"], ["gate"]])
+@pytest.mark.parametrize("scrub_auth", [False, True])
+def test_uv_discovers_the_repos_own_config_directly_and_under_a_gate(
+    monkeypatch, tmp_path: Path, cmd: list[str], scrub_auth: bool
+) -> None:
+    for name in ("_ISOLATED_ENV", "_SCRUBBED_ENV"):
+        monkeypatch.setattr(process, name, {"UV_CONFIG_FILE": "/operator/uv.toml"})
+    seen = _spawned(monkeypatch, tmp_path, cmd, scrub_auth=scrub_auth)
     assert "UV_CONFIG_FILE" not in seen["env"]
 
 

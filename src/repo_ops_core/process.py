@@ -719,10 +719,10 @@ def run(
     else:
         # Isolation wins over a verify/apply env that names the operator's files.
         merged.update(_SCRUBBED_ENV if scrub_auth else _ISOLATED_ENV)
-        if cmd[:1] == ["uv"]:
-            # UV_CONFIG_FILE switches off discovery of the repo's own uv.toml
-            # (index, torch-backend); uv never writes config, so nothing to isolate.
-            merged.pop("UV_CONFIG_FILE", None)
+        # UV_CONFIG_FILE switches off discovery of the repo's own uv.toml and [tool.uv]
+        # (index, audit exceptions), also for the uv a gate starts; uv never writes config,
+        # so nothing to isolate.
+        merged.pop("UV_CONFIG_FILE", None)
         store = _pnpm_store(_checkout_root(cwd_path.resolve()))
         if store is not None and not merged.get("PNPM_CONFIG_STORE_DIR"):
             # pnpm appends its version dir (v11) to the configured store dir.

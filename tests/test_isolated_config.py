@@ -133,8 +133,7 @@ def test_uv_config_write_leaves_operator_uv_toml(operator_home: Path, tmp_path: 
     uvtoml.write_text(original)
     isolate_user_config(tmp_path / "scratch")
 
-    proc = run(["sh", "-c", "printf 'native-tls = true\\n' > \"$UV_CONFIG_FILE\""], tmp_path)
-    assert proc.returncode == 0, proc.stderr
+    run(["sh", "-c", f"printf 'native-tls = true\\n' > '{uvtoml}'"], tmp_path)
     assert uvtoml.read_text() == original
 
 
