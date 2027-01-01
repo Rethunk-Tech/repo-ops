@@ -11,22 +11,57 @@ from repo_ops_core.version_utils import hold_ceiling_spec
 from repo_ops_models import Workspace
 
 
-def direct_dependencies(ws: Workspace) -> dict[str, str]:
+_REQUIREMENT_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9_.-]*)\s*(.*)$")
+
+
+def _add_requirements(
+    raw_requirements: object,
+    dependencies: dict[str, str],
+    groups: dict[str, tuple[str, str]],
+    group: tuple[str, str] | None,
+) -> None:
+    if not isinstance(raw_requirements, list):
+        return
+    for raw_requirement in raw_requirements:
+        if not isinstance(raw_requirement, str):
+            continue
+        match = _REQUIREMENT_RE.match(raw_requirement)
+        if match is None:
+            continue
+        name = match.group(1)
+        if name in dependencies:
+            continue
+        dependencies[name] = match.group(2).strip()
+        if group is not None:
+            groups[name] = group
+
+
+def _direct_dependency_tables(
+    ws: Workspace,
+) -> tuple[dict[str, str], dict[str, tuple[str, str]]]:
     document = read_toml_file(ws.path / "pyproject.toml") or {}
     dependencies: dict[str, str] = {}
+    groups: dict[str, tuple[str, str]] = {}
     project = document.get("project")
     if isinstance(project, dict):
-        raw_dependencies = project.get("dependencies")
-        if isinstance(raw_dependencies, list):
-            for raw_requirement in raw_dependencies:
-                if not isinstance(raw_requirement, str):
-                    continue
-                match = re.match(
-                    r"^\s*([A-Za-z0-9][A-Za-z0-9_.-]*)\s*(.*)$",
-                    raw_requirement,
-                )
-                if match:
-                    dependencies[match.group(1)] = match.group(2).strip()
+        _add_requirements(project.get("dependencies"), dependencies, groups, None)
+        optional = project.get("optional-dependencies")
+        if isinstance(optional, dict):
+            for extra, raw_requirements in optional.items():
+                if isinstance(extra, str):
+                    _add_requirements(
+                        raw_requirements, dependencies, groups, ("optional", extra)
+                    )
+    raw_groups = document.get("dependency-groups")
+    if isinstance(raw_groups, dict):
+        for name, raw_requirements in raw_groups.items():
+            if isinstance(name, str):
+                _add_requirements(raw_requirements, dependencies, groups, ("group", name))
+    return dependencies, groups
+
+
+def direct_dependencies(ws: Workspace) -> dict[str, str]:
+    dependencies, _groups = _direct_dependency_tables(ws)
     return dependencies
 
 

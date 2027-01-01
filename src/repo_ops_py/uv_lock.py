@@ -29,6 +29,7 @@ from repo_ops_core.version_utils import (
 from repo_ops_lockfiles.parsers import toml_lock_versions
 from repo_ops_models import Change, Workspace
 from repo_ops_py.direct_requirements import (
+    _direct_dependency_tables,
     bumped_requirement,
     direct_dependencies,
     requirement_satisfied,
@@ -111,7 +112,7 @@ def _apply_uv_targeted_bumps(ws: Workspace, candidates: list[Change]) -> list[Ch
     """Rewrite each blocking range with ``uv add``; restore on failure or no advance."""
     manifest = ws.path / "pyproject.toml"
     lockfile = ws.path / "uv.lock"
-    dependencies = direct_dependencies(ws)
+    dependencies, groups = _direct_dependency_tables(ws)
     remaining: list[Change] = []
     for candidate in candidates:
         requirement = dependencies.get(candidate.name)
@@ -122,12 +123,13 @@ def _apply_uv_targeted_bumps(ws: Workspace, candidates: list[Change]) -> list[Ch
         manifest_snapshot = snapshot_file(manifest, ws.git_repo)
         lock_snapshot = snapshot_file(lockfile, ws.git_repo)
         try:
+            cmd = ["uv", "add"]
+            group = groups.get(candidate.name)
+            if group is not None:
+                cmd.extend([f"--{group[0]}", group[1]])
+            cmd.append(f"{candidate.name}{bumped_requirement(requirement, candidate.to, rule)}")
             proc = run(
-                [
-                    "uv",
-                    "add",
-                    f"{candidate.name}{bumped_requirement(requirement, candidate.to, rule)}",
-                ],
+                cmd,
                 ws.path,
                 timeout=TIMEOUT_APPLY,
             )
