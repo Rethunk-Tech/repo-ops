@@ -533,9 +533,7 @@ def _restore_targets(mdir: Path) -> list[Path]:
     solutions = sorted(
         p for p in mdir.iterdir() if p.is_file() and p.name.endswith(SOLUTION_SUFFIXES)
     )
-    projects = [
-        p for p in find_nuget_files(mdir) if p.name.endswith(_PROJECT_FILE_SUFFIXES)
-    ]
+    projects = [p for p in find_nuget_files(mdir) if p.name.endswith(_PROJECT_FILE_SUFFIXES)]
     if not solutions:
         return projects
     listed: set[Path] = set()

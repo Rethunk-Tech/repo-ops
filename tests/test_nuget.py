@@ -433,9 +433,7 @@ def test_restore_covers_projects_the_solution_omits(
     bindir.mkdir()
     dotnet = bindir / "dotnet"
     dotnet.write_text(
-        "#!/bin/sh\n"
-        f'printf "%s\\n" "$*" >> "{log}"\n'
-        "exit 0\n",
+        f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{log}"\nexit 0\n',
         encoding="utf-8",
     )
     dotnet.chmod(0o755)
@@ -448,9 +446,7 @@ def test_restore_covers_projects_the_solution_omits(
         }
         return extra.get(package.lower(), ())
 
-    ws = Workspace(
-        path=tmp_path, ecosystem="dotnet", manager="nuget", git_repo=tmp_path, label=""
-    )
+    ws = Workspace(path=tmp_path, ecosystem="dotnet", manager="nuget", git_repo=tmp_path, label="")
     with patch.object(nuget, "_feed_versions", side_effect=versions):
         nuget.apply_nuget(ws)
 

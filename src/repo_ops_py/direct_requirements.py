@@ -10,7 +10,6 @@ from repo_ops_core.requirement import requirement_satisfied as _requirement_sati
 from repo_ops_core.version_utils import hold_ceiling_spec
 from repo_ops_models import Workspace
 
-
 _REQUIREMENT_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9_.-]*)\s*(.*)$")
 
 
@@ -49,9 +48,7 @@ def _direct_dependency_tables(
         if isinstance(optional, dict):
             for extra, raw_requirements in optional.items():
                 if isinstance(extra, str):
-                    _add_requirements(
-                        raw_requirements, dependencies, groups, ("optional", extra)
-                    )
+                    _add_requirements(raw_requirements, dependencies, groups, ("optional", extra))
     raw_groups = document.get("dependency-groups")
     if isinstance(raw_groups, dict):
         for name, raw_requirements in raw_groups.items():

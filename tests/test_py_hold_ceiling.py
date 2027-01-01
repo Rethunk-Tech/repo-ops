@@ -108,9 +108,7 @@ def _idna_wheel(dest: Path, version: str) -> None:
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv not on PATH")
-def test_capped_dev_dependency_moves_and_stays_in_its_group(
-    tmp_path: Path, make_workspace
-) -> None:
+def test_capped_dev_dependency_moves_and_stays_in_its_group(tmp_path: Path, make_workspace) -> None:
     """A ``<N`` cap on a development dependency is raised, and the pin stays in that group."""
     wheels = tmp_path / "wheels"
     wheels.mkdir()
