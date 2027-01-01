@@ -567,7 +567,9 @@ _DOCKER_IO_ALIASES = frozenset(
 _DOCKER_REGISTRY_HOST = "registry-1.docker.io"
 _DOCKER_AUTH_REALM = "https://auth.docker.io/token"
 _DOCKER_AUTH_SERVICE = "registry.docker.io"
-_registry_tokens: dict[tuple[str, str], str] = {}
+# A registry token lives at least 60 s (the distribution spec's default); a sweep outlasts it.
+_REGISTRY_TOKEN_REUSE_S = 45
+_registry_tokens: dict[tuple[str, str], tuple[str, float]] = {}
 _manifest_digests: dict[tuple[str, str], tuple[str | None, str | None]] = {}
 _registry_locks: dict[tuple[str, ...], threading.Lock] = {}
 _registry_locks_guard = threading.Lock()
@@ -909,14 +911,13 @@ def _fetch_bearer_token(
 def _fetch_token_for_registry(host: str, repo: str, basic_auth: str | None) -> str | None:
     scope = f"repository:{repo}:pull"
     key = (host, scope)
-    if token := _registry_tokens.get(key):
-        return token
     with _registry_lock(key):
-        if token := _registry_tokens.get(key):
+        token, fetched = _registry_tokens.get(key, (None, 0.0))
+        if token and time.monotonic() - fetched < _REGISTRY_TOKEN_REUSE_S:
             return token
         token = _download_token_for_registry(host, repo, basic_auth)
         if token:
-            _registry_tokens[key] = token
+            _registry_tokens[key] = (token, time.monotonic())
         return token
 
 

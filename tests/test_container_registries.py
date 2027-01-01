@@ -343,6 +343,24 @@ def test_registry_results_are_shared_by_identical_pins(monkeypatch: pytest.Monke
     assert calls == {"tags": 1, "token": 1, "manifest": 1}
 
 
+def test_a_registry_token_is_renewed_before_it_can_expire(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 1000.0
+    minted = iter(["first", "second"])
+    monkeypatch.setattr(container_module.time, "monotonic", lambda: now)
+    monkeypatch.setattr(
+        container_module, "_download_token_for_registry", lambda *_args: next(minted)
+    )
+
+    def token() -> str | None:
+        return container_module._fetch_token_for_registry("ghcr.io", "org/long", None)
+
+    assert token() == "first"
+    now += 44
+    assert token() == "first"
+    now += 16
+    assert token() == "second"
+
+
 def test_fetch_tags_retries_server_error_once(monkeypatch: pytest.MonkeyPatch) -> None:
     response = make_http_response(json.dumps({"tags": ["1.0", "1.1"]}).encode())
     requests = 0
