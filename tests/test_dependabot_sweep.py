@@ -111,6 +111,7 @@ _PARSE_BUMP_CASES = [
         "25-slim",
     ),
     ("chore(deps): Bump Mono.Cecil to 0.11.6", "Mono.Cecil", "0.11.6"),
+    ("build(deps-dev): update ruff requirement from >=0.15.13 to >=0.17.5", "ruff", "0.17.5"),
 ]
 
 
@@ -129,6 +130,7 @@ _PARSE_BUMP_CASES = [
         "security-prefix",
         "doubled-conventional-scope",
         "no-from-version",
+        "raised-minimum",
     ],
 )
 def test_parse_bump(title, expected_package, expected_to) -> None:
@@ -136,6 +138,10 @@ def test_parse_bump(title, expected_package, expected_to) -> None:
     assert bump is not None
     assert bump.package == expected_package
     assert bump.to_ver == expected_to
+
+
+def test_parse_bump_leaves_other_requirement_ranges_unparsed() -> None:
+    assert _parse_bump("build(deps): update numpy requirement from ~=1.0 to >=1.0,<3") is None
 
 
 def test_parse_bump_group_title_returns_none() -> None:

@@ -116,6 +116,13 @@ _BUMP_RE = re.compile(
     re.IGNORECASE,
 )
 
+# A raised minimum: "update X requirement from >=A to >=B". Any other range is left unparsed.
+_REQUIREMENT_RE = re.compile(
+    r"^" + _CC_PREFIX + _SEC_PREFIX + r"updates?\s+(\S+)\s+requirement\s+from\s+>=(\d[^\s,]*)"
+    r"\s+to\s+>=(\d[^\s,]*)$",
+    re.IGNORECASE,
+)
+
 # Grouped PR: "Bump the <group-name> group with N updates"
 _GROUP_RE = re.compile(
     r"^"
@@ -602,7 +609,7 @@ def _parse_bump(title: str) -> BumpInfo | None:
     # Reject group titles early
     if _GROUP_RE.match(title.strip()):
         return None
-    m = _BUMP_RE.match(title.strip())
+    m = _BUMP_RE.match(title.strip()) or _REQUIREMENT_RE.match(title.strip())
     if not m:
         return None
     raw_pkg = m.group(1).strip()
