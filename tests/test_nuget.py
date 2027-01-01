@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import os
 import urllib.error
 from pathlib import Path
 from unittest.mock import patch
@@ -333,7 +334,7 @@ def test_rewrite_skips_a_mismatched_version_and_restore_prefers_solutions(
     assert nuget._restore_targets(tmp_path) == [csproj]
     sln = tmp_path / "App.sln"
     sln.write_text("")
-    assert nuget._restore_targets(tmp_path) == [sln]
+    assert nuget._restore_targets(tmp_path) == [sln, csproj]
 
 
 def test_restore_returns_dotnet_output(tmp_path: Path, make_proc, make_workspace) -> None:
@@ -404,3 +405,61 @@ def test_a_hyphen_in_build_metadata_is_not_a_prerelease() -> None:
     ):
         # A stable pin takes the build-metadata release, not the beta.
         assert nuget._latest("Pkg", "1.0.0+ci-1", ("feed",)) == "1.1.0+build-7"
+
+
+def test_restore_covers_projects_the_solution_omits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A nested project the solution does not list is restored with the solution."""
+    from repo_ops_upgrade.verify import _nuget_restores
+
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "App.csproj").write_text(
+        '<Project><ItemGroup><PackageReference Include="Newtonsoft.Json" Version="13.0.1" />'
+        "</ItemGroup></Project>\n"
+    )
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "App.Tests.csproj").write_text(
+        '<Project><ItemGroup><PackageReference Include="xunit" Version="2.4.2" />'
+        "</ItemGroup></Project>\n"
+    )
+    (tmp_path / "App.sln").write_text(
+        'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "App", "App.csproj", '
+        '"{11111111-1111-1111-1111-111111111111}"\nEndProject\n'
+    )
+    log = tmp_path / "restores.log"
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    dotnet = bindir / "dotnet"
+    dotnet.write_text(
+        "#!/bin/sh\n"
+        f'printf "%s\\n" "$*" >> "{log}"\n'
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    dotnet.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+
+    def versions(feed: str, package: str) -> tuple[str, ...]:
+        extra = {
+            "newtonsoft.json": ("13.0.1", "13.0.3"),
+            "xunit": ("2.4.2", "2.9.3"),
+        }
+        return extra.get(package.lower(), ())
+
+    ws = Workspace(
+        path=tmp_path, ecosystem="dotnet", manager="nuget", git_repo=tmp_path, label=""
+    )
+    with patch.object(nuget, "_feed_versions", side_effect=versions):
+        nuget.apply_nuget(ws)
+
+    restored = log.read_text(encoding="utf-8") if log.exists() else ""
+    assert "restore App.sln" in restored
+    assert (
+        "restore tests/App.Tests.csproj" in restored
+        or "restore tests\\App.Tests.csproj" in restored
+    )
+    commands = _nuget_restores(tmp_path)
+    assert ["dotnet", "restore", str(tmp_path / "App.sln")] in commands
+    assert ["dotnet", "restore", str(tests / "App.Tests.csproj")] in commands

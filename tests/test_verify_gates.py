@@ -984,7 +984,10 @@ def test_nuget_restore_prefetch_precedes_offline_gates(
     tmp_path: Path, make_workspace, gate_on_path: None
 ) -> None:
     ws = make_workspace(tmp_path, manager="nuget", ecosystem="dotnet", label="demo")
-    (tmp_path / "App.sln").write_text("")
+    (tmp_path / "App.sln").write_text(
+        'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "App", "src/App.csproj", '
+        '"{11111111-1111-1111-1111-111111111111}"\nEndProject\n'
+    )
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "App.csproj").write_text("<Project/>")
     calls: list[list[str]] = []

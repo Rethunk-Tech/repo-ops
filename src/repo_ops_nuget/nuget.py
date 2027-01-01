@@ -507,22 +507,55 @@ def _rewrite(path: Path, package: str, old: str, new: str, root: Path) -> bool:
     return True
 
 
+_SLN_PROJECT_RE = re.compile(r'^Project\("[^"]+"\)\s*=\s*"[^"]*",\s*"([^"]+)"', re.M)
+_SLNX_PROJECT_RE = re.compile(r"""<Project\b[^>]*\bPath\s*=\s*["']([^"']+)["']""", re.I)
+_PROJECT_FILE_SUFFIXES = PROJECT_SUFFIXES[:3]
+
+
+def _solution_projects(solution: Path) -> set[Path]:
+    """Project files a solution lists, resolved against the solution's directory."""
+    text = solution.read_text(encoding="utf-8", errors="replace")
+    raw_paths = (
+        _SLNX_PROJECT_RE.findall(text)
+        if solution.suffix == ".slnx"
+        else _SLN_PROJECT_RE.findall(text)
+    )
+    listed: set[Path] = set()
+    for raw in raw_paths:
+        candidate = (solution.parent / raw.replace("\\", "/")).resolve()
+        if candidate.suffix.lower() in _PROJECT_FILE_SUFFIXES:
+            listed.add(candidate)
+    return listed
+
+
 def _restore_targets(mdir: Path) -> list[Path]:
-    entries = sorted(p for p in mdir.iterdir() if p.is_file())
-    solutions = [p for p in entries if p.name.endswith(SOLUTION_SUFFIXES)]
-    return solutions or [p for p in entries if p.name.endswith(PROJECT_SUFFIXES[:3])]
+    """The root's solutions, plus every project those solutions do not list."""
+    solutions = sorted(
+        p for p in mdir.iterdir() if p.is_file() and p.name.endswith(SOLUTION_SUFFIXES)
+    )
+    projects = [
+        p for p in find_nuget_files(mdir) if p.name.endswith(_PROJECT_FILE_SUFFIXES)
+    ]
+    if not solutions:
+        return projects
+    listed: set[Path] = set()
+    for solution in solutions:
+        listed |= _solution_projects(solution)
+    extra = [p for p in projects if p.resolve() not in listed]
+    return [*solutions, *extra]
 
 
 def _restore(ws: Workspace) -> str | None:
     for target in _restore_targets(ws.path):
+        rel = target.relative_to(ws.path)
         proc = run(
-            ["dotnet", "restore", target.name, "--force-evaluate"],
+            ["dotnet", "restore", str(rel), "--force-evaluate"],
             ws.path,
             timeout=TIMEOUT_APPLY,
             env=_DOTNET_ENV,
         )
         if proc.returncode != 0:
-            return (proc.stdout + proc.stderr).strip() or f"dotnet restore {target.name} failed"
+            return (proc.stdout + proc.stderr).strip() or f"dotnet restore {rel} failed"
     return None
 
 

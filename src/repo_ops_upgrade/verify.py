@@ -213,15 +213,10 @@ _DOTNET_PROJECTS = ("*.csproj", "*.fsproj", "*.vbproj")
 
 
 def _nuget_restores(root: Path) -> list[list[str]]:
-    """``dotnet restore`` commands: the root's solution, else each project under it."""
-    sols = sorted([*root.glob("*.sln"), *root.glob("*.slnx")])
-    targets = sols or sorted(
-        d / f
-        for d, files in iter_scanned_dirs(root)
-        for f in files
-        if any(fnmatch(f, pat) for pat in _DOTNET_PROJECTS)
-    )
-    return [["dotnet", "restore", str(t)] for t in targets]
+    """``dotnet restore`` commands: the root's solutions, plus projects they omit."""
+    from repo_ops_nuget.nuget import _restore_targets
+
+    return [["dotnet", "restore", str(t)] for t in _restore_targets(root)]
 
 
 # The offline restore cannot query advisories (NU1900 is an error under warnings-as-errors);

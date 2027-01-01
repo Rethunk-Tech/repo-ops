@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - pip-tools verify recompiles under the same hold constraints apply used, so a held package no longer fails every update of that workspace.
+- NuGet apply and verify restore every project a solution file omits, so a nested pin is restored with the rest of the workspace.
 - A registry that redirects and then stops answering no longer hangs the sweep: the request timeout now applies to every redirect hop.
 - A repo whose ignored directories git cannot list is skipped with a message, instead of having its caches and vendored sources scanned and edited.
 - A directory that vanishes mid-run no longer crashes the sweep, and an unexpected error while applying one repo fails that repo only.
