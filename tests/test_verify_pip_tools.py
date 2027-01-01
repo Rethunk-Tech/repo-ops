@@ -7,6 +7,8 @@ from unittest.mock import patch
 
 import pytest
 
+from repo_ops_core.holds import clear_hold_caches
+from repo_ops_py_pip_tools.pip_tools import apply_pip_tools
 from repo_ops_upgrade.verify import verify_workspace
 
 
@@ -125,3 +127,25 @@ def test_pip_tools_verify_pip_compile_fallback(tmp_path: Path, make_workspace, m
         patch("repo_ops_upgrade.verify.run", return_value=make_proc(0, "requests==2.31.0\n")),
     ):
         assert verify_workspace(ws) == "requirements.txt missing after apply"
+
+
+def test_pip_tools_verify_honors_hold_after_apply(tmp_path: Path, make_workspace) -> None:
+    """A hold that capped apply's compile must also cap verify's compile."""
+    (tmp_path / "requirements.in").write_text("idna\n", encoding="utf-8")
+    (tmp_path / ".repo-ops.toml").write_text(
+        '[[hold]]\npackage = "idna"\nmax_version = "3.6"\n', encoding="utf-8"
+    )
+    clear_hold_caches()
+    ws = make_workspace(tmp_path, ecosystem="py", manager="pip-tools", label="demo")
+    apply_pip_tools(ws)
+    compiled = (tmp_path / "requirements.txt").read_text(encoding="utf-8")
+    assert "idna==3.6" in compiled
+
+    with patch("repo_ops_upgrade.verify._gate_verify", return_value=None):
+        assert verify_workspace(ws) is None
+
+        (tmp_path / ".repo-ops.toml").unlink()
+        clear_hold_caches()
+        drifted = verify_workspace(ws)
+    assert drifted is not None
+    assert "idna" in drifted

@@ -62,7 +62,11 @@ from repo_ops_js.workspaces import pm_ignore_scripts_env, pm_run_prefix, with_ig
 from repo_ops_lockfiles.constants import NODE_MANAGERS
 from repo_ops_models import OwnedEdit, Workspace
 from repo_ops_py.requirements import parse_requirements_lines
-from repo_ops_py_pip_tools.pip_tools import uv_compile_command
+from repo_ops_py_pip_tools.pip_tools import (
+    _hold_constraints_file,
+    _with_constraints,
+    uv_compile_command,
+)
 from repo_ops_upgrade.constants import YARN_PEER_WARN
 
 logger = logging.getLogger(__name__)
@@ -572,28 +576,35 @@ def _verify_pip_tools(ws: Workspace, *, timeout: int, source: str = "default") -
     req_txt = ws.path / "requirements.txt"
     if not req_in.exists():
         return None
-    if shutil.which("uv"):
-        proc = _timed_run(
-            [*uv_compile_command(req_txt, req_in, "-", upgrade=False), "--quiet"],
-            ws.path,
-            timeout=timeout,
-            source=source,
-        )
-        if proc.returncode != 0:
-            return proc.stderr.strip() or "uv pip compile failed"
-        compiled = proc.stdout
-    elif shutil.which("pip-compile"):
-        proc = _timed_run(
-            ["pip-compile", "--quiet", "-o", "-", str(req_in)],
-            ws.path,
-            timeout=timeout,
-            source=source,
-        )
-        if proc.returncode != 0:
-            return proc.stderr.strip() or "pip-compile failed"
-        compiled = proc.stdout
-    else:
-        return "uv not on PATH"
+    with _hold_constraints_file(ws, req_in) as constraints_path:
+        if shutil.which("uv"):
+            proc = _timed_run(
+                _with_constraints(
+                    [*uv_compile_command(req_txt, req_in, "-", upgrade=False), "--quiet"],
+                    constraints_path,
+                ),
+                ws.path,
+                timeout=timeout,
+                source=source,
+            )
+            if proc.returncode != 0:
+                return proc.stderr.strip() or "uv pip compile failed"
+            compiled = proc.stdout
+        elif shutil.which("pip-compile"):
+            proc = _timed_run(
+                _with_constraints(
+                    ["pip-compile", "--quiet", "-o", "-", str(req_in)],
+                    constraints_path,
+                ),
+                ws.path,
+                timeout=timeout,
+                source=source,
+            )
+            if proc.returncode != 0:
+                return proc.stderr.strip() or "pip-compile failed"
+            compiled = proc.stdout
+        else:
+            return "uv not on PATH"
     if not req_txt.exists():
         return "requirements.txt missing after apply"
     current = parse_requirements_lines(req_txt.read_text(encoding="utf-8", errors="replace"))
