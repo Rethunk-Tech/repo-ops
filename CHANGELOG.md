@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `plan` and its summary counts count a package once per repo, not once per lockfile.
 - A Cargo release younger than `global-min-publish-age` is no longer listed as due: it shows as held, with the date it comes of age, and the newest old-enough release is offered instead.
 - A tool pin in a workflow is never lowered: a remembered "latest release" older than the pin moved it back. The answer is now remembered for 15 minutes, not six hours, so a sweep soon after a release takes it.
+- A Bun `overrides` entry that holds a package keeps its exact version: the direct dependency takes that version instead of the override moving onto the dependency's range, so a later `bun update` no longer moves the package past its hold.
 
 ## [0.30.0] - 2026-12-27
 

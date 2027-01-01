@@ -150,3 +150,28 @@ def test_align_direct_overrides_follows_the_direct_range(tmp_path: Path) -> None
     )
     align_direct_overrides(tmp_path)
     assert json.loads(pkg.read_text())["overrides"] == {"katex": "^0.19.4", "other": "1.0.0"}
+
+
+def test_align_direct_overrides_keeps_exact_pin_on_held_package(tmp_path: Path) -> None:
+    package_path = _write_package(
+        tmp_path,
+        {"dependencies": {"semver": "^6.3.0"}, "overrides": {"semver": "7.5.4"}},
+    )
+
+    align_direct_overrides(tmp_path, is_held=lambda name: name == "semver")
+
+    data = _read_package(package_path)
+    assert data["overrides"] == {"semver": "7.5.4"}
+    assert data["dependencies"] == {"semver": "7.5.4"}
+
+
+def test_align_direct_overrides_leaves_held_range_override_alone(tmp_path: Path) -> None:
+    package_path = _write_package(
+        tmp_path,
+        {"dependencies": {"semver": "^7.5.4"}, "overrides": {"semver": "^7.5.0"}},
+    )
+    before = package_path.read_bytes()
+
+    align_direct_overrides(tmp_path, is_held=lambda name: True)
+
+    assert package_path.read_bytes() == before

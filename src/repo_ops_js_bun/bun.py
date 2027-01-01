@@ -285,7 +285,7 @@ def _finalize_bun_apply(
     # leaves the mirror holding "latest" against a caret manifest. A plain
     # install rewrites the mirror from package.json. Runs even when nothing was
     # outdated, so a stale mirror is refreshed too.
-    align_direct_overrides(ws.path)
+    align_direct_overrides(ws.path, is_held=lambda name: resolve_package_hold(ws, name) is not None)
     run(with_ignore_scripts(["bun", "install"]), ws.path, timeout=TIMEOUT_APPLY)
     missing = bun_lock_missing_optionals(root / "bun.lock")
     if missing:

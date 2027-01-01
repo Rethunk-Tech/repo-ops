@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 from repo_ops_core.filesystem import guarded_write, read_json_file
@@ -116,18 +117,34 @@ def release_unheld_pin(mdir: Path, pkg_name: str) -> bool:
     return changed
 
 
-def align_direct_overrides(mdir: Path) -> None:
+# Matches an exact semver pin: optionally a leading "v", then three
+# dot-separated numeric components, with an optional pre-release / build
+# suffix.  Anything with a leading operator (^, ~, >=, >, <=, <) or
+# wildcard/partial spec (1.x, 1.*, *, 1.2) does NOT match and is treated
+# as a range pin, for which in-range resolution is valid and must not
+# trigger a "stale" warning.
+_EXACT_RE = re.compile(r"^v?\d+\.\d+\.\d+(?:[-+].*)?$")
+
+
+def align_direct_overrides(
+    mdir: Path, is_held: Callable[[str], bool] = lambda _name: False
+) -> None:
     """Move an ``overrides`` entry for a direct dependency to that dependency's range.
 
     npm rejects the manifest (EOVERRIDE) when the two differ, and a range bump
     only rewrites the dependency.
+
+    A held package is never moved onto its range, which would loosen its hold.
+    An exact override on a held package is the pin, so the dependency takes that
+    exact version instead (the two still match); a held range override is left as is.
     """
+    sections = ("dependencies", "devDependencies", "optionalDependencies")
     for pkg_path in package_json_paths(mdir):
         data = read_json_file(pkg_path)
         if not isinstance(data, dict) or not isinstance(data.get("overrides"), dict):
             continue
         direct: dict[str, object] = {}
-        for key in ("dependencies", "devDependencies", "optionalDependencies"):
+        for key in sections:
             direct.update(data.get(key) or {})
         stale = {
             name: direct[name]
@@ -137,8 +154,20 @@ def align_direct_overrides(mdir: Path) -> None:
             and name in direct
             and spec != direct[name]
         }
-        if stale:
-            data["overrides"].update(stale)
+        changed = False
+        for name, range_spec in stale.items():
+            if not is_held(name):
+                data["overrides"][name] = range_spec
+                changed = True
+                continue
+            pin = data["overrides"][name]
+            if _EXACT_RE.match(pin):
+                for key in sections:
+                    block = data.get(key)
+                    if isinstance(block, dict) and name in block:
+                        block[name] = pin
+                changed = True
+        if changed:
             write_manifest_json(pkg_path, data, mdir, "align-direct-override")
 
 
@@ -159,14 +188,6 @@ PROTOCOL_PREFIXES = (
 
 def overrides_audit(mdir: Path, manager: str) -> list[dict[str, str]]:
     """Warn about stale/blocking overrides across the workspace root and members."""
-
-    # Matches an exact semver pin: optionally a leading "v", then three
-    # dot-separated numeric components, with an optional pre-release / build
-    # suffix.  Anything with a leading operator (^, ~, >=, >, <=, <) or
-    # wildcard/partial spec (1.x, 1.*, *, 1.2) does NOT match and is treated
-    # as a range pin — for which in-range resolution is valid and must not
-    # trigger a "stale" warning.
-    _EXACT_RE = re.compile(r"^v?\d+\.\d+\.\d+(?:[-+].*)?$")
 
     paths = package_json_paths(mdir)
     if not paths:
